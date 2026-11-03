@@ -10,13 +10,25 @@ interface MobileMasonryGridProps<TItem> {
   renderItem: (item: TItem) => ReactNode;
 }
 
+// Sorted descending: the first breakpoint whose minWidth matches wins.
+const COLUMN_BREAKPOINTS: Array<{ minWidth: number; columns: number }> = [
+  { minWidth: 1024, columns: 4 },
+  { minWidth: 640, columns: 3 },
+  { minWidth: 0, columns: 2 },
+];
+
 function getColumnCount(width: number) {
-  return width >= 640 ? 3 : 2;
+  for (const breakpoint of COLUMN_BREAKPOINTS) {
+    if (width >= breakpoint.minWidth) {
+      return breakpoint.columns;
+    }
+  }
+  return COLUMN_BREAKPOINTS[COLUMN_BREAKPOINTS.length - 1].columns;
 }
 
 function getInitialColumnCount() {
   if (typeof window === "undefined") {
-    return 2;
+    return COLUMN_BREAKPOINTS[COLUMN_BREAKPOINTS.length - 1].columns;
   }
   return getColumnCount(window.innerWidth);
 }
@@ -25,13 +37,46 @@ function useMobileMasonryColumnCount() {
   const [columnCount, setColumnCount] = useState(getInitialColumnCount);
 
   useEffect(() => {
-    const updateColumnCount = () => {
-      setColumnCount(getColumnCount(window.innerWidth));
+    if (typeof window.matchMedia !== "function") {
+      // Legacy fallback: recompute on resize.
+      const updateColumnCount = () => {
+        setColumnCount(getColumnCount(window.innerWidth));
+      };
+      updateColumnCount();
+      window.addEventListener("resize", updateColumnCount);
+      return () => window.removeEventListener("resize", updateColumnCount);
+    }
+
+    // matchMedia only fires exactly at breakpoint boundaries instead of on
+    // every resize frame (orientation change, browser chrome show/hide, ...).
+    const queries = COLUMN_BREAKPOINTS
+      .filter((breakpoint) => breakpoint.minWidth > 0)
+      .map((breakpoint) => ({
+        breakpoint,
+        mql: window.matchMedia(`(min-width: ${breakpoint.minWidth}px)`),
+      }));
+
+    const readColumns = () => {
+      for (const { breakpoint, mql } of queries) {
+        if (mql.matches) {
+          setColumnCount(breakpoint.columns);
+          return;
+        }
+      }
+      setColumnCount(COLUMN_BREAKPOINTS[COLUMN_BREAKPOINTS.length - 1].columns);
     };
 
-    updateColumnCount();
-    window.addEventListener("resize", updateColumnCount);
-    return () => window.removeEventListener("resize", updateColumnCount);
+    readColumns();
+    const listeners = queries.map(({ mql }) => {
+      const handler = () => readColumns();
+      mql.addEventListener("change", handler);
+      return { mql, handler };
+    });
+    return () => {
+      for (const { mql, handler } of listeners) {
+        mql.removeEventListener("change", handler);
+      }
+    };
   }, []);
 
   return columnCount;

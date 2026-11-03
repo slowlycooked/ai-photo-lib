@@ -96,7 +96,7 @@ export function MobilePhotoViewerPage() {
 
   if (query.isLoading || !query.data || currentProjectId == null) {
     return (
-      <main className="mobile-page px-4 pb-20 pt-4">
+      <main className="mobile-safe-top mobile-content-bottom mobile-page px-4 pt-3">
         <LoadingState label="正在加载照片详情..." />
       </main>
     );
@@ -105,7 +105,7 @@ export function MobilePhotoViewerPage() {
   const photo = query.data;
 
   return (
-    <main className="mobile-page px-4 pb-24 pt-3">
+    <main className="mobile-safe-top mobile-content-bottom mobile-page px-4 pt-3">
       <section className="mx-auto max-w-3xl space-y-4">
         <div className="flex items-center justify-between">
           <button type="button" onClick={goBack} className="inline-flex items-center gap-1 text-sm text-mobileInk">

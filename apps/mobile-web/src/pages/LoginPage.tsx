@@ -28,8 +28,8 @@ export function LoginPage() {
   }
 
   return (
-    <main className="min-h-screen bg-mobileBg px-5 py-8">
-      <section className="mx-auto mt-[12vh] max-w-md rounded-3xl border border-mobileHairline bg-mobileCard p-6">
+    <main className="mobile-safe-top mobile-safe-bottom min-h-screen bg-mobileBg px-5 py-8 supports-[height:100dvh]:min-h-[100dvh]">
+      <section className="mx-auto mt-[8vh] max-w-md rounded-3xl border border-mobileHairline bg-mobileCard p-6 sm:mt-[12vh]">
         <h1 className="text-2xl font-bold text-mobileInk">AI Photo Mobile</h1>
         <p className="mt-2 text-sm text-mobileMute">登录后浏览项目照片并下载原图</p>
 
@@ -41,7 +41,7 @@ export function LoginPage() {
               autoComplete="username"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
-              className="h-11 w-full rounded-xl border border-mobileHairline bg-white px-3 text-sm outline-none ring-mobileAccent focus:ring-2"
+              className="h-11 w-full rounded-xl border border-mobileHairline bg-white px-3 text-base outline-none ring-mobileAccent focus:ring-2"
               required
             />
           </label>
@@ -52,7 +52,7 @@ export function LoginPage() {
               autoComplete="current-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="h-11 w-full rounded-xl border border-mobileHairline bg-white px-3 text-sm outline-none ring-mobileAccent focus:ring-2"
+              className="h-11 w-full rounded-xl border border-mobileHairline bg-white px-3 text-base outline-none ring-mobileAccent focus:ring-2"
               required
             />
           </label>

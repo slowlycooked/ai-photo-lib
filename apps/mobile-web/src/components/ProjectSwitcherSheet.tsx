@@ -22,10 +22,15 @@ export function ProjectSwitcherSheet({
         className="absolute inset-0 bg-black/40"
         onClick={onClose}
       />
-      <div className="absolute inset-x-0 bottom-0 rounded-t-3xl bg-mobileCard p-4 shadow-sheet">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="切换项目"
+        className="mobile-safe-bottom absolute inset-x-0 bottom-0 rounded-t-3xl bg-mobileCard p-4 shadow-sheet"
+      >
         <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-mobileHairline" />
         <h2 className="mb-3 text-base font-semibold text-mobileInk">切换项目</h2>
-        <div className="max-h-[50vh] space-y-2 overflow-auto pb-3">
+        <div className="max-h-[50dvh] space-y-2 overflow-auto pb-3">
           {projects.map((project) => {
             const active = currentProjectId === project.id;
             return (

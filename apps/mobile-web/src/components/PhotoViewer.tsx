@@ -49,7 +49,7 @@ export function PhotoViewer({
         type="button"
         disabled={!canPrev}
         onClick={onPrev}
-        className="absolute left-3 top-1/2 -translate-y-1/2 rounded-full bg-black/50 p-2 text-white disabled:opacity-40"
+        className="absolute left-3 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-black/50 text-white transition-transform active:scale-95 disabled:opacity-40"
         aria-label="上一张"
       >
         <ChevronLeft size={18} />
@@ -58,7 +58,7 @@ export function PhotoViewer({
         type="button"
         disabled={!canNext}
         onClick={onNext}
-        className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full bg-black/50 p-2 text-white disabled:opacity-40"
+        className="absolute right-3 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-black/50 text-white transition-transform active:scale-95 disabled:opacity-40"
         aria-label="下一张"
       >
         <ChevronRight size={18} />

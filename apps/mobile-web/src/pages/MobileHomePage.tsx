@@ -60,7 +60,7 @@ export function MobileHomePage() {
         onOpenProjects={() => setSheetOpen(true)}
       />
 
-      <section className="mx-auto max-w-3xl space-y-5 px-4 py-4 pb-20">
+      <section className="mobile-content-bottom mx-auto max-w-3xl space-y-5 px-4 pt-4">
         {query.isLoading && <LoadingState label="正在加载照片..." />}
 
         {!query.isLoading && photos.length === 0 && (

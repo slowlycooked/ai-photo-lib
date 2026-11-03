@@ -89,7 +89,7 @@ export function MobileSearchPage() {
   const sentinelRef = useInfiniteScrollSentinel(loadMore, Boolean(search.hasNextPage));
 
   return (
-    <main className="mobile-page px-4 pb-20 pt-3">
+    <main className="mobile-safe-top mobile-content-bottom mobile-page px-4 pt-3">
       <section className="mx-auto max-w-3xl space-y-4">
         <form
           className="flex gap-2"
@@ -105,7 +105,7 @@ export function MobileSearchPage() {
               value={input}
               onChange={(e) => setInput(e.target.value)}
               placeholder="搜索照片，例如：夜景、滑雪、家庭聚餐"
-              className="h-11 w-full rounded-xl border border-mobileHairline bg-mobileCard pl-9 pr-3 text-sm outline-none ring-mobileAccent focus:ring-2"
+              className="h-11 w-full rounded-xl border border-mobileHairline bg-mobileCard pl-9 pr-3 text-base outline-none ring-mobileAccent focus:ring-2"
             />
           </label>
           <button

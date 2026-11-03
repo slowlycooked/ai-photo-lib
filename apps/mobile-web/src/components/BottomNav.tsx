@@ -28,7 +28,10 @@ function NavItem({
 
 export function BottomNav() {
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-mobileHairline bg-mobileCard/95 backdrop-blur">
+    <nav
+      aria-label="主导航"
+      className="mobile-safe-bottom fixed inset-x-0 bottom-0 z-30 border-t border-mobileHairline bg-mobileCard/95 backdrop-blur"
+    >
       <div className="mx-auto flex h-16 max-w-3xl px-2">
         <NavItem to="/photos" label="照片" icon={<Images size={18} />} />
         <NavItem to="/search" label="搜索" icon={<Search size={18} />} />
