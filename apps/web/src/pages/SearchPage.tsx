@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { SearchResultGrid } from "@/components/SearchResultGrid";
-import { SearchX, Bug, Tag } from "lucide-react";
+import { SearchX, Tag } from "lucide-react";
 import { useProjectContext } from "@/contexts/ProjectContext";
 import type { TagField } from "@/api/types";
 
@@ -21,57 +21,51 @@ export function SearchPage() {
   const tagField = params.get("tag_field") as TagField | null;
   const tagValue = params.get("tag_value");
   const { currentProjectId } = useProjectContext();
-  const [debug, setDebug] = useState(false);
+  const [showParse, setShowParse] = useState(false);
 
   const isTagFilter = filter === "tag" && tagField != null && tagValue != null;
 
   if (!query && !isTagFilter) {
     return (
       <main className="max-w-[1440px] mx-auto px-4 sm:px-6 py-24 flex flex-col items-center gap-4 text-mute">
-        <SearchX className="w-10 h-10" />
+        <SearchX className="w-10 h-10" strokeWidth={1.5} />
         <p className="text-body-sm">在顶部搜索框输入关键词开始搜索</p>
       </main>
     );
   }
 
   return (
-    <main className="max-w-[1440px] mx-auto px-4 sm:px-6 py-6 space-y-4">
+    <main className="max-w-[1440px] mx-auto px-4 sm:px-6 py-6 space-y-5">
       {isTagFilter ? (
-        /* Tag filter mode header */
-        <div className="flex items-center justify-between flex-wrap gap-3">
-          <div className="flex items-center gap-2">
-            <Tag className="w-4 h-4 text-mute" />
-            <span className="text-body-sm text-mute">
-              {tagField ? TAG_FIELD_LABELS[tagField] ?? tagField : "标签"}：
-            </span>
-            <span className="px-2.5 py-1 rounded-full bg-primary/10 text-primary text-body-sm font-medium">
-              {tagValue}
-            </span>
-          </div>
-          <label className="flex items-center gap-1.5 text-body-sm text-mute cursor-pointer select-none">
-            <input
-              type="checkbox"
-              checked={debug}
-              onChange={(e) => setDebug(e.target.checked)}
-              className="rounded"
-            />
-            <Bug className="w-3.5 h-3.5" />
-            Debug
-          </label>
+        /* 标签筛选模式：标签 chip 条 */
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Tag className="w-4 h-4 text-mute flex-shrink-0" strokeWidth={1.5} />
+          <span className="text-body-sm text-mute">
+            {tagField ? TAG_FIELD_LABELS[tagField] ?? tagField : "标签"}
+          </span>
+          <span className="inline-flex items-center h-7 px-2.5 rounded-sm bg-accent-tint text-accent text-body-sm font-medium">
+            {tagValue}
+          </span>
         </div>
       ) : (
-        /* Normal search mode header */
-        <div className="flex items-center">
-          <label className="flex items-center gap-1.5 text-body-sm text-mute cursor-pointer select-none">
-            <input
-              type="checkbox"
-              checked={debug}
-              onChange={(e) => setDebug(e.target.checked)}
-              className="rounded"
-            />
-            <Bug className="w-3.5 h-3.5" />
-            Debug
-          </label>
+        /* 搜索模式：查询条 + 解析开关 */
+        <div className="query-strip">
+          <div className="flex items-center gap-3 h-11 px-4 border border-hairline rounded-sm bg-surface-card">
+            <span className="text-[16px] text-ink font-medium truncate">「{query}」</span>
+            <span className="ml-auto flex items-center gap-4 flex-shrink-0">
+              <span className="hidden sm:inline text-caption-md text-ash">语义模式 · 自动</span>
+              <label className="flex items-center gap-1.5 text-caption-md text-mute cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={showParse}
+                  onChange={(e) => setShowParse(e.target.checked)}
+                  className="rounded"
+                  aria-label="显示 AI 查询解析"
+                />
+                AI 解析
+              </label>
+            </span>
+          </div>
         </div>
       )}
 
@@ -79,7 +73,7 @@ export function SearchPage() {
         query={isTagFilter ? "" : query}
         projectId={currentProjectId}
         mode="auto"
-        debug={debug}
+        debug={isTagFilter ? false : showParse}
         tagField={isTagFilter ? tagField : undefined}
         tagValue={isTagFilter ? tagValue : undefined}
       />

@@ -89,12 +89,12 @@ export function PhotoDetailModal({ photo, onClose, onDeleted }: PhotoDetailModal
               className={[
                 "px-3 py-1 rounded-full text-caption-md font-semibold",
                 photo.status === "ai_indexed"
-                  ? "bg-blue-100 text-blue-800"
+                  ? "bg-accent-tint text-accent"
                   : photo.status === "indexed"
-                    ? "bg-green-100 text-green-800"
+                    ? "bg-success/10 text-success"
                     : photo.status === "pending"
                       ? "bg-secondary-bg text-mute"
-                      : "bg-amber-100 text-amber-800",
+                      : "bg-warning/10 text-warning",
               ].join(" ")}
             >
               {photo.status === "ai_indexed"

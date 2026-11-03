@@ -1,5 +1,19 @@
-import { ScanFace, Settings2, Users } from "lucide-react";
+import { ScanFace, Settings2 } from "lucide-react";
 import { Link } from "react-router-dom";
+
+/** 人物身份浅色调板：相邻色相 ≥60°，仅用于头像底色（身份，不是数据色） */
+export const PERSON_TINTS: Array<{ bg: string; ink: string }> = [
+  { bg: "#f6e3e6", ink: "#8c3a4b" }, // 玫红
+  { bg: "#e2e9f5", ink: "#33507e" }, // 蓝
+  { bg: "#ddf0ee", ink: "#1b5c54" }, // 青
+  { bg: "#f7ecd8", ink: "#8a5a13" }, // 琥珀
+  { bg: "#e7efd9", ink: "#4a6420" }, // 草绿
+  { bg: "#f2e2d7", ink: "#8a4a1f" }, // 陶土
+];
+
+export function personTint(personId: number) {
+  return PERSON_TINTS[Math.abs(personId) % PERSON_TINTS.length];
+}
 
 export function PeopleHeader({
   projectId,
@@ -7,50 +21,65 @@ export function PeopleHeader({
   peopleCount,
   namedCount,
   unnamedCount,
+  reviewPendingCount,
 }: {
   projectId: number;
   projectName: string;
   peopleCount: number;
   namedCount: number;
   unnamedCount: number;
+  reviewPendingCount: number;
 }) {
   return (
-    <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-      <div className="flex min-w-0 items-center gap-3">
-        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
-          <Users className="h-5 w-5" aria-hidden="true" />
-        </span>
-        <div className="min-w-0">
-          <h1 className="text-heading-lg font-semibold text-ink">人物</h1>
-          <p className="text-body-sm text-mute">
-            {projectName} · 共 {peopleCount} 个分组
+    <header className="space-y-4">
+      <div className="flex flex-wrap items-center gap-3">
+        <h1 className="text-heading-lg font-semibold text-ink">人物</h1>
+        <p className="text-body-sm text-mute">{projectName}</p>
+        <nav
+          className="ml-auto flex flex-wrap items-center gap-2"
+          aria-label="人物页面快捷入口"
+        >
+          <Link
+            to={`/projects/${projectId}/settings/vision-ai`}
+            className="inline-flex min-h-9 items-center gap-2 rounded-sm border border-hairline bg-canvas px-3 text-btn-sm font-medium text-secondary transition-colors hover:bg-surface-card hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-outer"
+          >
+            <Settings2 className="h-4 w-4" aria-hidden="true" strokeWidth={1.5} />
+            AI 设置
+          </Link>
+          <Link
+            to={`/projects/${projectId}/people/review`}
+            className="inline-flex min-h-9 items-center gap-2 rounded-sm bg-primary px-4 text-btn-sm font-semibold text-white transition-colors hover:bg-primary-pressed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-outer"
+          >
+            <ScanFace className="h-4 w-4" aria-hidden="true" strokeWidth={1.5} />
+            审核人脸{reviewPendingCount > 0 ? `（${reviewPendingCount}）` : ""}
+          </Link>
+        </nav>
+      </div>
+
+      {/* KPI 条：待确认为首屏答案（唯一强调色），其余墨色；数字全部来自列表真实统计 */}
+      <div
+        className="grid grid-cols-2 border border-hairline rounded-md bg-canvas sm:grid-cols-4"
+        aria-label={`待确认 ${reviewPendingCount} 张，人物分组 ${peopleCount}，已命名 ${namedCount} 人，未命名 ${unnamedCount} 人`}
+      >
+        <div className="px-4 py-3">
+          <p className="text-caption-md text-mute">待确认人脸</p>
+          <p className={`text-[24px] leading-8 tabular-nums ${reviewPendingCount > 0 ? "text-accent" : "text-ink"}`}>
+            {reviewPendingCount.toLocaleString()}
           </p>
-          <div className="mt-2 flex flex-wrap gap-2" aria-label={`已命名 ${namedCount} 人，未命名 ${unnamedCount} 人`}>
-            <span className="rounded-full bg-success/10 px-2.5 py-0.5 text-caption-sm font-medium text-success">
-              已命名 <strong className="tabular-nums">{namedCount}</strong>
-            </span>
-            <span className="rounded-full bg-secondary-bg px-2.5 py-0.5 text-caption-sm font-medium text-secondary">
-              未命名 <strong className="tabular-nums">{unnamedCount}</strong>
-            </span>
-          </div>
+        </div>
+        <div className="border-t border-rule px-4 py-3 sm:border-t-0 sm:border-l">
+          <p className="text-caption-md text-mute">人物分组</p>
+          <p className="text-[20px] leading-7 tabular-nums text-ink">{peopleCount.toLocaleString()}</p>
+        </div>
+        <div className="border-t border-l border-rule px-4 py-3 sm:border-t-0">
+          <p className="text-caption-md text-mute">已命名</p>
+          <p className="text-[20px] leading-7 tabular-nums text-ink">{namedCount.toLocaleString()}</p>
+        </div>
+        <div className="border-t border-l border-rule px-4 py-3 sm:border-t-0 sm:border-l">
+          <p className="text-caption-md text-mute">未命名</p>
+          <p className="text-[20px] leading-7 tabular-nums text-ink">{unnamedCount.toLocaleString()}</p>
         </div>
       </div>
-      <nav className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto" aria-label="人物页面快捷入口">
-        <Link
-          to={`/projects/${projectId}/settings/vision-ai`}
-          className="inline-flex min-h-11 items-center gap-2 rounded-md border border-hairline bg-canvas px-3 text-btn-sm font-medium text-secondary transition-colors hover:bg-surface-soft hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-outer"
-        >
-          <Settings2 className="h-4 w-4" aria-hidden="true" />
-          AI 设置
-        </Link>
-        <Link
-          to={`/projects/${projectId}/people/review`}
-          className="inline-flex min-h-11 items-center gap-2 rounded-md bg-primary px-4 text-btn-sm font-semibold text-white transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-outer"
-        >
-          <ScanFace className="h-4 w-4" aria-hidden="true" />
-          审核人脸
-        </Link>
-      </nav>
     </header>
   );
 }

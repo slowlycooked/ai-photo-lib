@@ -160,7 +160,7 @@ function AISection({ projectId }: { projectId: number | null }) {
               {analysisCoverage !== null && (
                 <div className="h-2 overflow-hidden rounded-full bg-secondary-bg">
                   <div
-                    className="h-full rounded-full bg-primary transition-[width] duration-300 motion-reduce:transition-none"
+                    className="h-full rounded-full bg-accent transition-[width] duration-300 motion-reduce:transition-none"
                     style={{ width: `${analysisCoverage}%` }}
                   />
                 </div>
@@ -213,7 +213,7 @@ function AISection({ projectId }: { projectId: number | null }) {
               forceStopMutation.mutate();
             }}
             disabled={forceStopMutation.isPending || !canRun}
-                className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md border border-red-200 px-3 text-btn-sm text-danger transition-colors hover:bg-red-50 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-outer"
+                className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md border border-danger/30 px-3 text-btn-sm text-danger transition-colors hover:bg-danger/10 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-outer"
           >
                 <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
             {forceStopMutation.isPending ? "停止中…" : "强制停止分析"}
@@ -636,7 +636,7 @@ function FaceScanSection({ projectId }: { projectId: number | null }) {
           <button
             onClick={() => cancelFaceScanMutation.mutate()}
             disabled={!canRun || cancelFaceScanMutation.isPending}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-red-200 text-danger text-btn-sm hover:bg-red-50 disabled:opacity-50 transition-colors"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-danger/30 text-danger text-btn-sm hover:bg-danger/10 disabled:opacity-50 transition-colors"
           >
             <XCircle className="w-3.5 h-3.5" />
             {cancelFaceScanMutation.isPending ? "取消中…" : "取消人脸扫描"}
@@ -649,7 +649,7 @@ function FaceScanSection({ projectId }: { projectId: number | null }) {
               forceStopFaceJobsMutation.mutate();
             }}
             disabled={!canRun || forceStopFaceJobsMutation.isPending}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-red-200 text-danger text-btn-sm hover:bg-red-50 disabled:opacity-50 transition-colors"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-danger/30 text-danger text-btn-sm hover:bg-danger/10 disabled:opacity-50 transition-colors"
           >
             <XCircle className="w-3.5 h-3.5" />
             {forceStopFaceJobsMutation.isPending ? "停止中…" : "强制停止人脸分析"}
@@ -671,7 +671,7 @@ function FaceScanSection({ projectId }: { projectId: number | null }) {
           <button
             onClick={() => cancelClusterMutation.mutate()}
             disabled={!canRun || cancelClusterMutation.isPending}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-red-200 text-danger text-btn-sm hover:bg-red-50 disabled:opacity-50 transition-colors"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-danger/30 text-danger text-btn-sm hover:bg-danger/10 disabled:opacity-50 transition-colors"
           >
             <XCircle className="w-3.5 h-3.5" />
             {cancelClusterMutation.isPending ? "取消中…" : "取消聚类"}
@@ -736,7 +736,7 @@ function FaceScanSection({ projectId }: { projectId: number | null }) {
           <button
             onClick={() => cancelRematchMutation.mutate()}
             disabled={!canRun || cancelRematchMutation.isPending}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-red-200 text-danger text-btn-sm hover:bg-red-50 disabled:opacity-50 transition-colors"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-danger/30 text-danger text-btn-sm hover:bg-danger/10 disabled:opacity-50 transition-colors"
           >
             <XCircle className="w-3.5 h-3.5" />
             {cancelRematchMutation.isPending ? "取消中…" : "取消重匹配"}
@@ -813,10 +813,10 @@ export function TasksPage() {
 
   const tabClass = (t: TaskTab) =>
     [
-      "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-md px-3 text-btn-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-outer",
+      "inline-flex min-h-11 items-center justify-center gap-1.5 border-b-2 px-3 text-btn-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-outer",
       tab === t
-        ? "bg-canvas text-primary shadow-sm"
-        : "text-mute hover:bg-canvas/70 hover:text-ink",
+        ? "border-accent text-ink font-medium"
+        : "border-transparent text-mute hover:text-ink hover:border-stone",
     ].join(" ");
 
   return (
@@ -824,14 +824,14 @@ export function TasksPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="flex items-center gap-2 text-heading-md font-semibold text-ink">
-            <Clock className="h-5 w-5 text-primary" aria-hidden="true" />
+            <Clock className="h-5 w-5 text-mute" aria-hidden="true" strokeWidth={1.5} />
             任务中心
           </h1>
         </div>
       </div>
 
-      {/* Tab nav */}
-      <div className="grid grid-cols-3 gap-1 rounded-lg bg-surface-soft p-1" role="tablist" aria-label="任务类型">
+      {/* Tab nav：全宽 1px 基线上的下划线选项卡，选中项用唯一强调色 */}
+      <div className="grid grid-cols-3 border-b border-hairline" role="tablist" aria-label="任务类型">
         <button
           type="button"
           role="tab"

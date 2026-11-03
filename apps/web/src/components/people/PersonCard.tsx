@@ -1,6 +1,6 @@
-import { UserRound } from "lucide-react";
 import { api, type PersonSummary } from "@/api";
 import { formatDateTime } from "./formatDateTime";
+import { personTint } from "./PeopleHeader";
 
 export function PersonCard({
   projectId,
@@ -27,12 +27,13 @@ export function PersonCard({
   onArchive?: () => void;
   onDelete?: () => void;
 }) {
+  const tint = personTint(person.id);
   return (
     <article
       className={[
-        "relative w-full overflow-hidden rounded-lg border p-3 transition-colors [content-visibility:auto] [contain-intrinsic-size:112px]",
+        "relative w-full overflow-hidden rounded-md border p-3 transition-colors [content-visibility:auto] [contain-intrinsic-size:112px]",
         selected
-          ? "border-primary bg-primary/5 shadow-sm ring-2 ring-primary/10"
+          ? "border-accent/50 bg-accent-tint/40 ring-1 ring-accent/20"
           : "border-hairline bg-canvas hover:bg-surface-card",
       ].join(" ")}
     >
@@ -70,9 +71,13 @@ export function PersonCard({
                 }}
               />
             ) : (
-              <div className="flex h-full w-full items-center justify-center text-mute">
-                <UserRound className="h-6 w-6" aria-hidden="true" />
-              </div>
+              <span
+                className="flex h-full w-full items-center justify-center text-xl font-semibold"
+                style={{ background: tint.bg, color: tint.ink }}
+                aria-hidden="true"
+              >
+                {person.display_name?.[0] ?? "?"}
+              </span>
             )}
           </div>
           <div className="min-w-0 flex-1">
@@ -106,7 +111,7 @@ export function PersonCard({
             <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-caption-sm text-mute">
               <span>样本 <strong className="font-medium tabular-nums text-secondary">{person.sample_count}</strong></span>
               <span>已确认 <strong className="font-medium tabular-nums text-secondary">{person.confirmed_sample_count}</strong></span>
-              {person.review_pending_count > 0 && <span className="rounded-full bg-warning/10 px-2 py-0.5 font-medium text-secondary">待确认 {person.review_pending_count}</span>}
+              {person.review_pending_count > 0 && <span className="rounded-full bg-warning/10 px-2 py-0.5 font-medium text-warning">待确认 {person.review_pending_count}</span>}
             </div>
             <p className="mt-1.5 truncate text-caption-sm text-mute">
               更新 {formatDateTime(person.updated_at)}

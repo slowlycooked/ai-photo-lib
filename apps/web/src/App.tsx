@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect } from "react";
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
-import { Header } from "@/components/Header";
+import { AppShell } from "@/components/AppShell";
 import { PhotosPage } from "@/pages/PhotosPage";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import { ProjectProvider } from "@/contexts/ProjectContext";
@@ -115,8 +115,7 @@ function AppRoutes() {
 
   return (
     <ProjectProvider>
-      <div className="min-h-screen bg-surface-soft">
-        <Header />
+      <AppShell>
         <Suspense fallback={<RouteLoading />}>
           <Routes>
             <Route path="/" element={<Navigate to="/photos" replace />} />
@@ -148,7 +147,7 @@ function AppRoutes() {
             <Route path="/projects/:projectId/photo-quarantine" element={<PhotoQuarantinePage />} />
           </Routes>
         </Suspense>
-      </div>
+      </AppShell>
     </ProjectProvider>
   );
 }

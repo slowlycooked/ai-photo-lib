@@ -69,7 +69,7 @@ export function TaskStatusSummary({
           {loading ? (
             <Loader2 className="h-4 w-4 shrink-0 animate-spin text-mute" aria-hidden="true" />
           ) : viewModel.state === "running" ? (
-            <Loader2 className="h-4 w-4 shrink-0 animate-spin text-primary" aria-hidden="true" />
+            <Loader2 className="h-4 w-4 shrink-0 animate-spin text-accent" aria-hidden="true" />
           ) : (
             <CheckCircle2
               className={`h-4 w-4 shrink-0 ${stateColorClass(viewModel.state)}`}
@@ -113,7 +113,7 @@ export function TaskStatusSummary({
               strokeLinecap="round"
               strokeDasharray={`${completionRate} ${100 - completionRate}`}
               transform="rotate(-90 60 60)"
-              className={viewModel.counts.failed > 0 ? "text-amber-600" : "text-green-700"}
+              className={viewModel.counts.failed > 0 ? "text-warning" : "text-success"}
             />
           </svg>
           <div className="relative text-center">
@@ -132,19 +132,19 @@ export function TaskStatusSummary({
             icon={<Activity className="h-3.5 w-3.5" aria-hidden="true" />}
             label="进行中"
             value={viewModel.counts.running.toLocaleString()}
-            color={viewModel.counts.running > 0 ? "text-primary" : "text-ink"}
+            color={viewModel.counts.running > 0 ? "text-accent" : "text-ink"}
           />
           <StatItem
             icon={<CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />}
             label="已完成"
             value={viewModel.counts.success.toLocaleString()}
-            color="text-green-700"
+            color="text-success"
           />
           <StatItem
             icon={<AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />}
             label="失败"
             value={viewModel.counts.failed.toLocaleString()}
-            color={viewModel.counts.failed > 0 ? "text-amber-600" : "text-ink"}
+            color={viewModel.counts.failed > 0 ? "text-warning" : "text-ink"}
           />
         </div>
       </div>

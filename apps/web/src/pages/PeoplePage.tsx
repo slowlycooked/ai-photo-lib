@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Navigate } from "react-router-dom";
 import { PeopleHeader } from "@/components/people/PeopleHeader";
 import { PeopleSidebar } from "@/components/people/PeopleSidebar";
@@ -70,6 +70,11 @@ export function PeoplePage() {
     personRematchRunning,
   } = usePeoplePage();
 
+  const reviewPendingCount = useMemo(
+    () => people.reduce((sum, person) => sum + (person.review_pending_count ?? 0), 0),
+    [people],
+  );
+
   if (selectedProjectId == null) {
     return (
       <main className="max-w-[1440px] mx-auto px-4 sm:px-6 py-6">
@@ -94,6 +99,7 @@ export function PeoplePage() {
         peopleCount={people.length}
         namedCount={namedCount}
         unnamedCount={unnamedCount}
+        reviewPendingCount={reviewPendingCount}
       />
 
       <PeopleToolbar

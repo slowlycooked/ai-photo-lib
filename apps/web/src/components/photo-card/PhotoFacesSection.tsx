@@ -35,20 +35,20 @@ function FaceAssignmentChip({ face }: FaceAssignmentChipProps) {
     face.assignment_status === "human_corrected"
   ) {
     return (
-      <span className="px-2 py-0.5 rounded-full bg-green-100 text-caption-sm text-green-800">
+      <span className="px-2 py-0.5 rounded-full bg-success/10 text-caption-sm text-success">
         已确认 · {name}
       </span>
     );
   }
   if (face.assignment_status === "auto_assigned") {
     return (
-      <span className="px-2 py-0.5 rounded-full bg-blue-100 text-caption-sm text-blue-800">
+      <span className="px-2 py-0.5 rounded-full bg-accent-tint text-caption-sm text-accent">
         自动归类 · {name}
       </span>
     );
   }
   return (
-    <span className="px-2 py-0.5 rounded-full bg-amber-100 text-caption-sm text-amber-800">
+    <span className="px-2 py-0.5 rounded-full bg-warning/10 text-caption-sm text-warning">
       待审核 · {name}
     </span>
   );

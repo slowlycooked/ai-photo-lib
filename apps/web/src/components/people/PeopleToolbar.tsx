@@ -40,7 +40,7 @@ export function PeopleToolbar({
   onDeleteSelectedPerson: () => void;
 }) {
   return (
-    <section className="overflow-hidden rounded-xl border border-hairline bg-canvas" aria-label="人物筛选与管理">
+    <section className="overflow-hidden rounded-md border border-hairline bg-canvas" aria-label="人物筛选与管理">
       <div className="grid gap-2 p-3 sm:grid-cols-[160px_minmax(220px,1fr)] xl:grid-cols-[160px_minmax(260px,1fr)_minmax(320px,auto)]">
           <label>
             <span className="sr-only">筛选人物</span>

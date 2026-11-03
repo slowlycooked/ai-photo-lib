@@ -15,14 +15,14 @@ const STATUS_LABEL: Record<JobStatus, string> = {
 const STATUS_CLASS: Record<JobStatus, string> = {
   queued: "text-mute",
   running: "text-primary",
-  success: "text-green-700",
+  success: "text-success",
   failed: "text-danger",
 };
 
 const STATUS_DOT_CLASS: Record<JobStatus, string> = {
   queued: "bg-stone",
   running: "bg-primary",
-  success: "bg-green-700",
+  success: "bg-success",
   failed: "bg-danger",
 };
 
@@ -116,7 +116,7 @@ export function TaskProgressStream({
                   #{job.id}{job.retry_count > 0 ? ` · 重试 ${job.retry_count}` : ""}
                 </p>
                 {status === "failed" && job.error_message && (
-                  <div className="mt-1 flex items-start gap-1.5 rounded-sm bg-red-50 px-2 py-1.5">
+                  <div className="mt-1 flex items-start gap-1.5 rounded-sm bg-danger/10 px-2 py-1.5">
                     <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-danger" aria-hidden="true" />
                     <p className="text-caption-sm text-danger whitespace-pre-wrap break-words">
                       {job.error_message}
@@ -124,7 +124,7 @@ export function TaskProgressStream({
                   </div>
                 )}
                 {status === "success" && (
-                  <div className="mt-1 flex items-center gap-1.5 text-caption-sm text-green-700">
+                  <div className="mt-1 flex items-center gap-1.5 text-caption-sm text-success">
                     <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>处理完成</span>
                   </div>

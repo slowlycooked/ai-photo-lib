@@ -136,7 +136,7 @@ export function SearchCard({ item, debug, onPreview }: SearchCardProps) {
                 </div>
               )}
               {item.explain?.vector && (
-                <div className="text-[9px] text-purple-600 dark:text-purple-400">
+                <div className="text-[11px] text-mute">
                   vec_rank:{item.explain.vector.rank ?? "?"}{" "}
                   {Object.entries(item.explain.vector.field_scores ?? {})
                     .map(([k, v]) => `${k}:${(v as number).toFixed(3)}`)

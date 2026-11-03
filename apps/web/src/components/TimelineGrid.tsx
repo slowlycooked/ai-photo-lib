@@ -345,7 +345,7 @@ export function TimelineGrid({
         </div>
 
         {canDeletePhoto && selectedCount > 0 && (
-          <div className="fixed left-4 top-24 z-30 w-[min(24rem,calc(100vw-2rem))] rounded-md border border-danger/30 bg-danger/10 p-3 shadow-lg backdrop-blur-sm">
+          <div className="fixed left-4 lg:left-[244px] top-16 z-30 w-[min(24rem,calc(100vw-2rem))] rounded-md border border-danger/30 bg-danger/10 p-3 shadow-lg backdrop-blur-sm">
             <div className="flex flex-wrap items-center gap-3">
               <span className="text-body-sm text-ink">已勾选 {selectedCount} 张</span>
               <label className="flex items-center gap-2 text-caption-sm text-ink">

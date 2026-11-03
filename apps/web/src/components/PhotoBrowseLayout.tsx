@@ -19,15 +19,15 @@ export function PhotoBrowseLayout({
   onClearFolder,
   children,
 }: PhotoBrowseLayoutProps) {
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(true);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
   return (
-    <div className="flex w-full items-start gap-4">
-      {/* 左侧：文件夹树 */}
+    <div className="flex w-full items-start gap-6">
+      {/* 左侧：文件夹树（常驻展开，与时间线导轨分列两侧） */}
       <div
         className={`transition-all duration-200 ${
-          sidebarCollapsed ? "w-12" : "w-64"
-        } sticky top-20 max-h-[calc(100vh-5rem)] self-start flex-shrink-0 overflow-y-auto border-r border-gray-200`}
+          sidebarCollapsed ? "w-12" : "w-52"
+        } sticky top-0 max-h-[calc(100vh-11rem)] self-start flex-shrink-0 overflow-y-auto`}
       >
         <FolderTreeSidebar
           projectId={projectId}

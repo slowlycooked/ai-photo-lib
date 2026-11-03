@@ -82,8 +82,8 @@ export function ProjectTaskHistorySection({ projectId }: { projectId: number | n
   const otherCount = Math.max(items.length - activeCount - attentionCount - completedCount, 0);
   const statusSegments = [
     { label: "进行中", count: activeCount, className: "bg-primary" },
-    { label: "已完成", count: completedCount, className: "bg-green-700" },
-    { label: "需关注", count: attentionCount, className: "bg-amber-500" },
+    { label: "已完成", count: completedCount, className: "bg-success" },
+    { label: "需关注", count: attentionCount, className: "bg-warning/100" },
     { label: "其他", count: otherCount, className: "bg-stone" },
   ].filter((segment) => segment.count > 0);
   const taskTypeCounts = Array.from(
@@ -114,14 +114,14 @@ export function ProjectTaskHistorySection({ projectId }: { projectId: number | n
 
       {isLoading && <p className="text-caption-sm text-mute">正在加载任务历史…</p>}
       {error instanceof Error && (
-        <div className="space-y-1 rounded-md border border-amber-200 bg-amber-50 px-3 py-2">
-          <p className="text-caption-sm font-medium text-amber-900">
+        <div className="space-y-1 rounded-md border border-warning/30 bg-warning/10 px-3 py-2">
+          <p className="text-caption-sm font-medium text-warning">
             {isNotFoundError(error)
               ? "任务历史接口暂不可用"
               : `任务历史加载失败：${error.message}`}
           </p>
           {isNotFoundError(error) && (
-            <p className="text-caption-sm text-amber-800">
+            <p className="text-caption-sm text-warning">
               当前 API 进程可能还没重启到包含 ProjectTask 历史接口的版本；重启 API 后这里会自动恢复。
             </p>
           )}
@@ -269,7 +269,7 @@ export function ProjectTaskHistorySection({ projectId }: { projectId: number | n
                     </div>
 
                     {latestError && (
-                      <div className="mt-2 flex items-start gap-1.5 rounded-sm bg-red-50 px-2.5 py-2">
+                      <div className="mt-2 flex items-start gap-1.5 rounded-sm bg-danger/10 px-2.5 py-2">
                         <AlertCircle
                           className="mt-0.5 h-3.5 w-3.5 shrink-0 text-danger"
                           aria-hidden="true"
@@ -310,7 +310,7 @@ export function ProjectTaskHistorySection({ projectId }: { projectId: number | n
                           type="button"
                           onClick={() => cancelTaskMutation.mutate(task.id)}
                           disabled={cancelTaskMutation.isPending}
-                          className="inline-flex min-h-11 items-center gap-1 rounded-sm px-2 text-caption-sm font-medium text-danger transition-colors hover:bg-red-50 disabled:text-stone focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-outer"
+                          className="inline-flex min-h-11 items-center gap-1 rounded-sm px-2 text-caption-sm font-medium text-danger transition-colors hover:bg-danger/10 disabled:text-stone focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-outer"
                         >
                           <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
                           {cancelTaskMutation.isPending ? "取消中…" : "取消"}
@@ -401,22 +401,22 @@ function taskStatusLabel(status: string): string {
 }
 
 function taskStatusPillClass(status: string): string {
-  if (status === "failed") return "bg-red-50 text-danger";
+  if (status === "failed") return "bg-danger/10 text-danger";
   if (status === "completed_with_errors" || status === "paused") {
-    return "bg-amber-50 text-amber-700";
+    return "bg-warning/10 text-warning";
   }
   if (ACTIVE_STATUSES.has(status)) return "bg-primary/5 text-primary";
-  if (COMPLETED_STATUSES.has(status)) return "bg-green-50 text-green-700";
+  if (COMPLETED_STATUSES.has(status)) return "bg-success/10 text-success";
   return "bg-surface-card text-mute";
 }
 
 function taskStatusIconClass(status: string): string {
-  if (status === "failed") return "bg-red-50 text-danger";
+  if (status === "failed") return "bg-danger/10 text-danger";
   if (status === "completed_with_errors" || status === "paused") {
-    return "bg-amber-50 text-amber-700";
+    return "bg-warning/10 text-warning";
   }
   if (ACTIVE_STATUSES.has(status)) return "bg-primary/5 text-primary";
-  if (COMPLETED_STATUSES.has(status)) return "bg-green-50 text-green-700";
+  if (COMPLETED_STATUSES.has(status)) return "bg-success/10 text-success";
   return "bg-surface-card text-mute";
 }
 

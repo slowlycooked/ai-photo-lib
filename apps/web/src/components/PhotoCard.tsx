@@ -54,8 +54,8 @@ export const PhotoCard = memo(function PhotoCard({
         id={`photo-${photo.id}`}
         data-photo-id={photo.id}
         className={[
-          "masonry-item cursor-pointer group relative bg-surface-card rounded-md focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2",
-          highlighted ? "ring-4 ring-primary ring-offset-2" : "",
+          "masonry-item cursor-pointer group relative bg-surface-card rounded-md focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2",
+          highlighted ? "ring-4 ring-accent ring-offset-2" : "",
         ].join(" ")}
         onClick={() => setShowDetail(true)}
         role="button"
@@ -64,7 +64,7 @@ export const PhotoCard = memo(function PhotoCard({
         aria-label={`${isVideo ? "查看视频" : "查看照片"} ${photo.file_name}`}
       >
         {highlighted && (
-          <span className="absolute left-2 bottom-2 z-10 inline-flex items-center gap-1 rounded-full bg-primary px-2.5 py-1 text-[11px] font-bold text-white shadow-md">
+          <span className="absolute left-2 bottom-2 z-10 inline-flex items-center gap-1 rounded-full bg-accent px-2.5 py-1 text-[11px] font-semibold text-white">
             <LocateFixed className="h-3.5 w-3.5" />定位目标
           </span>
         )}

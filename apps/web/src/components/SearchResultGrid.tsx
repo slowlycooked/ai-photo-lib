@@ -6,7 +6,6 @@ import type { SearchDebugPayload, SearchMode, SearchResultItem, TagField } from 
 import { SearchDebugPanel } from "@/components/search/SearchDebugPanel";
 import { SearchPhotoLightbox } from "@/components/search/SearchPhotoLightbox";
 import { SearchResultMasonry } from "@/components/search/SearchResultMasonry";
-
 interface SearchResultGridProps {
   query: string;
   projectId?: number | null;
@@ -83,6 +82,31 @@ function downloadJson(data: unknown, filename: string) {
   a.download = filename;
   a.click();
   URL.revokeObjectURL(url);
+}
+
+interface ParseChip {
+  type: string;
+  value: string;
+}
+
+/** 从真实 debug 负载里提炼查询解析 chips（只展示，不可删改） */
+function buildParseChips(payload: SearchDebugPayload): ParseChip[] {
+  const queryPlan = payload.query_plan ?? {};
+  const intent = String(queryPlan.intent ?? payload.intent ?? "").trim();
+  const exact = (queryPlan.exact_terms ?? payload.exact_terms ?? []).slice(0, 6);
+  const expanded = (queryPlan.expanded_terms ?? payload.expanded_terms ?? []).slice(0, 6);
+  const semantic = String(
+    queryPlan.semantic_query_text ?? payload.semantic_query_text ?? "",
+  ).trim();
+
+  const chips: ParseChip[] = [];
+  if (intent) chips.push({ type: "意图", value: intent });
+  if (exact.length) chips.push({ type: "精确词", value: exact.join(" · ") });
+  if (expanded.length) chips.push({ type: "扩展词", value: expanded.join(" · ") });
+  if (semantic && semantic !== payload.original_query) {
+    chips.push({ type: "语义文本", value: semantic });
+  }
+  return chips;
 }
 
 export function SearchResultGrid({
@@ -202,18 +226,35 @@ export function SearchResultGrid({
     <div className="space-y-4">
       {debug && debugPayload && <SearchDebugPanel payload={debugPayload} />}
 
+      {debugPayload && buildParseChips(debugPayload).length > 0 && (
+        <div className="flex flex-wrap items-center gap-2" aria-label="AI 查询解析">
+          <span className="text-caption-md text-ash">AI 解析：</span>
+          {buildParseChips(debugPayload).map((chip) => (
+            <span
+              key={chip.type}
+              className="inline-flex items-center h-[26px] px-2.5 rounded-sm bg-accent-tint text-[#14444f] text-caption-md font-medium"
+              title={chip.value}
+            >
+              <span className="text-[#14444f]/70 mr-1.5">{chip.type}</span>
+              <span className="max-w-[280px] truncate">{chip.value}</span>
+            </span>
+          ))}
+        </div>
+      )}
+
       <div className="flex items-center justify-between gap-3">
         <p className="text-body-sm text-mute">
-          「{query}」共找到{" "}
-          <span className="font-semibold text-ink">{total.toLocaleString()}</span> 张照片
+          {query && <>「{query}」</>}
+          共找到{" "}
+          <span className="font-semibold text-ink tabular-nums">{total.toLocaleString()}</span> 张照片
           {allItems.length < total && (
-            <span className="text-caption-sm">（已加载 {allItems.length} 张）</span>
+            <span className="text-caption-md text-ash">（已加载 {allItems.length} 张）</span>
           )}
         </p>
         {debug && (
           <button
             onClick={handleExport}
-            className="flex items-center gap-1.5 px-2.5 py-1 rounded border border-amber-400/60 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 text-[11px] font-mono hover:bg-amber-100 dark:hover:bg-amber-900/50 transition-colors"
+            className="flex items-center gap-1.5 h-7 px-2.5 rounded-sm border border-hairline text-caption-md text-mute hover:text-ink hover:border-ash transition-colors"
             title="导出搜索参数与结果为 JSON"
           >
             <Download className="w-3.5 h-3.5" />
