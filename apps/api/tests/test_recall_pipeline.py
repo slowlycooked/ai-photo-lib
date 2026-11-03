@@ -20,8 +20,10 @@ from app.services.search.people_query_resolver import (  # noqa: E402
     PeopleQueryResolution,
     ResolvedPersonRef,
 )
+from app.services.search.keyword_recall import effective_recall_terms  # noqa: E402
 from app.services.search.recall_pipeline import (  # noqa: E402
     merge_keyword_with_aux_candidates,
+    run_keyword_auxiliary_stage,
     run_metadata_stage,
     run_people_stage,
     run_vector_stage,
@@ -30,6 +32,131 @@ from app.services.search.recall import recall_auxiliary_candidates  # noqa: E402
 from app.services.search.settings_resolver import SearchSettingsResolver  # noqa: E402
 from app.services.search.trace_writer import SearchDebugTraceWriter  # noqa: E402
 from app.services.search.types import SearchCandidate  # noqa: E402
+
+
+class EffectiveRecallTermsTest(unittest.TestCase):
+    def _plan(self, **overrides) -> SearchQueryPlan:
+        defaults = dict(
+            original_query="爸爸在海边",
+            normalized_query="爸爸在海边",
+            exact_terms=["爸爸"],
+            support_terms=["海边"],
+            intent="semantic_photo_search",
+        )
+        defaults.update(overrides)
+        return SearchQueryPlan(**defaults)
+
+    def test_default_excludes_support_terms(self) -> None:
+        self.assertEqual(effective_recall_terms(self._plan()), ["爸爸"])
+
+    def test_include_support_appends_deduped(self) -> None:
+        plan = self._plan(exact_terms=["海边"], support_terms=["海边", "沙滩"])
+        self.assertEqual(
+            effective_recall_terms(plan, include_support=True),
+            ["海边", "沙滩"],
+        )
+
+
+class KeywordAuxiliaryStageTest(unittest.TestCase):
+    def _build_context(self, resolution: PeopleQueryResolution) -> SearchExecutionContext:
+        query_plan = SearchQueryPlan(
+            original_query="爸爸在海边",
+            normalized_query="爸爸在海边",
+            exact_terms=["爸爸"],
+            support_terms=["海边"],
+            semantic_query_text="海边",
+            intent="semantic_photo_search",
+        )
+        return SearchExecutionContext(
+            project_id=1,
+            effective_settings=SearchSettingsResolver.defaults(),
+            query_plan=query_plan,
+            search_query_plan=query_plan,
+            people_resolution=resolution,
+            people_query_plan={},
+            effective_mode="hybrid",
+            metadata_filters={},
+            metadata_only_requested=False,
+            metadata_only_allowed=True,
+            metadata_filter_skipped_reason="not_skipped",
+            metadata_filter_active=False,
+            trace=[],
+            folder_photo_subquery=None,
+            constrained_photo_ids=None,
+        )
+
+    def _run_stage(self, resolution: PeopleQueryResolution):
+        context = self._build_context(resolution)
+        trace: list[dict] = []
+        aux_result = MagicMock(
+            concept_results=[],
+            people_visual_results=[],
+            concept_candidates_count=0,
+            people_visual_candidates_count=0,
+            concept_debug={"enabled": False},
+            trace_events=[],
+        )
+        with patch(
+            "app.services.search.recall_pipeline.KeywordRecallService.search",
+            return_value=[],
+        ) as search_mock, patch(
+            "app.services.search.recall_pipeline.recall_auxiliary_candidates",
+            return_value=aux_result,
+        ):
+            run_keyword_auxiliary_stage(
+                db=MagicMock(),
+                execution_context=context,
+                trace_writer=SearchDebugTraceWriter(trace),
+            )
+        return search_mock, trace
+
+    def test_person_scene_query_includes_support_terms_in_recall(self) -> None:
+        resolution = PeopleQueryResolution(
+            query="爸爸在海边",
+            residual_query="在海边",
+            people_filter_mode="any",
+            matched_people=[
+                ResolvedPersonRef(
+                    person_id=18112,
+                    display_name="爸爸",
+                    normalized_name="爸爸",
+                    matched_term="爸爸",
+                )
+            ],
+        )
+
+        search_mock, trace = self._run_stage(resolution)
+
+        self.assertTrue(
+            search_mock.call_args.kwargs["include_support_terms_in_recall"]
+        )
+        keyword_stage = next(item for item in trace if item["stage"] == "keyword_recall")
+        self.assertTrue(keyword_stage["keyword_recall_included_support_terms"])
+        self.assertIn("海边", keyword_stage["keyword_query_terms"])
+
+    def test_people_only_query_excludes_support_terms_from_recall(self) -> None:
+        resolution = PeopleQueryResolution(
+            query="爸爸",
+            residual_query="",
+            people_filter_mode="any",
+            matched_people=[
+                ResolvedPersonRef(
+                    person_id=18112,
+                    display_name="爸爸",
+                    normalized_name="爸爸",
+                    matched_term="爸爸",
+                )
+            ],
+        )
+
+        search_mock, trace = self._run_stage(resolution)
+
+        self.assertFalse(
+            search_mock.call_args.kwargs["include_support_terms_in_recall"]
+        )
+        keyword_stage = next(item for item in trace if item["stage"] == "keyword_recall")
+        self.assertFalse(keyword_stage["keyword_recall_included_support_terms"])
+        self.assertEqual(keyword_stage["keyword_query_terms"], ["爸爸"])
 
 
 class RecallPipelineStageTest(unittest.TestCase):

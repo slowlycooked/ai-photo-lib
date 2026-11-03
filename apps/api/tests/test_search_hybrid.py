@@ -151,6 +151,69 @@ class RRFMergeTest(unittest.TestCase):
         ids = {item.photo_id for item in merged}
         self.assertEqual(ids, {1, 2, 3})
 
+    def test_person_scene_conjunction_outranks_people_only(self) -> None:
+        # "爸爸在海边": photo 2 is dad (people_rank 500, weak face evidence) on a
+        # beach (vector_rank 1); photo 1 is a dad close-up (people_rank 1) with
+        # no scene evidence. The conjunctive match must win despite the much
+        # better people rank of the people-only photo.
+        vector = {2: VectorMatchScores(total_score=0.55)}
+        people = [SearchCandidate(photo_id=1, people_score=2.8)]
+        people.extend(
+            SearchCandidate(photo_id=10_000 + i, people_score=0.9)
+            for i in range(498)
+        )
+        people.append(SearchCandidate(photo_id=2, people_score=0.5))
+
+        merged = rrf_merge([], vector, _default_settings(), people_results=people)
+
+        self.assertEqual(merged[0].photo_id, 2)
+        self.assertIn("people_scene", merged[0].match_source)
+
+    def test_person_scene_conjunction_orders_by_scene_rank(self) -> None:
+        # Within the person∩scene intersection the scene (vector) rank should
+        # dominate ordering, even when the people scores are inverted.
+        vector = {
+            10: VectorMatchScores(total_score=0.60),  # vector rank 2
+            11: VectorMatchScores(total_score=0.70),  # vector rank 1
+        }
+        people = [
+            SearchCandidate(photo_id=10, people_score=2.0),
+            SearchCandidate(photo_id=11, people_score=0.1),
+        ]
+
+        merged = rrf_merge([], vector, _default_settings(), people_results=people)
+
+        self.assertEqual([item.photo_id for item in merged], [11, 10])
+
+    def test_person_scene_conjunction_beats_people_plus_keyword(self) -> None:
+        # Strongest possible people+keyword (exact "爸爸" tag) indoor photo must
+        # still rank below a conjunction candidate with a deep people rank.
+        keyword = [SearchCandidate(photo_id=1, keyword_score=1.0, hit_tiers={"exact"})]
+        vector = {2: VectorMatchScores(total_score=0.50)}
+        people = [SearchCandidate(photo_id=1, people_score=2.8)]
+        people.extend(
+            SearchCandidate(photo_id=20_000 + i, people_score=0.9)
+            for i in range(999)
+        )
+        people.append(SearchCandidate(photo_id=2, people_score=0.5))
+
+        merged = rrf_merge(keyword, vector, _default_settings(), people_results=people)
+
+        self.assertEqual(merged[0].photo_id, 2)
+
+    def test_people_only_query_keeps_people_order_without_vector(self) -> None:
+        # Pure person query ("爸爸") has no scene stream: no conjunction term
+        # is applied and ordering stays driven by the people stream.
+        people = [
+            SearchCandidate(photo_id=5, people_score=2.0),
+            SearchCandidate(photo_id=6, people_score=1.0),
+        ]
+
+        merged = rrf_merge([], {}, _default_settings(), people_results=people)
+
+        self.assertEqual([item.photo_id for item in merged], [5, 6])
+        self.assertNotIn("people_scene", merged[0].match_source)
+
     def test_explicit_time_sort_reorders_candidates_before_pagination(self) -> None:
         db = MagicMock()
         query = MagicMock()

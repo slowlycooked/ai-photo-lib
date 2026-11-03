@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from ..embedding_client import EmbeddingRequestError
 from .concept_recall import ConceptRecallService
 from .execution_context import SearchExecutionContext
-from .keyword_recall import KeywordRecallService
+from .keyword_recall import KeywordRecallService, effective_recall_terms
 from .metadata_recall import MetadataRecallService
 from .people_recall import PeopleRecallService
 from .people_visual_recall import PeopleVisualRecallService
@@ -310,12 +310,22 @@ def run_keyword_auxiliary_stage(
 ) -> KeywordAuxiliaryStageResult:
     """Run keyword recall and auxiliary (concept/people_visual) stages."""
     started_at = perf_counter()
+    # Conjunctive person+scene queries ("爸爸在海边"): the scene term sits in
+    # the support tier. When the people stage matched a person and a residual
+    # query remains, allow support terms to trigger keyword recall so the
+    # scene facet gains lexical evidence within the person-scoped pool.
+    people_resolution = execution_context.people_resolution
+    include_support_recall = bool(
+        getattr(people_resolution, "has_people_constraint", False)
+        and not getattr(people_resolution, "is_people_only", False)
+    )
     keyword_service = KeywordRecallService(db, execution_context.effective_settings)
     keyword_results = keyword_service.search(
         execution_context.search_query_plan,
         project_id=execution_context.project_id or 0,
         folder_photo_subquery=execution_context.folder_photo_subquery,
         constrained_photo_ids=execution_context.constrained_photo_ids,
+        include_support_terms_in_recall=include_support_recall,
     )
 
     auxiliary_recall = recall_auxiliary_candidates(
@@ -345,12 +355,16 @@ def run_keyword_auxiliary_stage(
         aux_source="people_visual",
     )
 
-    keyword_query_terms = list(execution_context.search_query_plan.recall_terms)
+    keyword_query_terms = effective_recall_terms(
+        execution_context.search_query_plan,
+        include_support=include_support_recall,
+    )
     trace_writer.write_stage(
         "keyword_recall",
         candidates=len(keyword_results),
         keyword_query_text=" ".join(keyword_query_terms),
         keyword_query_terms=keyword_query_terms,
+        keyword_recall_included_support_terms=include_support_recall,
         top_scores=[round(candidate.keyword_score, 4) for candidate in keyword_results[:5]],
         duration_ms=_elapsed_ms(started_at),
     )

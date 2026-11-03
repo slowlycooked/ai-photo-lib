@@ -9,6 +9,16 @@ from .types import EffectiveSearchSettings, SearchCandidate, VectorMatchScores
 
 logger = logging.getLogger(__name__)
 
+# Weight for the conjunctive person×scene term in rrf_merge. When both a
+# people stream and a scene (vector) stream are active (e.g. "爸爸在海边"), a
+# photo evidencing BOTH facets must outrank every people-only candidate
+# (max additive score ≈ (people_weight + keyword_weight)/(rrf_k+1) plus the
+# evidence bonus) and, inside the intersection, ordering must be dominated by
+# the scene rank rather than by face count/confidence. 20.0 keeps even the
+# weakest realistic intersection member (vector_rank ≈ 200, rrf_k = 60)
+# above ~0.077, which is safely above any non-intersection total (<0.05).
+_PEOPLE_SCENE_CONJUNCTION_WEIGHT = 20.0
+
 
 @dataclass(frozen=True)
 class FusionResult:
@@ -22,11 +32,19 @@ def rrf_merge(
     settings: EffectiveSearchSettings,
     people_results: Optional[list[SearchCandidate]] = None,
     people_weight: float = 1.20,
+    conjunction_weight: float = _PEOPLE_SCENE_CONJUNCTION_WEIGHT,
 ) -> list[SearchCandidate]:
     """Reciprocal Rank Fusion.
 
     Merges a keyword ranked list and a vector score dict using per-project
     *keyword_weight*, *vector_weight* and *rrf_k* from *settings*.
+
+    When both *people_results* and *vector_scores* are present the query is
+    conjunctive (person facet + scene facet). Candidates in the intersection
+    receive an extra RRF-style term *conjunction_weight / (rrf_k +
+    vector_rank)* so person+scene matches outrank people-only matches and the
+    intersection is ordered primarily by scene similarity. Set
+    *conjunction_weight* to 0 to disable.
     """
     logger.debug(
         "[fusion] rrf_merge kw_results=%d vec_results=%d people_results=%d rrf_k=%d kw_weight=%.2f vec_weight=%.2f people_weight=%.2f",
@@ -104,10 +122,28 @@ def rrf_merge(
         if "people" not in row.match_source:
             row.match_source.append("people")
 
+    # Conjunctive person+scene queries ("爸爸在海边"): a photo evidencing BOTH
+    # the person (face stream) and the scene (vector stream) must outrank
+    # people-only matches ranked purely by face confidence, and within the
+    # intersection the scene rank should dominate the ordering.
+    conjunction_ids: set[int] = set()
+    if people_results and vector_scores:
+        people_ids = {candidate.photo_id for candidate in people_results}
+        conjunction_ids = people_ids.intersection(vector_scores)
+        for photo_id in conjunction_ids:
+            row = merged.get(photo_id)
+            if row is None or row.vector_rank is None:
+                continue
+            row.rrf_score += conjunction_weight / (rrf_k + row.vector_rank)
+            row.final_score = row.rrf_score
+            if "people_scene" not in row.match_source:
+                row.match_source.append("people_scene")
+
     result = sorted(merged.values(), key=lambda item: item.final_score, reverse=True)
     logger.debug(
-        "[fusion] rrf_merge done merged=%d top_scores=%s",
+        "[fusion] rrf_merge done merged=%d conjunction=%d top_scores=%s",
         len(result),
+        len(conjunction_ids),
         [round(c.final_score, 6) for c in result[:5]],
     )
     if result and logger.isEnabledFor(5):  # TRACE level
@@ -140,6 +176,8 @@ def fuse_hybrid_candidates(
         people_results=people_results,
         people_weight=people_weight,
     )
+    people_ids = {candidate.photo_id for candidate in (people_results or [])}
+    conjunction_count = len(people_ids.intersection(vector_scores)) if people_ids and vector_scores else 0
     return FusionResult(
         candidates=merged,
         trace_event={
@@ -154,5 +192,7 @@ def fuse_hybrid_candidates(
             "kw_weight": settings.keyword_weight,
             "vec_weight": settings.vector_weight,
             "people_weight": people_weight,
+            "people_scene_conjunction_candidates": conjunction_count,
+            "people_scene_conjunction_weight": _PEOPLE_SCENE_CONJUNCTION_WEIGHT if conjunction_count else 0.0,
         },
     )

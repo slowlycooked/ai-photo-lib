@@ -206,6 +206,28 @@ def _score_result(
     return score, sorted(matched), field_explain, hit_tiers, term_level_hits
 
 
+def effective_recall_terms(
+    query_plan: SearchQueryPlan,
+    *,
+    include_support: bool = False,
+) -> list[str]:
+    """Return the terms allowed to trigger keyword recall.
+
+    Default (P1): exact + expanded terms only — support/broad/negative terms
+    never recall on their own. With *include_support* (conjunctive
+    person+scene queries whose candidate pool is already scoped by the people
+    stage), support terms are appended so the scene facet can also be evidenced
+    lexically.
+    """
+    terms = list(query_plan.recall_terms)
+    if include_support and query_plan.support_terms:
+        seen = {term.lower() for term in terms}
+        terms.extend(
+            term for term in query_plan.support_terms if term.lower() not in seen
+        )
+    return terms
+
+
 class KeywordRecallService:
     """Perform keyword recall against AI analysis fields."""
 
@@ -225,6 +247,7 @@ class KeywordRecallService:
         folder_photo_subquery: Optional[Select],
         constrained_photo_ids: Optional[set[int]] = None,
         limit: Optional[int] = None,
+        include_support_terms_in_recall: bool = False,
     ) -> list[SearchCandidate]:
         """Run keyword search and return scored candidates.
 
@@ -232,9 +255,18 @@ class KeywordRecallService:
         WHERE filter.  broad_terms (weak) may still contribute to score when
         a photo is already retrieved by stronger evidence, but they can never
         be the *sole* reason a photo enters the recall set.
+
+        When *include_support_terms_in_recall* is set (conjunctive person+scene
+        queries such as "爸爸在海边", where the scene term lives in the support
+        tier and the people stage already scopes the candidate pool to the
+        matched person), support_terms also trigger recall so captions/tags/OCR
+        mentioning the scene gain lexical evidence.
         """
         # P1: recall filter uses only exact + expanded (strong) terms
-        recall_terms = query_plan.recall_terms
+        recall_terms = effective_recall_terms(
+            query_plan,
+            include_support=include_support_terms_in_recall,
+        )
         if not recall_terms:
             logger.debug("[keyword_recall] no recall_terms after query plan, returning empty")
             return []
