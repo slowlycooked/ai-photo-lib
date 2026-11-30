@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
 
 import { ScanPanel } from "./ScanPanel";
-import type { ScanStatus } from "@/api";
+import type { ScanSchedule, ScanStatus } from "@/api";
 
 const taskFailuresMock = vi.fn();
 
@@ -33,6 +33,7 @@ function buildStatus(overrides: Partial<ScanStatus> = {}): ScanStatus {
     inserted: 1,
     updated: 2,
     errors: 0,
+    skipped_unchanged: 0,
     current_stage: "done",
     current_path: null,
     queue_depth: 0,
@@ -40,6 +41,21 @@ function buildStatus(overrides: Partial<ScanStatus> = {}): ScanStatus {
     message: "done",
     recent_errors: [],
     recent_files: [],
+    ...overrides,
+  };
+}
+
+function buildSchedule(overrides: Partial<ScanSchedule> = {}): ScanSchedule {
+  return {
+    id: 3,
+    project_id: 7,
+    enabled: false,
+    days: [1],
+    hour: 3,
+    minute: 0,
+    timezone: "Asia/Shanghai",
+    created_at: "2026-11-04T12:00:00Z",
+    updated_at: "2026-11-04T12:00:00Z",
     ...overrides,
   };
 }
@@ -187,5 +203,112 @@ describe("ScanPanel", () => {
     expect(screen.getByText("7")).toBeInTheDocument();
     expect(screen.getByText("3")).toBeInTheDocument();
     expect(screen.getByText("87 ms")).toBeInTheDocument();
+  });
+
+  it("shows the skipped-unchanged counter", () => {
+    taskFailuresMock.mockResolvedValue({ total: 0, items: [] });
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <ScanPanel
+          projectId={7}
+          status={buildStatus({ skipped_unchanged: 46 })}
+          isLoading={false}
+          onStart={vi.fn()}
+          isPending={false}
+        />
+      </QueryClientProvider>,
+    );
+
+    expect(screen.getByText("跳过未变更")).toBeInTheDocument();
+    expect(screen.getByText("46")).toBeInTheDocument();
+  });
+
+  it("renders schedule state from the configured settings and saves edits", async () => {
+    taskFailuresMock.mockResolvedValue({ total: 0, items: [] });
+    const user = userEvent.setup();
+    const onSaveSchedule = vi.fn();
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <ScanPanel
+          projectId={7}
+          status={buildStatus()}
+          isLoading={false}
+          onStart={vi.fn()}
+          isPending={false}
+          schedule={buildSchedule({ enabled: true, days: [1, 4], hour: 2, minute: 30 })}
+          isScheduleLoading={false}
+          onSaveSchedule={onSaveSchedule}
+          isScheduleSavePending={false}
+        />
+      </QueryClientProvider>,
+    );
+
+    expect(screen.getByText("定时增量扫描")).toBeInTheDocument();
+    const enabledToggle = screen.getByRole("checkbox", { name: "启用" });
+    expect(enabledToggle).toBeChecked();
+    expect(screen.getByTitle("周一")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTitle("周四")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTitle("周二")).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByLabelText("扫描时间")).toHaveValue("02:30");
+    expect(screen.getByLabelText("时区")).toHaveValue("Asia/Shanghai");
+
+    await user.click(screen.getByTitle("周六"));
+    await user.click(enabledToggle);
+    await user.clear(screen.getByLabelText("扫描时间"));
+    await user.type(screen.getByLabelText("扫描时间"), "05:15");
+    await user.click(screen.getByRole("button", { name: "保存定时配置" }));
+
+    expect(onSaveSchedule).toHaveBeenCalledWith({
+      enabled: false,
+      days: [1, 4, 6],
+      hour: 5,
+      minute: 15,
+      timezone: "Asia/Shanghai",
+    });
+  });
+
+  it("hides the schedule section when no save handler is provided", () => {
+    taskFailuresMock.mockResolvedValue({ total: 0, items: [] });
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <ScanPanel
+          projectId={7}
+          status={buildStatus()}
+          isLoading={false}
+          onStart={vi.fn()}
+          isPending={false}
+        />
+      </QueryClientProvider>,
+    );
+
+    expect(screen.queryByText("定时增量扫描")).not.toBeInTheDocument();
+  });
+
+  it("disables saving when no weekday is selected", async () => {
+    taskFailuresMock.mockResolvedValue({ total: 0, items: [] });
+    const user = userEvent.setup();
+    const onSaveSchedule = vi.fn();
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <ScanPanel
+          projectId={7}
+          status={buildStatus()}
+          isLoading={false}
+          onStart={vi.fn()}
+          isPending={false}
+          schedule={buildSchedule({ days: [1] })}
+          isScheduleLoading={false}
+          onSaveSchedule={onSaveSchedule}
+          isScheduleSavePending={false}
+        />
+      </QueryClientProvider>,
+    );
+
+    await user.click(screen.getByTitle("周一"));
+    expect(screen.getByRole("button", { name: "保存定时配置" })).toBeDisabled();
   });
 });

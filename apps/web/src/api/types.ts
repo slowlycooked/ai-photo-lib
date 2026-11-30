@@ -198,6 +198,7 @@ export interface ScanStatus {
   inserted: number;
   updated: number;
   errors: number;
+  skipped_unchanged: number;
   current_stage: string | null;
   current_path: string | null;
   queue_depth: number;
@@ -205,6 +206,19 @@ export interface ScanStatus {
   message: string;
   recent_errors: string[];
   recent_files: ScanFileProgressEntry[];
+}
+
+export interface ScanSchedule {
+  id: number;
+  project_id: number;
+  enabled: boolean;
+  /** ISO weekday numbers, 1=Monday … 7=Sunday. */
+  days: number[];
+  hour: number;
+  minute: number;
+  timezone: string;
+  created_at: string;
+  updated_at: string;
 }
 
 export interface ScanFileProgressEntry {

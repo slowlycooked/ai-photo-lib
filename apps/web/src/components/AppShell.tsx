@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Search, X, Images, Tag, ListTodo, Settings, Users, LogOut, Trash2, Menu } from "lucide-react";
+import { Search, X, Images, Tag, ListTodo, Settings, Users, LogOut, Trash2, Menu, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { NavLink, useNavigate, useSearchParams, useLocation } from "react-router-dom";
 import { ProjectSelector } from "./ProjectSelector";
 import { useProjectContext } from "@/contexts/ProjectContext";
@@ -10,6 +10,16 @@ import type { ReactNode } from "react";
  * framed-sheet 外壳：石色相框（侧栏 + 顶栏）+ 内缩 8px 的白色工作面板。
  * 相框与面板之间无分割线，靠色调分层；色彩只落在数据与状态上。
  */
+
+const NAV_COLLAPSED_KEY = "ai-photo-lib:nav-collapsed";
+
+function readNavCollapsed(): boolean {
+  try {
+    return localStorage.getItem(NAV_COLLAPSED_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
 
 function BrandMark() {
   return (
@@ -27,6 +37,19 @@ export function AppShell({ children }: { children: ReactNode }) {
   const location = useLocation();
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [navCollapsed, setNavCollapsed] = useState(readNavCollapsed);
+
+  const toggleNavCollapsed = () => {
+    setNavCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(NAV_COLLAPSED_KEY, next ? "1" : "0");
+      } catch {
+        /* localStorage 不可用时仅本次会话生效 */
+      }
+      return next;
+    });
+  };
 
   const navItems = useMemo(
     () => {
@@ -97,15 +120,18 @@ export function AppShell({ children }: { children: ReactNode }) {
     navigate("/login", { replace: true });
   };
 
-  const navList = (
+  const renderNavList = (collapsed: boolean) => (
     <nav className="flex flex-col gap-0.5" aria-label="主导航">
       {navItems.map(({ to, label, icon: Icon }) => (
         <NavLink
           key={`${label}:${to}`}
           to={to}
+          title={collapsed ? label : undefined}
+          aria-label={collapsed ? label : undefined}
           className={({ isActive }) =>
             [
-              "flex items-center gap-2.5 h-[34px] px-2.5 rounded-sm transition-colors text-body-sm",
+              "flex items-center h-[34px] rounded-sm transition-colors text-body-sm",
+              collapsed ? "justify-center w-9 mx-auto" : "gap-2.5 px-2.5",
               isActive || (label === "设置" && isSettingsRoute) || (label === "项目设置" && isSettingsRoute)
                 ? "bg-secondary-bg text-ink font-medium"
                 : "text-mute hover:text-ink hover:bg-secondary-bg/60",
@@ -113,58 +139,109 @@ export function AppShell({ children }: { children: ReactNode }) {
           }
         >
           <Icon className="w-4 h-4 flex-shrink-0" strokeWidth={1.5} />
-          {label}
+          {collapsed ? null : label}
         </NavLink>
       ))}
     </nav>
   );
 
-  const sidebarInner = (
+  const renderSidebarInner = (collapsed: boolean, showBrand = true) => (
     <>
-      <div className="flex items-center gap-2 px-2 pt-0.5 pb-3">
-        <BrandMark />
-        <span className="text-[15px] font-semibold text-ink tracking-tight">AI 照片库</span>
-      </div>
-      <ProjectSelector />
-      <div className="mt-1">{navList}</div>
-      <div className="mt-auto pt-4 border-t border-hairline">
-        <div className="flex items-center gap-2.5 h-10 px-2">
+      {showBrand &&
+        (collapsed ? (
+          <div className="flex flex-col items-center gap-1 pb-3">
+            <BrandMark />
+            <button
+              type="button"
+              onClick={toggleNavCollapsed}
+              className="w-9 h-9 flex items-center justify-center rounded-sm text-mute hover:text-ink hover:bg-secondary-bg transition-colors"
+              aria-label="展开侧栏"
+              title="展开侧栏"
+            >
+              <PanelLeftOpen className="w-4 h-4" strokeWidth={1.5} />
+            </button>
+          </div>
+        ) : (
+          <div className="flex items-center gap-2 px-2 pt-0.5 pb-3">
+            <BrandMark />
+            <span className="text-[15px] font-semibold text-ink tracking-tight">AI 照片库</span>
+            <button
+              type="button"
+              onClick={toggleNavCollapsed}
+              className="ml-auto w-7 h-7 flex items-center justify-center rounded-sm text-ash hover:text-ink hover:bg-secondary-bg transition-colors"
+              aria-label="收起侧栏"
+              title="收起侧栏"
+            >
+              <PanelLeftClose className="w-4 h-4" strokeWidth={1.5} />
+            </button>
+          </div>
+        ))}
+      <ProjectSelector collapsed={collapsed} />
+      <div className="mt-1 min-h-0 flex-1 overflow-y-auto">{renderNavList(collapsed)}</div>
+      {collapsed ? (
+        <div className="mt-auto pt-3 border-t border-hairline flex flex-col items-center gap-1">
           <span
             className="w-[26px] h-[26px] rounded-full bg-accent-tint text-accent flex items-center justify-center text-xs font-semibold"
-            aria-hidden="true"
+            title={`${auth.session?.username ?? "未登录"}（${
+              auth.session?.role === "admin" ? "管理员" : "项目管理"
+            }）`}
           >
             {auth.session?.username?.[0]?.toUpperCase() ?? "M"}
-          </span>
-          <span className="min-w-0">
-            <span className="block text-body-sm font-medium text-ink leading-tight truncate">
-              {auth.session?.username ?? "未登录"}
-            </span>
-            <span className="block text-caption-md text-ash leading-tight">
-              {auth.session?.role === "admin" ? "管理员" : "项目管理"}
-            </span>
           </span>
           <button
             type="button"
             onClick={handleLogout}
-            className="ml-auto w-[30px] h-[30px] flex items-center justify-center rounded-sm text-mute hover:text-ink hover:bg-secondary-bg transition-colors"
+            className="w-[30px] h-[30px] flex items-center justify-center rounded-sm text-mute hover:text-ink hover:bg-secondary-bg transition-colors"
             aria-label="退出登录"
             title="退出登录"
           >
             <LogOut className="w-4 h-4" strokeWidth={1.5} />
           </button>
         </div>
-      </div>
+      ) : (
+        <div className="mt-auto pt-4 border-t border-hairline">
+          <div className="flex items-center gap-2.5 h-10 px-2">
+            <span
+              className="w-[26px] h-[26px] rounded-full bg-accent-tint text-accent flex items-center justify-center text-xs font-semibold"
+              aria-hidden="true"
+            >
+              {auth.session?.username?.[0]?.toUpperCase() ?? "M"}
+            </span>
+            <span className="min-w-0">
+              <span className="block text-body-sm font-medium text-ink leading-tight truncate">
+                {auth.session?.username ?? "未登录"}
+              </span>
+              <span className="block text-caption-md text-ash leading-tight">
+                {auth.session?.role === "admin" ? "管理员" : "项目管理"}
+              </span>
+            </span>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="ml-auto w-[30px] h-[30px] flex items-center justify-center rounded-sm text-mute hover:text-ink hover:bg-secondary-bg transition-colors"
+              aria-label="退出登录"
+              title="退出登录"
+            >
+              <LogOut className="w-4 h-4" strokeWidth={1.5} />
+            </button>
+          </div>
+        </div>
+      )}
     </>
   );
 
   return (
     <div className="flex h-screen overflow-hidden bg-surface-soft">
-      {/* 桌面侧栏：与顶栏同一块相框底色，无分割线 */}
+      {/* 桌面侧栏：与顶栏同一块相框底色，无分割线；可收窄为图标栏 */}
       <aside
-        className="hidden lg:flex w-[228px] flex-col flex-shrink-0 px-3 pt-3.5 pb-3 overflow-y-auto"
+        className={[
+          "hidden lg:flex flex-col flex-shrink-0 pt-3.5 pb-3",
+          "transition-[width] duration-200 motion-reduce:transition-none",
+          navCollapsed ? "w-14 px-2" : "w-[228px] px-3",
+        ].join(" ")}
         aria-label="侧边导航"
       >
-        {sidebarInner}
+        {renderSidebarInner(navCollapsed)}
       </aside>
 
       {/* 手机抽屉 */}
@@ -193,7 +270,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <X className="w-4 h-4" />
               </button>
             </div>
-            {sidebarInner}
+            {renderSidebarInner(false, false)}
           </aside>
         </>
       )}

@@ -8,6 +8,26 @@ interface UseInfiniteScrollSentinelOptions {
   requireScrollDown?: boolean;
 }
 
+function getScrollParent(element: Element | null): Element | null {
+  let el = element?.parentElement ?? null;
+  while (el && el !== document.body) {
+    const style = window.getComputedStyle(el);
+    if (style.overflowY === "auto" || style.overflowY === "scroll") {
+      return el;
+    }
+    el = el.parentElement;
+  }
+  return null;
+}
+
+/**
+ * Infinite-scroll sentinel.
+ *
+ * The app shell scrolls inside a container (`<main class="overflow-y-auto">`),
+ * not on the window, so the scroll listener and the IntersectionObserver root
+ * must resolve the sentinel's nearest scrollable ancestor. Falls back to the
+ * window when no inner scroll container exists.
+ */
 export function useInfiniteScrollSentinel<TElement extends Element>({
   hasNextPage,
   isFetchingNextPage,
@@ -26,28 +46,28 @@ export function useInfiniteScrollSentinel<TElement extends Element>({
   }, [isFetchingNextPage]);
 
   useEffect(() => {
-    hasScrolledDownRef.current = !requireScrollDown;
-    if (!requireScrollDown) {
-      return;
-    }
-
-    let lastScrollY = window.scrollY;
-    const onScroll = () => {
-      const currentScrollY = window.scrollY;
-      if (currentScrollY > lastScrollY) {
-        hasScrolledDownRef.current = true;
-      }
-      lastScrollY = currentScrollY;
-    };
-
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
-  }, [requireScrollDown]);
-
-  useEffect(() => {
     if (!sentinelRef.current || !hasNextPage) {
       return;
     }
+    const sentinel = sentinelRef.current;
+    const scrollParent = getScrollParent(sentinel);
+
+    const readScrollPosition = () =>
+      scrollParent ? scrollParent.scrollTop : window.scrollY;
+    const lastScrollPosition = { value: readScrollPosition() };
+    const onScroll = () => {
+      if (!requireScrollDown) {
+        return;
+      }
+      const currentScrollPosition = readScrollPosition();
+      if (currentScrollPosition > lastScrollPosition.value) {
+        hasScrolledDownRef.current = true;
+      }
+      lastScrollPosition.value = currentScrollPosition;
+    };
+
+    scrollParent?.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("scroll", onScroll, { passive: true });
 
     const observer = new IntersectionObserver(
       (entries) => {
@@ -65,11 +85,15 @@ export function useInfiniteScrollSentinel<TElement extends Element>({
           fetchLockRef.current = false;
         });
       },
-      { rootMargin },
+      { rootMargin, ...(scrollParent ? { root: scrollParent } : {}) },
     );
 
-    observer.observe(sentinelRef.current);
-    return () => observer.disconnect();
+    observer.observe(sentinel);
+    return () => {
+      scrollParent?.removeEventListener("scroll", onScroll);
+      window.removeEventListener("scroll", onScroll);
+      observer.disconnect();
+    };
   }, [fetchNextPage, hasNextPage, isFetchingNextPage, requireScrollDown, rootMargin]);
 
   return sentinelRef;

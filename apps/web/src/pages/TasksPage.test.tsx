@@ -27,6 +27,8 @@ const useScanStatusMock = vi.fn();
 const useStartScanMock = vi.fn();
 const useStartReindexMock = vi.fn();
 const useCancelScanMock = vi.fn();
+const useScanScheduleMock = vi.fn();
+const useUpdateScanScheduleMock = vi.fn();
 
 vi.mock("@/contexts/ProjectContext", () => ({
   useProjectContext: () => useProjectContextMock(),
@@ -72,6 +74,8 @@ vi.mock("@/hooks/useScan", () => ({
   useStartScan: (...args: unknown[]) => useStartScanMock(...args),
   useStartReindex: (...args: unknown[]) => useStartReindexMock(...args),
   useCancelScan: (...args: unknown[]) => useCancelScanMock(...args),
+  useScanSchedule: (...args: unknown[]) => useScanScheduleMock(...args),
+  useUpdateScanSchedule: (...args: unknown[]) => useUpdateScanScheduleMock(...args),
 }));
 
 vi.mock("@/components/ScanPanel", () => ({
@@ -120,12 +124,20 @@ describe("TasksPage", () => {
     useStartScanMock.mockReset();
     useStartReindexMock.mockReset();
     useCancelScanMock.mockReset();
+    useScanScheduleMock.mockReset();
+    useUpdateScanScheduleMock.mockReset();
 
     useProjectContextMock.mockReturnValue({
       currentProjectId: 7,
       currentProject: { id: 7, name: "Project 7", is_default: true },
     });
     useScanStatusMock.mockReturnValue({ data: null, isLoading: false });
+    useScanScheduleMock.mockReturnValue({ data: undefined, isLoading: false, error: null });
+    useUpdateScanScheduleMock.mockReturnValue({
+      mutate: vi.fn(),
+      isPending: false,
+      error: null,
+    });
     useStartScanMock.mockReturnValue({
       mutate: vi.fn(),
       isPending: false,

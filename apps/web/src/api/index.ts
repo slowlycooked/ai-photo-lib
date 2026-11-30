@@ -100,6 +100,7 @@ export type {
   RebuildRequest,
   RebuildResponse,
   RebuildScope,
+  ScanSchedule,
   ScanStatus,
   SearchDebugPayload,
   SearchMode,
@@ -113,6 +114,7 @@ export type {
   TimelineResponse,
 } from "./types";
 export type { AuthSession } from "./auth";
+export type { ScanScheduleUpdate } from "./projectScans";
 export type {
   AIServiceProfile,
   AIServiceProfileCreate,

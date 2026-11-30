@@ -21,7 +21,14 @@ import { api } from "@/api";
 import { queryKeys } from "@/api/queryKeys";
 import { CapabilityMaturityBadge } from "@/components/common/CapabilityMaturityBadge";
 import { useProjectQueuedTaskStatus } from "@/hooks/useProjectQueuedTaskStatus";
-import { useCancelScan, useScanStatus, useStartScan, useStartReindex } from "@/hooks/useScan";
+import {
+  useCancelScan,
+  useScanSchedule,
+  useScanStatus,
+  useStartScan,
+  useStartReindex,
+  useUpdateScanSchedule,
+} from "@/hooks/useScan";
 import { useProjectContext } from "@/contexts/ProjectContext";
 import { CAPABILITY_MATURITY } from "@/lib/capabilityMaturity";
 
@@ -788,6 +795,16 @@ export function TasksPage() {
   const { mutate: startScan, isPending, error: scanError } = useStartScan(currentProjectId);
   const { mutate: startReindex, isPending: isReindexPending } = useStartReindex(currentProjectId);
   const { mutate: cancelScan, isPending: isCancelScanPending } = useCancelScan(currentProjectId);
+  const {
+    data: scanSchedule,
+    isLoading: isScheduleLoading,
+    error: scheduleLoadError,
+  } = useScanSchedule(currentProjectId);
+  const {
+    mutate: saveSchedule,
+    isPending: isScheduleSavePending,
+    error: scheduleSaveError,
+  } = useUpdateScanSchedule(currentProjectId);
   const [searchParams, setSearchParams] = useSearchParams();
 
   const tabParam = searchParams.get("tab");
@@ -884,6 +901,15 @@ export function TasksPage() {
             isReindexPending={isReindexPending}
             onCancel={() => cancelScan()}
             isCancelPending={isCancelScanPending}
+            schedule={scanSchedule}
+            isScheduleLoading={isScheduleLoading}
+            onSaveSchedule={(body) => saveSchedule(body)}
+            isScheduleSavePending={isScheduleSavePending}
+            scheduleError={
+              (scheduleSaveError as Error | null)?.message ??
+              (scheduleLoadError as Error | null)?.message ??
+              null
+            }
           />
         </section>
       )}

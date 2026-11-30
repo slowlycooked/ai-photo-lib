@@ -111,7 +111,12 @@ export function MobilePhotoViewerPage() {
           <button type="button" onClick={goBack} className="inline-flex items-center gap-1 text-sm text-mobileInk">
             <ArrowLeft size={16} /> 返回
           </button>
-          <DownloadButton projectId={currentProjectId} photoId={photo.id} />
+          <DownloadButton
+            projectId={currentProjectId}
+            photoId={photo.id}
+            fileName={photo.file_name}
+            mimeType={photo.mime_type}
+          />
         </div>
 
         <PhotoViewer

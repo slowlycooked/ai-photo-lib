@@ -20,6 +20,8 @@ export const queryKeys = {
   projectPerson: (projectId: number | null, personId: number | null) =>
     ["project-person", projectId, personId] as const,
   projectScanStatus: (projectId: number | null) => ["project-scan-status", projectId] as const,
+  projectScanSchedule: (projectId: number | null) =>
+    ["project-scan-schedule", projectId] as const,
   projectTasks: (projectId: number | null, limit = 20) =>
     ["project-tasks", projectId, limit] as const,
   photoQuarantineSettings: (projectId: number | null) =>

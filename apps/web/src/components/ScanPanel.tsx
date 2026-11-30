@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { CheckCircle2, Loader2, AlertCircle, FolderSearch, XCircle } from "lucide-react";
-import type { ScanStatus } from "@/api";
+import { CheckCircle2, Loader2, AlertCircle, FolderSearch, XCircle, Clock } from "lucide-react";
+import type { ScanSchedule, ScanScheduleUpdate, ScanStatus } from "@/api";
 import { ProjectTaskFailureDetails } from "@/components/tasks/ProjectTaskFailureDetails";
 
 // Messages that are normal lifecycle states, not errors.
@@ -39,6 +39,35 @@ interface ScanPanelProps {
   isReindexPending?: boolean;
   onCancel?: () => void;
   isCancelPending?: boolean;
+  /** Scheduled-scan configuration (optional — section hidden when absent). */
+  schedule?: ScanSchedule;
+  isScheduleLoading?: boolean;
+  onSaveSchedule?: (body: ScanScheduleUpdate) => void;
+  isScheduleSavePending?: boolean;
+  scheduleError?: string | null;
+}
+
+const WEEKDAYS: { value: number; label: string; title: string }[] = [
+  { value: 1, label: "一", title: "周一" },
+  { value: 2, label: "二", title: "周二" },
+  { value: 3, label: "三", title: "周三" },
+  { value: 4, label: "四", title: "周四" },
+  { value: 5, label: "五", title: "周五" },
+  { value: 6, label: "六", title: "周六" },
+  { value: 7, label: "日", title: "周日" },
+];
+
+function formatTimeValue(hour: number, minute: number): string {
+  return `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
+}
+
+function parseTimeValue(value: string): { hour: number; minute: number } | null {
+  const match = /^(\d{2}):(\d{2})$/.exec(value);
+  if (!match) return null;
+  const hour = Number(match[1]);
+  const minute = Number(match[2]);
+  if (hour > 23 || minute > 59) return null;
+  return { hour, minute };
 }
 
 export function ScanPanel({
@@ -52,12 +81,29 @@ export function ScanPanel({
   isReindexPending,
   onCancel,
   isCancelPending,
+  schedule,
+  isScheduleLoading,
+  onSaveSchedule,
+  isScheduleSavePending,
+  scheduleError,
 }: ScanPanelProps) {
   const [rebuild, setRebuild] = useState(false);
+  const [scheduleEnabled, setScheduleEnabled] = useState(false);
+  const [scheduleDays, setScheduleDays] = useState<number[]>([1]);
+  const [scheduleTime, setScheduleTime] = useState("03:00");
+  const [scheduleTimezone, setScheduleTimezone] = useState("Asia/Shanghai");
 
   useEffect(() => {
     setRebuild(false);
   }, [projectId]);
+
+  useEffect(() => {
+    if (!schedule) return;
+    setScheduleEnabled(schedule.enabled);
+    setScheduleDays(schedule.days.length > 0 ? [...schedule.days].sort((a, b) => a - b) : [1]);
+    setScheduleTime(formatTimeValue(schedule.hour, schedule.minute));
+    setScheduleTimezone(schedule.timezone);
+  }, [schedule]);
 
   if (isLoading) {
     return (
@@ -99,6 +145,25 @@ export function ScanPanel({
     }
     onStart(rebuild);
     setRebuild(false);
+  };
+
+  const toggleScheduleDay = (day: number) => {
+    setScheduleDays((prev) =>
+      prev.includes(day) ? prev.filter((d) => d !== day) : [...prev, day].sort((a, b) => a - b),
+    );
+  };
+
+  const handleSaveSchedule = () => {
+    if (!onSaveSchedule) return;
+    const parsed = parseTimeValue(scheduleTime);
+    if (!parsed) return;
+    onSaveSchedule({
+      enabled: scheduleEnabled,
+      days: scheduleDays,
+      hour: parsed.hour,
+      minute: parsed.minute,
+      timezone: scheduleTimezone.trim() || "Asia/Shanghai",
+    });
   };
 
   return (
@@ -191,6 +256,91 @@ export function ScanPanel({
         </label>
       )}
 
+      {onSaveSchedule && (
+        <section className="space-y-2.5 rounded-md border border-hairline bg-surface-soft px-3 py-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <Clock className="w-4 h-4 text-mute" />
+              <span className="text-body-sm font-semibold text-ink">定时增量扫描</span>
+            </div>
+            <label className="flex min-h-11 cursor-pointer items-center gap-2">
+              <input
+                type="checkbox"
+                checked={scheduleEnabled}
+                onChange={(event) => setScheduleEnabled(event.target.checked)}
+                disabled={isScheduleSavePending}
+                className="h-5 w-5 accent-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-outer"
+              />
+              <span className="text-body-sm font-semibold text-ink">启用</span>
+            </label>
+          </div>
+          <p className="text-caption-sm leading-relaxed text-mute">
+            在选中日期的指定时间（配置时区）自动触发一次增量扫描；扫描会跳过大小与修改时间均未变化的文件，当天已扫描过则不再重复。
+          </p>
+          {isScheduleLoading ? (
+            <div className="flex items-center gap-2 text-mute text-caption-sm px-1 py-1.5">
+              <Loader2 className="w-4 h-4 animate-spin" />
+              <span>加载定时配置…</span>
+            </div>
+          ) : (
+            <>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {WEEKDAYS.map(({ value, label, title }) => {
+                  const active = scheduleDays.includes(value);
+                  return (
+                    <button
+                      key={value}
+                      type="button"
+                      title={title}
+                      aria-pressed={active}
+                      onClick={() => toggleScheduleDay(value)}
+                      disabled={isScheduleSavePending}
+                      className={[
+                        "h-9 w-9 rounded-md border text-body-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-outer disabled:opacity-60",
+                        active
+                          ? "border-primary bg-primary text-white"
+                          : "border-hairline bg-canvas text-ink hover:border-primary",
+                      ].join(" ")}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="flex flex-wrap items-center gap-3">
+                <input
+                  type="time"
+                  aria-label="扫描时间"
+                  value={scheduleTime}
+                  onChange={(event) => setScheduleTime(event.target.value)}
+                  disabled={isScheduleSavePending}
+                  className="h-11 rounded-md border border-hairline bg-canvas px-2 text-body-sm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-outer"
+                />
+                <input
+                  type="text"
+                  aria-label="时区"
+                  value={scheduleTimezone}
+                  onChange={(event) => setScheduleTimezone(event.target.value)}
+                  disabled={isScheduleSavePending}
+                  spellCheck={false}
+                  className="h-11 w-44 rounded-md border border-hairline bg-canvas px-2 text-body-sm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-outer"
+                />
+                <button
+                  onClick={handleSaveSchedule}
+                  disabled={isScheduleSavePending || scheduleDays.length === 0 || !parseTimeValue(scheduleTime)}
+                  className="min-h-11 text-btn-sm font-bold text-primary transition-colors hover:text-primary-pressed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-outer disabled:text-stone"
+                >
+                  {isScheduleSavePending ? "保存中…" : "保存定时配置"}
+                </button>
+              </div>
+              {scheduleError && (
+                <p className="text-caption-sm text-danger break-all">{scheduleError}</p>
+              )}
+            </>
+          )}
+        </section>
+      )}
+
       {/* Error alert */}
       {showError && (
         <div className="flex items-start gap-2 rounded-md bg-red-50 border border-red-200 px-3 py-2">
@@ -232,6 +382,10 @@ export function ScanPanel({
           <p className="text-body-sm font-semibold text-ink">
             {typeof status.last_stage_latency_ms === "number" ? `${status.last_stage_latency_ms} ms` : "-"}
           </p>
+        </div>
+        <div className="rounded-md border border-hairline bg-canvas px-3 py-2">
+          <p className="text-caption-sm text-mute">跳过未变更</p>
+          <p className="text-body-sm font-semibold text-ink">{status.skipped_unchanged ?? 0}</p>
         </div>
       </section>
 

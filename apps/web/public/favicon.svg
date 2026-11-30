@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <!-- photo frame gradient: purple -> pink -> orange (bottom-left to top-right) -->
+    <linearGradient id="frame" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#6b5bff"/>
+      <stop offset="45%" stop-color="#f75fa8"/>
+      <stop offset="100%" stop-color="#ff9d45"/>
+    </linearGradient>
+    <!-- back sheet gradient -->
+    <linearGradient id="back" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#7c5cff"/>
+      <stop offset="100%" stop-color="#ff7a9d"/>
+    </linearGradient>
+    <radialGradient id="sun" cx="35%" cy="35%" r="80%">
+      <stop offset="0%" stop-color="#ffd24d"/>
+      <stop offset="100%" stop-color="#ff8a3d"/>
+    </radialGradient>
+    <linearGradient id="spark" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ffd75e"/>
+      <stop offset="100%" stop-color="#ff9a3d"/>
+    </linearGradient>
+    <clipPath id="frameClip">
+      <rect x="12" y="21" width="36" height="31" rx="7"/>
+    </clipPath>
+    <filter id="soft" filterUnits="userSpaceOnUse" x="38" y="-1" width="24" height="26">
+      <feGaussianBlur stdDeviation="1.4"/>
+    </filter>
+    <filter id="sparkGlow" filterUnits="userSpaceOnUse" x="35" y="-3" width="30" height="30">
+      <feGaussianBlur stdDeviation="2.6"/>
+    </filter>
+  </defs>
+
+  <!-- transparent background: no backdrop rect -->
+
+  <!-- back sheet of the stacked photos, tilted -->
+  <g transform="rotate(-9 32 34)">
+    <rect x="14" y="17" width="36" height="31" rx="7" fill="url(#back)" opacity="0.85"/>
+  </g>
+
+  <!-- front photo frame -->
+  <rect x="12" y="21" width="36" height="31" rx="7" fill="url(#frame)"/>
+  <g clip-path="url(#frameClip)">
+    <!-- far mountain -->
+    <path d="M 12 52 L 26 34 L 40 52 Z" fill="#cbb8ff" opacity="0.55"/>
+    <!-- near mountain -->
+    <path d="M 24 52 L 38 37 L 52 52 Z" fill="#e6dcff" opacity="0.45"/>
+    <!-- sun -->
+    <circle cx="37" cy="31" r="5.2" fill="url(#sun)"/>
+  </g>
+  <rect x="12" y="21" width="36" height="31" rx="7" fill="none" stroke="#ffffff" stroke-opacity="0.35" stroke-width="1"/>
+
+  <!-- sparkle star, top-right -->
+  <g>
+    <path d="M 50 2.5 C 50.9 8.6 52.4 10.1 58.5 11 C 52.4 11.9 50.9 13.4 50 19.5 C 49.1 13.4 47.6 11.9 41.5 11 C 47.6 10.1 49.1 8.6 50 2.5 Z"
+          fill="url(#spark)" filter="url(#sparkGlow)" opacity="0.9"/>
+    <path d="M 50 2.5 C 50.9 8.6 52.4 10.1 58.5 11 C 52.4 11.9 50.9 13.4 50 19.5 C 49.1 13.4 47.6 11.9 41.5 11 C 47.6 10.1 49.1 8.6 50 2.5 Z"
+          fill="url(#spark)" filter="url(#soft)"/>
+    <path d="M 50 2.5 C 50.9 8.6 52.4 10.1 58.5 11 C 52.4 11.9 50.9 13.4 50 19.5 C 49.1 13.4 47.6 11.9 41.5 11 C 47.6 10.1 49.1 8.6 50 2.5 Z"
+          fill="url(#spark)"/>
+  </g>
+</svg>

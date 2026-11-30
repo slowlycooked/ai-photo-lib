@@ -296,6 +296,24 @@ describe("PeopleReviewPage", () => {
     expect(screen.getByRole("button", { name: "delete" })).toBeInTheDocument();
   });
 
+  it("opens the original photo lightbox from a face card", async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    await screen.findAllByText("人物 #101 · 爸爸");
+    await user.click(screen.getByRole("button", { name: "查看 face 501 的原始照片" }));
+
+    const dialog = await screen.findByRole("dialog", { name: "查看人脸原图" });
+    expect(dialog).toBeInTheDocument();
+    expect(screen.getByText("face #501 · photo #11")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "在新标签页打开 face 501 的原始照片" }),
+    ).toHaveAttribute("href", "/api/projects/1/photos/11/original");
+
+    await user.click(screen.getByRole("button", { name: "关闭预览" }));
+    expect(screen.queryByRole("dialog", { name: "查看人脸原图" })).not.toBeInTheDocument();
+  });
+
   it("filters review-pending faces to a person from the query string", async () => {
     renderPage("/projects/1/people/review?person_id=101");
 

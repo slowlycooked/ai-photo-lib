@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/api";
 import { queryKeys } from "@/api/queryKeys";
+import type { ScanScheduleUpdate } from "@/api/projectScans";
 
 export function useScanStatus(projectId: number | null) {
   return useQuery({
@@ -9,6 +10,27 @@ export function useScanStatus(projectId: number | null) {
     enabled: projectId !== null,
     refetchInterval: (query) => (query.state.data?.running ? 1500 : false),
     staleTime: 0,
+  });
+}
+
+export function useScanSchedule(projectId: number | null) {
+  return useQuery({
+    queryKey: queryKeys.projectScanSchedule(projectId),
+    queryFn: ({ signal }) => api.projectScans.schedule(projectId!, signal),
+    enabled: projectId !== null,
+  });
+}
+
+export function useUpdateScanSchedule(projectId: number | null) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: ScanScheduleUpdate) => {
+      if (projectId === null) return Promise.reject(new Error("No project selected"));
+      return api.projectScans.updateSchedule(projectId, body);
+    },
+    onSuccess: (data) => {
+      qc.setQueryData(queryKeys.projectScanSchedule(projectId), data);
+    },
   });
 }
 

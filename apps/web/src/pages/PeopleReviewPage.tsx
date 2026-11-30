@@ -1,8 +1,51 @@
-import { AlertCircle, Loader2, ScanFace } from "lucide-react";
+import { AlertCircle, Loader2, ZoomIn } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, Navigate } from "react-router-dom";
-import { api } from "@/api";
+import { api, type PersonFaceAssignment } from "@/api";
+import { OriginalPhotoLightbox } from "@/components/people/OriginalPhotoLightbox";
 import { usePeopleReviewPage } from "@/hooks/usePeopleReviewPage";
+
+function ReviewFaceImage({
+  projectId,
+  face,
+}: {
+  projectId: number;
+  face: PersonFaceAssignment["face_detection"];
+}) {
+  const [cropFailed, setCropFailed] = useState(false);
+  const showCrop = face.face_crop_path != null && !cropFailed;
+
+  return (
+    <div className="relative w-full aspect-square rounded-md overflow-hidden border border-hairline bg-canvas mb-2">
+      {showCrop ? (
+        <img
+          src={api.projectFaces.cropUrl(projectId, face.id, face.updated_at)}
+          alt={`face-${face.id}`}
+          loading="lazy"
+          decoding="async"
+          className="w-full h-full object-cover"
+          onError={() => setCropFailed(true)}
+        />
+      ) : (
+        <>
+          <img
+            src={api.projectPhotos.thumbnailUrl(projectId, face.photo_id)}
+            alt={`photo-${face.photo_id}-face-${face.id}`}
+            loading="lazy"
+            decoding="async"
+            className="w-full h-full object-cover"
+          />
+          <span
+            className="absolute left-1 top-1 rounded bg-black/60 px-1 py-0.5 text-[10px] leading-none text-white"
+            title="人脸裁剪图缺失或加载失败，已回退到整图缩略图；可点击下方“查看原图”确认"
+          >
+            {face.face_crop_path == null ? "crop 缺失" : "crop 加载失败"}
+          </span>
+        </>
+      )}
+    </div>
+  );
+}
 
 export function PeopleReviewPage() {
   const [movePickerPersonId, setMovePickerPersonId] = useState<number | null>(null);
@@ -35,6 +78,9 @@ export function PeopleReviewPage() {
   const [activePersonId, setActivePersonId] = useState<number | null>(null);
   const [selectedFaceIdsByPerson, setSelectedFaceIdsByPerson] = useState<Record<number, number[]>>(
     {},
+  );
+  const [previewTarget, setPreviewTarget] = useState<{ photoId: number; faceId: number } | null>(
+    null,
   );
 
   const activeEntry =
@@ -269,49 +315,49 @@ export function PeopleReviewPage() {
                       const faceSelected = selectedFaceIds.includes(assignment.face_detection_id);
 
                       return (
-                        <button
-                          type="button"
-                          key={assignment.id}
-                          onClick={() => {
-                            setActivePersonId(personId);
-                            toggleFaceSelection(personId, assignment.face_detection_id);
-                          }}
-                          aria-pressed={faceSelected}
-                          aria-label={`选择 face #${assignment.face_detection_id}`}
-                          className={[
-                            "rounded-lg border bg-surface-soft p-2 text-left transition",
-                            faceSelected
-                              ? "border-primary ring-2 ring-primary/20"
-                              : "border-hairline",
-                          ].join(" ")}
-                        >
-                          <div className="w-full aspect-square rounded-md overflow-hidden border border-hairline bg-canvas mb-2">
-                            {assignment.face_detection.face_crop_path ? (
-                              <img
-                                src={api.projectFaces.cropUrl(
-                                  selectedProjectId,
-                                  assignment.face_detection.id,
-                                  assignment.face_detection.updated_at,
-                                )}
-                                alt={`face-${assignment.face_detection.id}`}
-                                loading="lazy"
-                                decoding="async"
-                                className="w-full h-full object-cover"
-                              />
-                            ) : (
-                              <div className="w-full h-full flex items-center justify-center text-mute">
-                                <ScanFace className="w-4 h-4" />
-                              </div>
-                            )}
-                          </div>
-                          <div className="flex items-center justify-between gap-2 text-[11px] text-mute">
-                            <span>face #{assignment.face_detection_id}</span>
-                            {faceSelected && <span className="text-primary">已选</span>}
-                            {assignment.similarity_score != null && (
-                              <span>{Math.round(assignment.similarity_score * 100)}%</span>
-                            )}
-                          </div>
-                        </button>
+                        <div key={assignment.id}>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setActivePersonId(personId);
+                              toggleFaceSelection(personId, assignment.face_detection_id);
+                            }}
+                            aria-pressed={faceSelected}
+                            aria-label={`选择 face #${assignment.face_detection_id}`}
+                            className={[
+                              "w-full rounded-lg border bg-surface-soft p-2 text-left transition",
+                              faceSelected
+                                ? "border-primary ring-2 ring-primary/20"
+                                : "border-hairline",
+                            ].join(" ")}
+                          >
+                            <ReviewFaceImage
+                              projectId={selectedProjectId}
+                              face={assignment.face_detection}
+                            />
+                            <div className="flex items-center justify-between gap-2 text-[11px] text-mute">
+                              <span>face #{assignment.face_detection_id}</span>
+                              {faceSelected && <span className="text-primary">已选</span>}
+                              {assignment.similarity_score != null && (
+                                <span>{Math.round(assignment.similarity_score * 100)}%</span>
+                              )}
+                            </div>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPreviewTarget({
+                                photoId: assignment.face_detection.photo_id,
+                                faceId: assignment.face_detection.id,
+                              })
+                            }
+                            className="mt-1 inline-flex w-full items-center justify-center gap-1 rounded-md border border-hairline px-2 py-1 text-[11px] text-secondary hover:bg-surface-card"
+                            aria-label={`查看 face ${assignment.face_detection.id} 的原始照片`}
+                          >
+                            <ZoomIn className="h-3 w-3" aria-hidden="true" />
+                            查看原图 #{assignment.face_detection.photo_id}
+                          </button>
+                        </div>
                       );
                     })}
                   </div>
@@ -476,6 +522,15 @@ export function PeopleReviewPage() {
             </div>
           </aside>
         </div>
+      )}
+
+      {previewTarget && (
+        <OriginalPhotoLightbox
+          projectId={selectedProjectId}
+          photoId={previewTarget.photoId}
+          faceId={previewTarget.faceId}
+          onClose={() => setPreviewTarget(null)}
+        />
       )}
     </main>
   );
