@@ -4,6 +4,7 @@ import hashlib
 import io
 import logging
 import mimetypes
+import os
 import tempfile
 from concurrent.futures import ALL_COMPLETED, FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from collections.abc import Callable
@@ -89,6 +90,8 @@ class ExistingPhotoSnapshot:
     relative_path: Optional[str]
     folder_path: Optional[str]
     is_tombstoned: bool
+    file_size: Optional[int] = None
+    file_mtime_ns: Optional[int] = None
 
 
 @dataclass(frozen=True)
@@ -106,6 +109,9 @@ class PreparedScanFile:
     thumbnail_path: Optional[str]
     action: str
     latency_ms: int
+    # Stat fingerprint captured during scan; 0 means "not captured" (legacy
+    # callers/tests). Never matches a real st_mtime_ns, so it is skip-safe.
+    file_mtime_ns: int = 0
 
 
 # ---------------------------------------------------------------------------
@@ -122,6 +128,7 @@ def _empty_state() -> dict[str, Any]:
         "inserted": 0,
         "updated": 0,
         "errors": 0,
+        "skipped_unchanged": 0,
         "current_stage": None,
         "current_path": None,
         "queue_depth": 0,
@@ -170,6 +177,7 @@ def _snapshot_state(state: dict[str, Any]) -> dict[str, Any]:
         "inserted": int(state.get("inserted") or 0),
         "updated": int(state.get("updated") or 0),
         "errors": int(state.get("errors") or 0),
+        "skipped_unchanged": int(state.get("skipped_unchanged") or 0),
         "current_stage": state.get("current_stage"),
         "current_path": state.get("current_path"),
         "queue_depth": int(state.get("queue_depth") or 0),
@@ -432,6 +440,8 @@ def _load_existing_photo_index(db: Session, project_id: int) -> dict[str, Existi
             Photo.folder_path,
             Photo.status,
             Photo.deleted_at,
+            Photo.file_size,
+            Photo.file_mtime_ns,
         )
         .filter(Photo.project_id == project_id)
         .all()
@@ -443,6 +453,8 @@ def _load_existing_photo_index(db: Session, project_id: int) -> dict[str, Existi
             relative_path=relative_path,
             folder_path=folder_path,
             is_tombstoned=deleted_at is not None or status == "quarantined",
+            file_size=file_size,
+            file_mtime_ns=file_mtime_ns,
         )
         for (
             file_path,
@@ -452,12 +464,29 @@ def _load_existing_photo_index(db: Session, project_id: int) -> dict[str, Existi
             folder_path,
             status,
             deleted_at,
+            file_size,
+            file_mtime_ns,
         ) in rows
     }
 
 
 def _is_permanent_scan_error(exc: Exception) -> bool:
     return isinstance(exc, (FileNotFoundError, IsADirectoryError, UnidentifiedImageError, ValueError))
+
+
+def _is_unchanged_file(existing: Optional[ExistingPhotoSnapshot], stat_result) -> bool:
+    """Incremental-scan quick check (rsync-style): a file with a recorded hash
+    whose size and mtime_ns both match the on-disk stat can be skipped without
+    hashing. ``stat_result`` is an ``os.stat_result`` from ``Path.stat()``."""
+    if existing is None:
+        return False
+    if not existing.file_hash:
+        # Never persisted through the mtime-aware path before — hash once.
+        return False
+    return (
+        existing.file_size == stat_result.st_size
+        and existing.file_mtime_ns == stat_result.st_mtime_ns
+    )
 
 
 def _prepare_scan_file(
@@ -467,10 +496,11 @@ def _prepare_scan_file(
     thumbnail_root: str,
     relative_base_path: Optional[str],
     existing: Optional[ExistingPhotoSnapshot],
+    stat_result: Optional[os.stat_result] = None,
 ) -> PreparedScanFile:
     started_at = perf_counter()
     path_str = str(file_path)
-    stat = file_path.stat()
+    stat = stat_result or file_path.stat()
 
     relative_path = None
     folder_path = None
@@ -493,6 +523,7 @@ def _prepare_scan_file(
             folder_path=folder_path,
             file_hash=file_hash,
             file_size=stat.st_size,
+            file_mtime_ns=stat.st_mtime_ns,
             mime_type=None,
             width=None,
             height=None,
@@ -523,6 +554,7 @@ def _prepare_scan_file(
         folder_path=folder_path,
         file_hash=file_hash,
         file_size=stat.st_size,
+        file_mtime_ns=stat.st_mtime_ns,
         mime_type=mime_type,
         width=width,
         height=height,
@@ -540,6 +572,7 @@ def _prepare_scan_file_with_retries(
     thumbnail_root: str,
     relative_base_path: Optional[str],
     existing: Optional[ExistingPhotoSnapshot],
+    stat_result: Optional[os.stat_result] = None,
 ) -> PreparedScanFile:
     retry_limit = _scan_retry_limit()
     last_error: Optional[Exception] = None
@@ -551,6 +584,7 @@ def _prepare_scan_file_with_retries(
                 thumbnail_root=thumbnail_root,
                 relative_base_path=relative_base_path,
                 existing=existing,
+                stat_result=stat_result,
             )
         except Exception as exc:  # noqa: BLE001
             last_error = exc
@@ -629,6 +663,15 @@ def _persist_prepared_file(
         if prepared.thumbnail_path and existing.thumbnail_path != prepared.thumbnail_path:
             existing.thumbnail_path = prepared.thumbnail_path
             dirty = True
+        # Record the stat fingerprint captured during this scan so future
+        # incremental runs can skip the file entirely (no hashing).
+        if (
+            existing.file_size != prepared.file_size
+            or existing.file_mtime_ns != prepared.file_mtime_ns
+        ):
+            existing.file_size = prepared.file_size
+            existing.file_mtime_ns = prepared.file_mtime_ns
+            dirty = True
         # Update folder fields if stale (e.g. file was moved within the library).
         if folder_id and (
             existing.folder_id != folder_id
@@ -657,6 +700,7 @@ def _persist_prepared_file(
     common_fields: dict[str, Any] = {
         "file_hash": prepared.file_hash,
         "file_size": prepared.file_size,
+        "file_mtime_ns": prepared.file_mtime_ns,
         "mime_type": prepared.mime_type,
         "width": prepared.width,
         "height": prepared.height,
@@ -753,6 +797,7 @@ def scan_project(
         inserted=0,
         updated=0,
         errors=0,
+        skipped_unchanged=0,
         current_stage="discovery",
         current_path=None,
         queue_depth=0,
@@ -910,6 +955,37 @@ def scan_project(
                 if state["scanned"] % 25 == 0:
                     _emit_progress(state, progress_callback)
                 continue
+            try:
+                entry_stat = entry.stat()
+            except OSError as exc:
+                state["errors"] += 1
+                _push_scan_error(state, f"{entry.name}: {exc}")
+                _push_file_progress(
+                    state,
+                    path=str(entry),
+                    status="failed",
+                    message=str(exc),
+                )
+                continue
+            if _is_unchanged_file(existing, entry_stat):
+                # Incremental quick check: size + mtime match the fingerprint
+                # recorded at the last scan — skip hashing, thumbnail checks and
+                # DB writes for this file (rsync-style quick check).
+                state["skipped_unchanged"] = int(state.get("skipped_unchanged") or 0) + 1
+                _push_file_progress(
+                    state,
+                    path=str(entry),
+                    status="success",
+                    message="Skipped unchanged",
+                )
+                logger.debug(
+                    "scan_file_skipped project_id=%s path=%s reason=unchanged",
+                    project_id,
+                    entry,
+                )
+                if state["scanned"] % 25 == 0:
+                    _emit_progress(state, progress_callback)
+                continue
             futures[
                 executor.submit(
                     _prepare_scan_file_with_retries,
@@ -918,6 +994,7 @@ def scan_project(
                     thumbnail_root=str(thumb_root),
                     relative_base_path=str(root),
                     existing=existing,
+                    stat_result=entry_stat,
                 )
             ] = entry
             _set_scan_stage(

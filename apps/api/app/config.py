@@ -110,6 +110,11 @@ class Settings(BaseSettings):
     scan_task_retry_limit: int = 3
     photo_quarantine_root: str = "/Users/martinclaw/nas/ai-photo-data/tobetrash"
     photo_quarantine_scheduler_check_interval_seconds: int = 60
+    # Retention for lazily generated preview derivatives (HEIC → JPEG) on the
+    # NAS. 0 disables cleanup. Checked once a day by the worker.
+    preview_cache_max_age_days: int = 90
+    preview_cache_cleanup_check_interval_seconds: int = 86400
+    library_scan_scheduler_check_interval_seconds: int = 60
     # Path prefix for model files used in .env variable expansion by svc.sh; not read by the API.
     ai_photo_lib_model_root: str = ""
     # Comma-separated list of allowed CORS origins.

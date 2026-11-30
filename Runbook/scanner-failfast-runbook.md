@@ -54,3 +54,8 @@ curl "http://127.0.0.1:8000/projects/<project_id>/scan/status"
 - 始终为每个项目显式配置 `photo_library_path` 与 `thumbnail_path`
 - 不依赖默认项目语义做路径兜底
 - 上线前执行 `./scripts/release-preflight.sh`，并关注 scanner 相关错误日志
+
+## 相关文档
+
+- 扫描链路全貌（当前实现）：[../Design-document/scan-pipeline.md](../Design-document/scan-pipeline.md)
+- 多库路径（1:N）设计：[../Design-document/multi-library-paths-design.md](../Design-document/multi-library-paths-design.md)

@@ -51,7 +51,9 @@ from app.services.aijob_app_service import AIJobAppService
 from app.services.project_task_app_service import ProjectTaskAppService
 from app.services.embedding_client import close_all as close_all_embedding_clients
 from app.services.face_auto_rematch_scheduler import FaceAutoRematchScheduler
+from app.services.library_scan_scheduler import LibraryScanScheduler
 from app.services.photo_quarantine_scheduler import PhotoQuarantineScheduler
+from app.services.preview_cache_cleanup import PreviewCacheCleanup
 from app.services.runtime_settings_service import (
     RuntimeSettingsService,
     RuntimeSettingsStorageUnavailableError,
@@ -79,6 +81,8 @@ _RECOVERY_SCAN_INTERVAL = 30
 _last_recovery_scan: float = 0.0
 _last_auto_rematch_scan: float = 0.0
 _last_photo_quarantine_schedule_scan: float = 0.0
+_last_library_scan_schedule_scan: float = 0.0
+_last_preview_cache_cleanup: float = 0.0
 
 
 def _handle_signal(signum, frame):
@@ -230,6 +234,57 @@ def _maybe_schedule_photo_quarantine(db) -> None:
         )
 
 
+def _maybe_schedule_library_scan(db) -> None:
+    global _last_library_scan_schedule_scan
+    interval = max(
+        30,
+        int(settings.library_scan_scheduler_check_interval_seconds or 60),
+    )
+    now = time.monotonic()
+    if now - _last_library_scan_schedule_scan < interval:
+        return
+    _last_library_scan_schedule_scan = now
+    result = LibraryScanScheduler(db).run_once()
+    if result.projects_checked:
+        logger.info(
+            "library_scan_schedule_checked projects=%d created=%d reused=%d skipped_day=%d not_due=%d skipped_today=%d",
+            result.projects_checked,
+            result.tasks_created,
+            result.tasks_reused,
+            result.skipped_day,
+            result.skipped_not_due,
+            result.skipped_today,
+        )
+
+
+def _maybe_run_preview_cache_cleanup(db) -> None:
+    """Evict preview derivatives whose file has not been served recently.
+
+    Runs at most once per ``preview_cache_cleanup_check_interval_seconds``;
+    a no-op when ``preview_cache_max_age_days`` is 0.
+    """
+    global _last_preview_cache_cleanup
+    interval = max(
+        60,
+        int(settings.preview_cache_cleanup_check_interval_seconds or 86400),
+    )
+    now = time.monotonic()
+    if now - _last_preview_cache_cleanup < interval:
+        return
+    _last_preview_cache_cleanup = now
+    if int(settings.preview_cache_max_age_days or 0) <= 0:
+        return
+    result = PreviewCacheCleanup(db).run_once()
+    if result.deleted or result.errors:
+        logger.info(
+            "preview_cache_cleanup_done scanned=%d deleted=%d freed_mb=%.1f errors=%d",
+            result.scanned,
+            result.deleted,
+            result.freed_bytes / (1024 * 1024),
+            result.errors,
+        )
+
+
 def run() -> None:
     global _last_recovery_scan
 
@@ -276,6 +331,8 @@ def run() -> None:
                                 )
                         _maybe_schedule_auto_face_rematch(db)
                         _maybe_schedule_photo_quarantine(db)
+                        _maybe_schedule_library_scan(db)
+                        _maybe_run_preview_cache_cleanup(db)
 
                         for _ in range(available_slots):
                             claimed = claim_service.claim_next()

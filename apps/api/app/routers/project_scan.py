@@ -7,7 +7,11 @@ from sqlalchemy.orm import Session
 
 from ..api.deps import get_db, require_project, require_project_manager
 from ..models.project import Project
-from ..schemas.scan import ScanStatus
+from ..schemas.scan import (
+    ProjectScanScheduleResponse,
+    ProjectScanScheduleUpdate,
+    ScanStatus,
+)
 from ..services.project_task_service import (
     SCAN_TASK_TYPES,
     TASK_TYPE_LIBRARY_REINDEX,
@@ -20,6 +24,7 @@ from ..services.project_task_service import (
 )
 from ..services.project_scan_runtime_service import validate_project_library_paths
 from ..services.project_library_service import get_project_library_paths
+from ..services.scan_schedule_service import ScanScheduleService
 
 router = APIRouter(prefix="/projects", tags=["projects-scan"])
 
@@ -82,6 +87,25 @@ class _ReindexScope(str, Enum):
     all = "all"
     missing_metadata = "missing_metadata"
     missing_location = "missing_location"
+
+
+@router.get("/{project_id}/scan/schedule", response_model=ProjectScanScheduleResponse)
+def get_project_scan_schedule(
+    project: Project = Depends(require_project),
+    db: Session = Depends(get_db),
+):
+    """Return (and lazily create) the project's scheduled-scan settings."""
+    return ScanScheduleService(db).get_or_create_settings(project.id)
+
+
+@router.put("/{project_id}/scan/schedule", response_model=ProjectScanScheduleResponse)
+def update_project_scan_schedule(
+    body: ProjectScanScheduleUpdate,
+    project: Project = Depends(require_project_manager),
+    db: Session = Depends(get_db),
+):
+    """Update the project's weekly scheduled-scan settings."""
+    return ScanScheduleService(db).update_settings(project.id, body.model_dump())
 
 
 @router.post("/{project_id}/scan/reindex")

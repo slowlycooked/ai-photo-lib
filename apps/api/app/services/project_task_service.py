@@ -49,6 +49,7 @@ def empty_scan_state() -> dict:
         "inserted": 0,
         "updated": 0,
         "errors": 0,
+        "skipped_unchanged": 0,
         "current_stage": None,
         "current_path": None,
         "queue_depth": 0,

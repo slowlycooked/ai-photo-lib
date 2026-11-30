@@ -6,6 +6,7 @@ from typing import Optional
 
 from sqlalchemy.orm import Session
 
+from .filename_exact_recall import is_exact_filename_query
 from .pipeline_runner import SearchPipelineRunner
 from .pipeline_types import SearchPipelineDeps, SearchPipelineRequest
 from .result_cache import (
@@ -76,6 +77,24 @@ class SearchOrchestrator:
         has_review_pending: Optional[bool] = None,
         has_unnamed_people: Optional[bool] = None,
     ) -> tuple[int, list, Optional[dict]]:
+        if project_id is not None and is_exact_filename_query(query):
+            return self._runner.run(
+                SearchPipelineRequest(
+                    query=query,
+                    page=page,
+                    page_size=page_size,
+                    project_id=project_id,
+                    folder_id=folder_id,
+                    folder_scope=folder_scope,
+                    mode=mode,
+                    debug=debug,
+                    face_count_min=face_count_min,
+                    face_count_max=face_count_max,
+                    has_review_pending=has_review_pending,
+                    has_unnamed_people=has_unnamed_people,
+                )
+            ).as_tuple()
+
         ttl_seconds = 0
         cache_key: Optional[tuple[Any, ...]] = None
         if project_id is not None:

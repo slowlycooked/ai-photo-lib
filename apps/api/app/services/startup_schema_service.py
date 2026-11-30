@@ -38,6 +38,7 @@ REQUIRED_TABLES: tuple[str, ...] = (
     "project_tasks",
     "project_photo_quarantine_settings",
     "photo_quarantine_items",
+    "project_scan_schedule_settings",
 )
 
 REQUIRED_COLUMNS: dict[str, tuple[str, ...]] = {

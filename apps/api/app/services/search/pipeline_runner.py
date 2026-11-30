@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from .build_plan_stage import BuildPlanStage
 from .debug import build_timing_summary
 from .fallback_stage import FallbackStage
+from .filename_exact_recall import FilenameExactRecallService, is_exact_filename_query
 from .hydration_stage import HydrationStage
 from .pipeline_stages import (
     EvidenceFilterStage,
@@ -33,6 +34,7 @@ class SearchPipelineRunner:
 
     def __init__(self, db: Session, deps: SearchPipelineDeps) -> None:
         self._db = db
+        self._deps = deps
         self._fallback_stage = FallbackStage(deps, deps.fallback_policy_cls(db))
         self._build_plan_stage = BuildPlanStage(deps)
         self._metadata_stage = MetadataFilterStage(deps)
@@ -60,6 +62,9 @@ class SearchPipelineRunner:
             "[search] ── START ── project_id=%s query=%r mode=%s page=%d page_size=%d folder_id=%s folder_scope=%s",
             project_id, query, mode, page, page_size, folder_id, folder_scope,
         )
+
+        if project_id is not None and is_exact_filename_query(query):
+            return self._run_filename_exact_search(request, query, pipeline_started_at)
 
         build_plan_started_at = perf_counter()
         build_plan_result = self._build_plan_stage.run(
@@ -309,3 +314,100 @@ class SearchPipelineRunner:
             result.total, len(result.items), page,
         )
         return _finish_result(result, hydration_started_at)
+
+    def _run_filename_exact_search(
+        self,
+        request: SearchPipelineRequest,
+        query: str,
+        pipeline_started_at: float,
+    ) -> SearchPipelineResult:
+        """Return literal filename matches before query planning or AI recall."""
+        project_id = int(request.project_id or 0)
+        trace = [
+            {
+                "stage": "input",
+                "query": query,
+                "mode": request.mode,
+                "page": request.page,
+                "page_size": request.page_size,
+                "folder_id": request.folder_id,
+                "folder_scope": request.folder_scope,
+            }
+        ]
+        face_filter_active = any(
+            value is not None
+            for value in (
+                request.face_count_min,
+                request.face_count_max,
+                request.has_review_pending,
+                request.has_unnamed_people,
+            )
+        )
+        constrained_photo_ids = (
+            self._deps.resolve_face_filter_photo_ids(
+                self._db,
+                project_id=project_id,
+                face_count_min=request.face_count_min,
+                face_count_max=request.face_count_max,
+                has_review_pending=request.has_review_pending,
+                has_unnamed_people=request.has_unnamed_people,
+            )
+            if face_filter_active
+            else None
+        )
+        candidates = FilenameExactRecallService(self._db, project_id).search(
+            query,
+            folder_id=request.folder_id,
+            folder_scope=request.folder_scope,
+            constrained_photo_ids=constrained_photo_ids,
+        )
+        trace.append(
+            {
+                "stage": "filename_recall",
+                "match_type": "exact",
+                "semantic_search": False,
+                "matched_count": len(candidates),
+            }
+        )
+
+        def debug_factory(**kwargs) -> dict:
+            return {
+                "mode": "keyword",
+                "path": "filename-exact",
+                "query": query,
+                "match_type": "exact_filename",
+                "semantic_search": False,
+                "trace": trace,
+                **kwargs,
+            }
+
+        hydration_started_at = perf_counter()
+        total, items, debug_payload = self._hydration_stage.build_response(
+            self._db,
+            candidates,
+            project_id=project_id,
+            result_mode="keyword",
+            path="filename-exact",
+            page=request.page,
+            page_size=request.page_size,
+            debug=request.debug,
+            trace=trace,
+            debug_factory=debug_factory,
+            debug_kwargs={
+                "keyword_candidates": len(candidates),
+                "vector_candidates": 0,
+                "merged_candidates": len(candidates),
+            },
+        )
+        if debug_payload is not None:
+            debug_payload["timings_ms"] = {
+                "total": _elapsed_ms(pipeline_started_at),
+                "hydration": _elapsed_ms(hydration_started_at),
+            }
+        logger.debug(
+            "[search] ── DONE ── path=filename-exact total=%d items=%d page=%d",
+            total,
+            len(items),
+            request.page,
+        )
+        return SearchPipelineResult(total, items, debug_payload)
