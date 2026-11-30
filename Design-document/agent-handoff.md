@@ -187,7 +187,7 @@ Infrastructure adapters
 
 ### 4.4 扫描与素材处理
 
-扫描入口位于 `apps/api/app/services/scanner.py`，由项目任务驱动。
+扫描入口位于 `apps/api/app/services/scanner.py`，由项目任务驱动。链路全貌（触发、多库路径解析、并发准备、持久化、收尾、reindex）见 [scan-pipeline.md](scan-pipeline.md)。
 
 关键规则：
 

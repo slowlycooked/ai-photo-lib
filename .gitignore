@@ -89,3 +89,8 @@ htmlcov/
 # env backups & stray test artifacts
 .env.bak*
 ignored.db
+
+# local scratch / large media / agent memory — never commit
+assets/
+memory/
+.codebase-memory/

@@ -12,6 +12,8 @@ Design-document stores architecture and domain materials, not runbook procedures
    - [faceDetectionDesgin.md](faceDetectionDesgin.md)
 4. Full agent handoff snapshot:
    - [agent-handoff.md](agent-handoff.md)
+5. Library scan pipeline (current implementation, scan/reindex):
+   - [scan-pipeline.md](scan-pipeline.md)
 
 ## Historical References
 

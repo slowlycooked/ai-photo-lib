@@ -67,6 +67,7 @@ CREATE TABLE photos (
   file_name TEXT NOT NULL,
   file_hash TEXT,
   file_size INTEGER,
+  file_mtime_ns INTEGER,
   mime_type TEXT,
   width INTEGER,
   height INTEGER,
