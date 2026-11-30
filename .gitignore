@@ -20,6 +20,7 @@ alembic/__pycache__/
 
 # ── Node / Frontend ───────────────────────────────────────────────────────────
 apps/web/node_modules/
+apps/mobile-web/node_modules/
 apps/web/dist/
 apps/web/.vite/
 *.tsbuildinfo

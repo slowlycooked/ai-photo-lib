@@ -127,8 +127,15 @@ def require_project_photo(
     project_id: int,
     photo_id: int,
     db: Session = Depends(get_db),
+    _project: Project = Depends(require_project),
 ) -> Photo:
-    """FastAPI dependency: resolve a photo scoped to the given project."""
+    """FastAPI dependency: resolve a photo scoped to the given project.
+
+    Depends on ``require_project`` so every photo-scoped route also enforces
+    project existence and the caller's project membership. Without this, a
+    route that only declares ``require_project_photo`` would let any
+    authenticated user read photos from projects they are not a member of.
+    """
     photo = (
         db.query(Photo)
         .filter(

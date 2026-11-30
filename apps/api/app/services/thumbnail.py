@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import os
+import uuid
 from pathlib import Path
 from typing import Optional
 
@@ -100,7 +102,18 @@ def generate_thumbnail(
         try:
             max_size = settings.thumbnail_size
             img.thumbnail((max_size, max_size), Image.LANCZOS)
-            img.save(thumb_path, "JPEG", quality=85, optimize=True)
+            # Write to a temp file in the same directory, then atomically
+            # rename. Concurrent requests for the same missing thumbnail (or a
+            # crash mid-write) must never leave/serve a truncated JPEG.
+            tmp_path = thumb_path.with_name(
+                f".{thumb_path.stem}.{os.getpid()}.{uuid.uuid4().hex}.tmp"
+            )
+            try:
+                img.save(tmp_path, "JPEG", quality=85, optimize=True)
+                os.replace(tmp_path, thumb_path)
+            finally:
+                if tmp_path.exists():
+                    tmp_path.unlink()
         finally:
             img.close()
         return str(thumb_path)

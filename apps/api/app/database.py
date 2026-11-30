@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import re
 import time
 
 from sqlalchemy import create_engine, event
@@ -9,11 +10,27 @@ from sqlalchemy.orm import DeclarativeBase, sessionmaker
 from .config import settings
 
 _sql_logger = logging.getLogger("app.database.slow_query")
+_TABLE_HINT_RE = re.compile(r"(?:FROM|INTO|UPDATE)\s+[\"']?(\w+)", re.I)
+
+
+def _engine_kwargs() -> dict:
+    """Engine options that are safe for both PostgreSQL and SQLite.
+
+    Pool sizes are left at SQLAlchemy defaults; these only add hygiene so a
+    stale idle connection or a runaway query cannot hold a pool slot for good.
+    """
+    kwargs: dict = {"pool_pre_ping": True, "hide_parameters": True}
+    if settings.database_url.startswith("postgres"):
+        # Recycle idle connections before intermediaries (or Postgres itself)
+        # drop them, and abort any single statement that runs too long.
+        kwargs["pool_recycle"] = 1800
+        kwargs["connect_args"] = {"options": "-c statement_timeout=60000"}
+    return kwargs
+
 
 engine = create_engine(
     settings.database_url,
-    pool_pre_ping=True,
-    hide_parameters=True,
+    **_engine_kwargs(),
 )
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
@@ -44,9 +61,8 @@ def _after_cursor_execute(conn, cursor, statement, parameters, context, executem
 
     if elapsed_ms >= threshold_ms:
         # Extract first word after SELECT/INSERT/UPDATE/DELETE for table hint
-        import re as _re
         table_hint = ""
-        m = _re.search(r"(?:FROM|INTO|UPDATE)\s+[\"']?(\w+)", statement, _re.I)
+        m = _TABLE_HINT_RE.search(statement)
         if m:
             table_hint = f" table={m.group(1)}"
         _sql_logger.warning(

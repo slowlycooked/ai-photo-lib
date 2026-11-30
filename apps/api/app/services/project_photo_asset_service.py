@@ -4,7 +4,7 @@ import io
 from dataclasses import dataclass
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageOps
 from sqlalchemy.orm import Session
 
 from ..models.photo import Photo
@@ -69,6 +69,11 @@ def _ensure_path_within_any_root(
 class ProjectPhotoAssetService:
     _INLINE_MIME = {"image/jpeg", "image/png", "image/webp", "image/gif", "image/avif"}
     _CONVERT_SUFFIXES = {".heic", ".heif"}
+    # Long edge of converted previews; enough for 4K/Retina full-screen viewing.
+    _PREVIEW_MAX_EDGE = 2560
+    # Refuse to decode absurd sources on the request path (~100MP). Pillow's
+    # own decompression-bomb guard only errors at ~179MP.
+    _PREVIEW_MAX_SOURCE_PIXELS = 100_000_000
 
     def __init__(self, db: Session | None = None) -> None:
         self._db = db
@@ -133,9 +138,12 @@ class ProjectPhotoAssetService:
             path=original_path,
             media_type=photo.mime_type or "application/octet-stream",
             filename=photo.file_name,
+            # Do not hand-build Content-Disposition: raw file names containing
+            # quotes or non-latin-1 characters (e.g. Chinese) break the header
+            # or raise UnicodeEncodeError. FileResponse(filename=...) emits an
+            # RFC 5987 compliant attachment header instead.
             headers={
                 "Cache-Control": "private, max-age=0",
-                "Content-Disposition": f'attachment; filename="{photo.file_name}"',
             },
         )
 
@@ -165,13 +173,29 @@ class ProjectPhotoAssetService:
 
         try:
             with Image.open(original_path) as img:
-                img = img.convert("RGB")
+                width, height = img.size
+                if width * height > self._PREVIEW_MAX_SOURCE_PIXELS:
+                    raise PhotoPreviewConversionError(
+                        f"Image too large for preview ({width}x{height})"
+                    )
+                # Downscale before re-encoding: a full-resolution HEIC (e.g.
+                # 48MP) re-encoded as JPEG costs seconds of CPU and tens of MB
+                # per request, while the viewer never displays that many pixels.
+                img.draft("RGB", (self._PREVIEW_MAX_EDGE, self._PREVIEW_MAX_EDGE))
+                img = ImageOps.exif_transpose(img)
+                if img.mode != "RGB":
+                    img = img.convert("RGB")
+                img.thumbnail(
+                    (self._PREVIEW_MAX_EDGE, self._PREVIEW_MAX_EDGE), Image.LANCZOS
+                )
                 buf = io.BytesIO()
-                img.save(buf, "JPEG", quality=90, optimize=True)
+                img.save(buf, "JPEG", quality=85)
                 return PhotoBytesAsset(
                     content=buf.getvalue(),
                     media_type="image/jpeg",
                     headers=headers,
                 )
+        except PhotoPreviewConversionError:
+            raise
         except Exception as exc:
             raise PhotoPreviewConversionError(f"Preview conversion failed: {exc}") from exc

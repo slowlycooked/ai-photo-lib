@@ -15,6 +15,7 @@ from ..services.auth_service import (
     create_session_cookie,
     verify_credentials,
 )
+from ..services.login_rate_limiter import login_rate_limiter
 from ..services.user_service import UserService, capabilities_for_role
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -26,9 +27,23 @@ class LoginRequest(BaseModel):
 
 
 @router.post("/login", response_model=AuthSessionResponse)
-def login(payload: LoginRequest, response: Response, db: Session = Depends(get_db)):
+def login(
+    payload: LoginRequest,
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db),
+):
     if not auth_password_configured():
         raise HTTPException(status_code=503, detail="AUTH_PASSWORD is not configured")
+
+    client_ip = request.client.host if request.client else "unknown"
+    decision = login_rate_limiter.check(client_ip, payload.username)
+    if not decision.allowed:
+        raise HTTPException(
+            status_code=429,
+            detail="Too many failed login attempts, please try again later",
+            headers={"Retry-After": str(decision.retry_after_seconds)},
+        )
 
     db_user = None
     try:
@@ -47,7 +62,10 @@ def login(payload: LoginRequest, response: Response, db: Session = Depends(get_d
         display_name = "Bootstrap Admin"
         username = payload.username
     else:
+        login_rate_limiter.record_failure(client_ip, payload.username)
         raise HTTPException(status_code=401, detail="Invalid username or password")
+
+    login_rate_limiter.record_success(client_ip, payload.username)
 
     response.set_cookie(
         SESSION_COOKIE_NAME,

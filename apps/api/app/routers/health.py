@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from .._version import APP_VERSION
+from ..api.deps import require_admin
 from ..config import settings
 from ..database import get_db
 from ..services.startup_schema_service import collect_startup_schema_issues
@@ -18,7 +19,12 @@ def health_check():
 
 
 @router.get("/health/system")
-def system_health_check(db: Session = Depends(get_db)):
+def system_health_check(
+    db: Session = Depends(get_db),
+    _: object = Depends(require_admin),
+):
+    # Admin-only: the report exposes filesystem paths, schema state and raw
+    # error text, and performs a write probe on the thumbnail volume.
     schema_issues = _collect_schema_issues(db)
     checks = [
         _database_check(db),
@@ -47,7 +53,10 @@ def system_health_check(db: Session = Depends(get_db)):
 
 
 def _check(name: str, status: str, message: str = "") -> dict:
-    return {"name": name, "status": status, "message": message}
+    # Keep driver errors to their first line: SQLAlchemy appends the SQL
+    # statement and a background URL that are noise in a status card.
+    first_line = (message or "").split("\n", 1)[0][:500]
+    return {"name": name, "status": status, "message": first_line}
 
 
 def _database_check(db: Session) -> dict:

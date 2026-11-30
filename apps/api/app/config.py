@@ -122,6 +122,9 @@ class Settings(BaseSettings):
     auth_password: str = ""
     auth_session_secret: str = ""
     auth_session_timeout_minutes: int = 30
+    # Hard cap on a session's total lifetime regardless of sliding refresh.
+    # After this many minutes since login the user must log in again.
+    auth_session_absolute_timeout_minutes: int = 720
     auth_cookie_secure: bool = False
 
     # ── Embedding / hybrid search config ─────────────────────────────────────

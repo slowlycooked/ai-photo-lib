@@ -60,6 +60,7 @@ from .services.auth_service import (
     auth_password_configured,
     create_session_cookie,
     current_user_from_session,
+    session_auth_time,
     verify_session_cookie,
 )
 from .services.runtime_settings_service import (
@@ -130,9 +131,26 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+def _cors_origins() -> list[str]:
+    """Parse CORS_ALLOW_ORIGINS and reject unsafe wildcard values.
+
+    ``allow_credentials=True`` combined with a wildcard origin lets any site
+    make authenticated cross-origin requests with the user's session cookie.
+    Fail at import time (startup) rather than silently serving permissive CORS.
+    """
+    origins = [o.strip() for o in settings.cors_allow_origins.split(",") if o.strip()]
+    unsafe = [o for o in origins if o == "*" or "*" in o.split("://", 1)[-1]]
+    if unsafe:
+        raise RuntimeError(
+            "CORS_ALLOW_ORIGINS must list explicit origins; wildcards are not allowed "
+            f"with credentials (found: {', '.join(unsafe)})."
+        )
+    return origins
+
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[o.strip() for o in settings.cors_allow_origins.split(",") if o.strip()],
+    allow_origins=_cors_origins(),
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "DELETE"],
     allow_headers=["*"],
@@ -141,6 +159,12 @@ app.add_middleware(
 
 _PROJECT_ID_RE = re.compile(r"^/projects/(\d+)")
 _AUTH_EXEMPT_PATHS = ("/health", "/auth/login", "/auth/logout")
+# Request bodies on these paths carry passwords/secrets and must never be
+# written to TRACE logs.
+_BODY_LOG_REDACTED_RE = re.compile(
+    r"^/(?:auth|users|settings/ai-profiles)(?:/|$)"
+    r"|^/projects/\d+/(?:embedding-settings|query-planner-settings)(?:/|$)"
+)
 
 
 @app.middleware("http")
@@ -171,6 +195,7 @@ async def auth_middleware(request: Request, call_next):
             user_id=current_user.id,
             role=current_user.role,
             display_name=current_user.display_name,
+            auth_time=session_auth_time(session),
         ),
         httponly=True,
         secure=settings.auth_cookie_secure,
@@ -216,7 +241,9 @@ async def request_context_middleware(request: Request, call_next):
             request.method,
             path,
             request.url.query,
-            body.decode("utf-8", errors="replace")[:500],
+            "<redacted>"
+            if _BODY_LOG_REDACTED_RE.match(path)
+            else body.decode("utf-8", errors="replace")[:500],
         )
 
     started = perf_counter()
