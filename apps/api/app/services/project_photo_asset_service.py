@@ -9,7 +9,15 @@ from sqlalchemy.orm import Session
 
 from ..models.photo import Photo
 from ..models.project import Project
+from .derivative_service import (
+    PREVIEW_JPEG_QUALITY,
+    PREVIEW_MAX_EDGE,
+    PREVIEW_MAX_SOURCE_PIXELS,
+    DerivativeGenerationError,
+    DerivativeService,
+)
 from .project_library_service import get_project_library_paths
+from .preview_cache_cleanup import touch_preview_file
 from .thumbnail import generate_thumbnail
 
 
@@ -69,11 +77,11 @@ def _ensure_path_within_any_root(
 class ProjectPhotoAssetService:
     _INLINE_MIME = {"image/jpeg", "image/png", "image/webp", "image/gif", "image/avif"}
     _CONVERT_SUFFIXES = {".heic", ".heif"}
-    # Long edge of converted previews; enough for 4K/Retina full-screen viewing.
-    _PREVIEW_MAX_EDGE = 2560
-    # Refuse to decode absurd sources on the request path (~100MP). Pillow's
-    # own decompression-bomb guard only errors at ~179MP.
-    _PREVIEW_MAX_SOURCE_PIXELS = 100_000_000
+    # Geometry mirrors derivative_service so the no-DB fallback below produces
+    # the same image the cached path would.
+    _PREVIEW_MAX_EDGE = PREVIEW_MAX_EDGE
+    _PREVIEW_MAX_SOURCE_PIXELS = PREVIEW_MAX_SOURCE_PIXELS
+    _PREVIEW_JPEG_QUALITY = PREVIEW_JPEG_QUALITY
 
     def __init__(self, db: Session | None = None) -> None:
         self._db = db
@@ -171,6 +179,32 @@ class ProjectPhotoAssetService:
         ):
             return PhotoFileAsset(path=original_path, media_type=mime, headers=headers)
 
+        # Non-web source (HEIC/HEIF, TIFF, …): serve from the on-NAS preview
+        # derivative when we have a DB session, generating it on first view.
+        # The derivative record invalidates itself on source mtime change.
+        if self._db is not None:
+            try:
+                result = DerivativeService(self._db, thumbnail_root=project.thumbnail_path).get_or_create_preview(
+                    photo, max_edge=self._PREVIEW_MAX_EDGE, jpeg_quality=self._PREVIEW_JPEG_QUALITY
+                )
+            except DerivativeGenerationError as exc:
+                if exc.status == "too_large":
+                    raise PhotoPreviewConversionError(
+                        "Image too large for preview"
+                    ) from exc
+                if exc.status == "missing_source":
+                    raise FileNotFoundError("Original file not found on disk") from exc
+                raise PhotoPreviewConversionError(f"Preview conversion failed: {exc}") from exc
+            self._db.commit()
+            touch_preview_file(result.path)
+            return PhotoFileAsset(
+                path=result.path,
+                media_type="image/jpeg",
+                headers=headers,
+            )
+
+        # No DB session (pure/standalone callers): convert in memory without
+        # touching the cache. Same geometry as the cached path.
         try:
             with Image.open(original_path) as img:
                 width, height = img.size
@@ -178,9 +212,6 @@ class ProjectPhotoAssetService:
                     raise PhotoPreviewConversionError(
                         f"Image too large for preview ({width}x{height})"
                     )
-                # Downscale before re-encoding: a full-resolution HEIC (e.g.
-                # 48MP) re-encoded as JPEG costs seconds of CPU and tens of MB
-                # per request, while the viewer never displays that many pixels.
                 img.draft("RGB", (self._PREVIEW_MAX_EDGE, self._PREVIEW_MAX_EDGE))
                 img = ImageOps.exif_transpose(img)
                 if img.mode != "RGB":
@@ -189,7 +220,7 @@ class ProjectPhotoAssetService:
                     (self._PREVIEW_MAX_EDGE, self._PREVIEW_MAX_EDGE), Image.LANCZOS
                 )
                 buf = io.BytesIO()
-                img.save(buf, "JPEG", quality=85)
+                img.save(buf, "JPEG", quality=self._PREVIEW_JPEG_QUALITY)
                 return PhotoBytesAsset(
                     content=buf.getvalue(),
                     media_type="image/jpeg",

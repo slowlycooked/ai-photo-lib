@@ -17,6 +17,11 @@ Three derivative kinds are managed here:
     human-confirmation UI.  Created from the face_work_image (or the original
     photo as fallback) using bounding-box coordinates supplied by the caller.
 
+``preview``
+    Browser-displayable JPEG for non-web source formats (HEIC/HEIF, TIFF, …).
+    Long-edge capped at ``PREVIEW_MAX_EDGE`` (2560 px) so a 48MP HEIC is not
+    re-encoded at full resolution on every view. Lazily generated on first view.
+
 Cache invalidation:
     A derivative is considered stale when the source file mtime or content hash
     changes.  Re-generation is triggered automatically by ``get_or_create``.
@@ -28,6 +33,7 @@ Storage layout::
             ai_thumb/<sha1[:2]>/<sha1>.jpg
             face_work/<sha1[:2]>/<sha1>.jpg
             face_crops/<sha1[:2]>/<sha1>.jpg
+            preview/<sha1[:2]>/<sha1>.jpg
 
 The ``derivative_root`` defaults to ``<thumbnail_path>/../derivatives`` so that
 it lives alongside the existing thumbnail cache and can be Docker-volume-mounted
@@ -41,10 +47,10 @@ import os
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Optional, Tuple
+from typing import Callable, Optional, Tuple
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageOps
 from sqlalchemy.orm import Session
 
 from ..config import settings as global_settings
@@ -61,6 +67,15 @@ logger = logging.getLogger(__name__)
 KIND_AI_THUMBNAIL = "ai_thumbnail"
 KIND_FACE_WORK_IMAGE = "face_work_image"
 KIND_FACE_CROP = "face_crop"
+KIND_PREVIEW = "preview"
+
+# Preview derivative geometry. Kept here so the service is the single source
+# of truth for what a cached preview looks like.
+PREVIEW_MAX_EDGE = 2560
+PREVIEW_JPEG_QUALITY = 85
+# Refuse to decode absurd sources on the request path (~100MP). Pillow's own
+# decompression-bomb guard only errors at ~179MP.
+PREVIEW_MAX_SOURCE_PIXELS = 100_000_000
 
 
 # ---------------------------------------------------------------------------
@@ -110,6 +125,7 @@ def _kind_subdir(kind: str) -> str:
         KIND_AI_THUMBNAIL: "ai_thumb",
         KIND_FACE_WORK_IMAGE: "face_work",
         KIND_FACE_CROP: "face_crops",
+        KIND_PREVIEW: "preview",
     }.get(kind, kind)
 
 
@@ -131,10 +147,12 @@ def _is_stale(record: PhotoDerivative, source_path: str) -> bool:
     current_mtime = _source_mtime(source_path)
     if current_mtime is None:
         return True
-    # mtime changed → stale
-    if record.source_mtime is None or float(record.source_mtime) != current_mtime:
+    # mtime changed → stale. The column is Numeric(20,6), so compare at the
+    # precision we actually persist; an exact float compare fails on every
+    # read-back and would regenerate the derivative on each request.
+    if record.source_mtime is None:
         return True
-    return False
+    return round(float(record.source_mtime), 6) != round(current_mtime, 6)
 
 
 @dataclass
@@ -154,6 +172,22 @@ class DerivativeResult:
 # ---------------------------------------------------------------------------
 # Public service
 # ---------------------------------------------------------------------------
+
+class PreviewSourceTooLargeError(ValueError):
+    """Raised when a source image exceeds ``PREVIEW_MAX_SOURCE_PIXELS``."""
+
+
+class DerivativeGenerationError(OSError):
+    """A derivative could not be produced; ``status`` is the recorded state.
+
+    Subclasses ``OSError`` so existing callers that catch OSError keep working.
+    """
+
+    def __init__(self, message: str, *, status: str, kind: str) -> None:
+        super().__init__(message)
+        self.status = status
+        self.kind = kind
+
 
 class DerivativeService:
     """Generate, cache and retrieve derivative images for a photo."""
@@ -213,6 +247,31 @@ class DerivativeService:
             min_edge=effective_min_edge,
             jpeg_quality=effective_quality,
             force=force,
+        )
+
+    def get_or_create_preview(
+        self,
+        photo: Photo,
+        *,
+        max_edge: Optional[int] = None,
+        jpeg_quality: Optional[int] = None,
+        force: bool = False,
+    ) -> DerivativeResult:
+        """Return (or generate) the browser-viewable ``preview`` derivative.
+
+        Uses a draft-accelerated decode with EXIF orientation applied and an
+        explicit source-pixel cap, unlike the other kinds which go through
+        ``read_image_pil`` (full decode, no cap). The cache is keyed on the
+        source mtime like every other derivative kind.
+        """
+        return self._get_or_create(
+            photo=photo,
+            kind=KIND_PREVIEW,
+            max_edge=max_edge or PREVIEW_MAX_EDGE,
+            min_edge=None,
+            jpeg_quality=jpeg_quality or PREVIEW_JPEG_QUALITY,
+            force=force,
+            writer=self._write_preview_jpeg,
         )
 
     def create_face_crop(
@@ -308,6 +367,7 @@ class DerivativeService:
         min_edge: Optional[int],
         jpeg_quality: int,
         force: bool,
+        writer: Optional[Callable[..., Tuple[int, int, float]]] = None,
     ) -> DerivativeResult:
         record = (
             self._db.query(PhotoDerivative)
@@ -320,6 +380,24 @@ class DerivativeService:
         )
 
         source_path = photo.file_path
+
+        # A recorded deterministic failure (too_large) for the same source
+        # mtime is final: re-raising avoids decoding an oversized image on
+        # every view. Transient failures (missing_source / failed) still retry
+        # because _is_stale treats them as stale below.
+        if (
+            record
+            and not force
+            and record.status == "too_large"
+            and record.source_mtime is not None
+            and _source_mtime(source_path) == float(record.source_mtime)
+        ):
+            raise DerivativeGenerationError(
+                f"Could not generate {kind} derivative for photo {photo.id}: "
+                f"{record.error_message}",
+                status="too_large",
+                kind=kind,
+            )
 
         if record and not force and not _is_stale(record, source_path):
             # Cache hit
@@ -337,8 +415,9 @@ class DerivativeService:
 
         # Generate (or regenerate) the derivative
         dest_path = _stable_path(self._root, photo.project_id, photo.id, kind)
+        write = writer or self._write_resized_jpeg
         try:
-            width, height, scale = self._write_resized_jpeg(
+            width, height, scale = write(
                 source_path=source_path,
                 dest_path=dest_path,
                 max_edge=max_edge,
@@ -355,6 +434,19 @@ class DerivativeService:
                 exc,
             )
             status = "missing_source"
+            error_message = str(exc)[:2000]
+            width, height, scale = 0, 0, 1.0
+        except PreviewSourceTooLargeError as exc:
+            # Deterministic failure: retrying decodes the same oversized
+            # source and fails again. Record it so the request path can answer
+            # without re-decoding.
+            logger.warning(
+                "Derivative source too large for photo_id=%s kind=%s: %s",
+                photo.id,
+                kind,
+                exc,
+            )
+            status = "too_large"
             error_message = str(exc)[:2000]
             width, height, scale = 0, 0, 1.0
         except Exception as exc:
@@ -386,9 +478,11 @@ class DerivativeService:
         )
 
         if status != "ready":
-            raise OSError(
+            raise DerivativeGenerationError(
                 f"Could not generate {kind} derivative for photo {photo.id} "
-                f"(project {photo.project_id}): {error_message}"
+                f"(project {photo.project_id}): {error_message}",
+                status=status,
+                kind=kind,
             )
 
         return DerivativeResult(
@@ -438,6 +532,55 @@ class DerivativeService:
             scale = 1.0
 
         img.save(str(dest_path), "JPEG", quality=jpeg_quality, optimize=True)
+        return new_w, new_h, scale
+
+    @staticmethod
+    def _write_preview_jpeg(
+        *,
+        source_path: str,
+        dest_path: Path,
+        max_edge: int,
+        min_edge: Optional[int],
+        jpeg_quality: int,
+    ) -> Tuple[int, int, float]:
+        """Write a viewable JPEG for non-web sources (HEIC/HEIF, TIFF, …).
+
+        Differs from ``_write_resized_jpeg`` in three ways that matter on the
+        request path: a hard source-pixel cap, a draft-accelerated decode, and
+        EXIF orientation. Writes atomically so a concurrent reader never sees
+        a half-written file.
+        """
+        del min_edge  # previews never have a minimum edge
+        with Image.open(source_path) as src:
+            src_w, src_h = src.size
+            if src_w * src_h > PREVIEW_MAX_SOURCE_PIXELS:
+                raise PreviewSourceTooLargeError(
+                    f"source image has {src_w}x{src_h} pixels, exceeding "
+                    f"the {PREVIEW_MAX_SOURCE_PIXELS} preview limit"
+                )
+            # draft() asks the decoder to scale down while decoding; it is a
+            # no-op for formats/codecs that do not support it. Must happen
+            # before load().
+            src.draft("RGB", (max_edge, max_edge))
+            # Materialise pixels inside the with-block: exif_transpose and
+            # convert return *new* image objects that would otherwise escape
+            # the context manager with the file handle already gone.
+            src.load()
+            img = ImageOps.exif_transpose(src)
+        if img.mode != "RGB":
+            img = img.convert("RGB")
+        img.thumbnail((max_edge, max_edge), Image.LANCZOS)
+        new_w, new_h = img.size
+        scale = max(new_w, new_h) / max(src_w, src_h)
+
+        tmp_path = dest_path.with_name(f".{dest_path.stem}.{os.getpid()}.tmp")
+        try:
+            img.save(str(tmp_path), "JPEG", quality=jpeg_quality)
+            os.replace(tmp_path, dest_path)
+        finally:
+            if tmp_path.exists():
+                tmp_path.unlink()
+            img.close()
         return new_w, new_h, scale
 
     def _upsert_record(

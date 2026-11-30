@@ -187,20 +187,29 @@ def get_project_photo_original(
 def get_project_photo_preview(
     project: Project = Depends(require_project),
     photo: Photo = Depends(require_project_photo),
+    db: Session = Depends(get_db),
 ):
     """Serve a browser-displayable version of the photo inline (no attachment).
 
     * JPEG/PNG/WebP/GIF/AVIF: returned as-is with inline Content-Disposition.
-    * HEIC/HEIF and other non-web formats: converted to JPEG on the fly.
+    * HEIC/HEIF and other non-web formats: served from a cached JPEG
+      derivative under the project's NAS ``derivatives/`` directory,
+      generated on first view.
     """
     try:
-        asset = ProjectPhotoAssetService().get_preview_asset(project=project, photo=photo)
+        asset = ProjectPhotoAssetService(db).get_preview_asset(project=project, photo=photo)
     except PhotoPathOwnershipError as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from exc
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except PhotoPreviewConversionError as exc:
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        status_code = 422 if str(exc) == "Image too large for preview" else 500
+        raise HTTPException(status_code=status_code, detail=str(exc)) from exc
+
+    # FileResponse streams after this handler returns; release the DB
+    # connection before potentially slow NAS I/O.
+    if isinstance(asset, PhotoFileAsset):
+        db.close()
 
     if isinstance(asset, PhotoBytesAsset):
         return Response(
