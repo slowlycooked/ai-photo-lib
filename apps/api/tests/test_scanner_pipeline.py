@@ -22,6 +22,11 @@ os.environ.setdefault("OPENAI_VISION_MODEL", "test-model")
 from app.models.photo import Photo  # noqa: E402
 from app.models.project import Project  # noqa: E402
 from app.models.project_library_path import ProjectLibraryPath  # noqa: E402
+from app.models.scan_schedule import ProjectScanScheduleSettings  # noqa: E402
+from app.models.scan_state import (  # noqa: E402
+    ProjectScanDirFingerprint,
+    ProjectScanRootState,
+)
 from app.services.scanner import PreparedScanFile, StructuredExif, scan_project  # noqa: E402
 
 
@@ -47,6 +52,9 @@ class ScannerPipelineTest(unittest.TestCase):
         Project.__table__.create(self._engine)
         ProjectLibraryPath.__table__.create(self._engine)
         Photo.__table__.create(self._engine)
+        ProjectScanScheduleSettings.__table__.create(self._engine)
+        ProjectScanRootState.__table__.create(self._engine)
+        ProjectScanDirFingerprint.__table__.create(self._engine)
 
         self._tmpdir = tempfile.TemporaryDirectory()
         self._library = Path(self._tmpdir.name) / "library"
@@ -386,7 +394,8 @@ class ScannerPipelineTest(unittest.TestCase):
         self.assertEqual(state["discovered_count"], 3)
         self.assertEqual(state["prepared_count"], 3)
         self.assertEqual(state["persisted_count"], 3)
-        self.assertEqual(len(commit_calls), 2)
+        # per-root photo flush + fingerprint/root-state commit + folder-count commit
+        self.assertEqual(len(commit_calls), 3)
         self.assertEqual(state["current_stage"], "done")
         db.close()
 

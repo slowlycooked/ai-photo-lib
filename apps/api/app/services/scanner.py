@@ -6,6 +6,7 @@ import logging
 import mimetypes
 import os
 import tempfile
+import time
 from concurrent.futures import ALL_COMPLETED, FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -21,12 +22,33 @@ from sqlalchemy.orm import Session
 
 from ..config import settings
 from ..models.photo import Photo
-from .thumbnail import SUPPORTED_SUFFIXES, VIDEO_SUFFIXES, generate_thumbnail
+from .thumbnail import VIDEO_SUFFIXES, generate_thumbnail
 from .path_utils import build_relative_paths
 from .folder_service import ensure_folder_path
+from .library_walker import LibraryWalker
 from .location_service import resolve_photo_location
 from .photo_cleanup import cleanup_missing_project_photos, rebuild_project_photo_index
 from .project_library_service import get_project_library_paths
+from .scan_state_service import (
+    MODE_FULL,
+    MODE_INCREMENTAL,
+    MODE_INCREMENTAL_VERIFY,
+    REASON_INCREMENTAL_DISABLED,
+    REQUEST_MODES,
+    VERIFY_DISCREPANCY,
+    VERIFY_NOT_RUN,
+    VERIFY_OK,
+    ScanModeDecision,
+    ScanVerifyResult,
+    aggregate_scan_mode,
+    commit_root_scan_result,
+    decide_scan_mode,
+    fingerprint_version,
+    load_dir_fingerprints,
+    load_project_scan_policy,
+    load_root_state,
+    prune_stale_root_states,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -76,13 +98,6 @@ def _resolve_scan_roots(library_paths: list[str]) -> tuple[list[Path], list[Path
     return available, missing
 
 
-def _iter_library_root_files(scan_roots: list[Path]):
-    """Yield (root, file_entry) for every file under each scan root."""
-    for root in scan_roots:
-        for entry in root.rglob("*"):
-            yield root, entry
-
-
 @dataclass(frozen=True)
 class ExistingPhotoSnapshot:
     file_hash: Optional[str]
@@ -129,6 +144,14 @@ def _empty_state() -> dict[str, Any]:
         "updated": 0,
         "errors": 0,
         "skipped_unchanged": 0,
+        "scan_mode": None,
+        "scan_mode_reason": None,
+        "trigger": None,
+        "dirs_total": 0,
+        "dirs_walked": 0,
+        "dirs_pruned": 0,
+        "verify_result": VERIFY_NOT_RUN,
+        "scan_roots": [],
         "current_stage": None,
         "current_path": None,
         "queue_depth": 0,
@@ -178,6 +201,14 @@ def _snapshot_state(state: dict[str, Any]) -> dict[str, Any]:
         "updated": int(state.get("updated") or 0),
         "errors": int(state.get("errors") or 0),
         "skipped_unchanged": int(state.get("skipped_unchanged") or 0),
+        "scan_mode": state.get("scan_mode"),
+        "scan_mode_reason": state.get("scan_mode_reason"),
+        "trigger": state.get("trigger"),
+        "dirs_total": int(state.get("dirs_total") or 0),
+        "dirs_walked": int(state.get("dirs_walked") or 0),
+        "dirs_pruned": int(state.get("dirs_pruned") or 0),
+        "verify_result": str(state.get("verify_result") or VERIFY_NOT_RUN),
+        "scan_roots": list(state.get("scan_roots") or []),
         "current_stage": state.get("current_stage"),
         "current_path": state.get("current_path"),
         "queue_depth": int(state.get("queue_depth") or 0),
@@ -489,6 +520,28 @@ def _is_unchanged_file(existing: Optional[ExistingPhotoSnapshot], stat_result) -
     )
 
 
+def _missing_photo_candidates(
+    existing_index: dict[str, ExistingPhotoSnapshot],
+    *,
+    seen_paths: set[str],
+    pruned_dirs: set[str],
+) -> set[str]:
+    """Rows that still need an existence check after an incremental walk.
+
+    Rows under directories pruned by fingerprint are trusted present; rows seen
+    on disk are present. Everything else (deleted files, directories that no
+    longer exist, paths outside the configured roots) is a candidate.
+    """
+    candidates: set[str] = set()
+    for path_str, snapshot in existing_index.items():
+        if snapshot.is_tombstoned or path_str in seen_paths:
+            continue
+        if str(Path(path_str).parent) in pruned_dirs:
+            continue
+        candidates.add(path_str)
+    return candidates
+
+
 def _prepare_scan_file(
     file_path: Path,
     *,
@@ -767,13 +820,28 @@ def scan_project(
     project_id: int,
     *,
     rebuild: bool = False,
+    mode: str = "auto",
+    trigger: str = "manual",
+    scan_task_ref: Optional[str] = None,
     progress_callback: Optional[ScanProgressCallback] = None,
 ) -> dict[str, Any]:
     """
-    Scan photos for a specific project using its photo_library_path.
+    Scan photos for a specific project using its configured library roots.
     Updates per-project scan state. Designed to be run in a background thread.
+
+    ``mode``: ``auto`` (decide per root from the recorded fingerprint state),
+    ``incremental`` (request pruning; safety rules still apply) or ``full``
+    (walk every directory). ``trigger`` (``manual`` / ``schedule``) only gates
+    the periodic full walk, which runs for scheduled scans alone. ``rebuild``
+    wipes the project's photo index first and implies a full walk.
+
+    Directory-fingerprint pruning and the full-scan triggers are specified in
+    Design-document/incremental-scan-design.md.
     """
     from ..models.project import Project
+
+    if mode not in REQUEST_MODES:
+        raise ValueError(f"Unsupported scan mode: {mode}")
 
     state = _empty_state()
 
@@ -798,6 +866,14 @@ def scan_project(
         updated=0,
         errors=0,
         skipped_unchanged=0,
+        scan_mode=MODE_FULL if (rebuild or mode == "full") else None,
+        scan_mode_reason=None,
+        trigger=trigger,
+        dirs_total=0,
+        dirs_walked=0,
+        dirs_pruned=0,
+        verify_result=VERIFY_NOT_RUN,
+        scan_roots=[],
         current_stage="discovery",
         current_path=None,
         queue_depth=0,
@@ -863,6 +939,27 @@ def scan_project(
     commit_count = 0
     final_message = "done"
     scan_batch_size = _scan_db_batch_size()
+
+    # Incremental-scan bookkeeping (Design-document/incremental-scan-design.md).
+    current_version = fingerprint_version()
+    incremental_enabled, full_scan_interval_days = load_project_scan_policy(db, project_id)
+    grace_seconds = int(getattr(settings, "scan_dir_mtime_grace_seconds", 2) or 0)
+    scan_started_at_ns = time.time_ns()
+    pruned_dirs: set[str] = set()
+    seen_paths: set[str] = set()
+    root_summaries: list[dict[str, Any]] = []
+    decided: list[ScanModeDecision] = []
+    # Roots that are configured but currently unavailable keep their recorded
+    # state; only roots removed from the project are forgotten. Normalise the
+    # configured spelling the same way _resolve_scan_roots does.
+    prune_stale_root_states(
+        db,
+        project_id=project_id,
+        current_roots=[
+            str(Path(raw).expanduser()) for raw in get_project_library_paths(db, project)
+        ],
+    )
+
     executor = ThreadPoolExecutor(max_workers=_scan_worker_count())
     futures: dict[Future[PreparedScanFile], Path] = {}
     aborted = False
@@ -915,100 +1012,234 @@ def scan_project(
                 _set_scan_stage(state, stage="persist", queue_depth=len(futures))
                 _emit_progress(state, progress_callback)
 
-        for root, entry in _iter_library_root_files(scan_roots):
-            if not entry.is_file():
-                continue
-            if entry.suffix.lower() not in SUPPORTED_SUFFIXES:
-                continue
-            try:
-                entry.resolve().relative_to(thumb_root)
-                continue
-            except ValueError:
-                pass
-            try:
-                entry.resolve().relative_to(quarantine_root)
-                continue
-            except ValueError:
-                pass
-
-            state["scanned"] += 1
-            state["discovered_count"] = int(state.get("discovered_count") or 0) + 1
-            _set_scan_stage(
-                state,
-                stage="discovery",
-                current_path=str(entry),
-                queue_depth=len(futures),
+        for root in scan_roots:
+            root_str = str(root)
+            root_started = time.perf_counter()
+            root_state = load_root_state(db, project_id=project_id, root_path=root_str)
+            decision = decide_scan_mode(
+                requested_mode=mode,
+                rebuild=rebuild,
+                trigger=trigger,
+                root_state=root_state,
+                incremental_enabled=incremental_enabled,
+                full_scan_interval_days=full_scan_interval_days,
+                now=datetime.now(),
+                current_version=current_version,
             )
-            existing = existing_index.get(str(entry))
-            if existing is not None and existing.is_tombstoned:
-                _push_file_progress(
+            decided.append(decision)
+            aggregate = aggregate_scan_mode(decided)
+            state.update(
+                scan_mode=aggregate.mode,
+                scan_mode_reason=aggregate.reason,
+                trigger=trigger,
+            )
+            logger.info(
+                "scan_mode_decided project_id=%s trigger=%s root=%s mode=%s reason=%s",
+                project_id,
+                trigger,
+                root_str,
+                decision.mode,
+                decision.reason,
+            )
+
+            fingerprints = (
+                load_dir_fingerprints(db, project_id=project_id, root_path=root_str)
+                if decision.mode in (MODE_INCREMENTAL, MODE_INCREMENTAL_VERIFY)
+                else {}
+            )
+            walker = LibraryWalker(
+                root,
+                mode=decision.mode,
+                thumb_root=thumb_root,
+                quarantine_root=quarantine_root,
+                fingerprints=fingerprints,
+                grace_seconds=grace_seconds,
+                scan_started_at_ns=scan_started_at_ns,
+            )
+            verify = ScanVerifyResult() if decision.mode == MODE_INCREMENTAL_VERIFY else None
+            verify_pruned = walker.result.simulated_pruned_dirs
+
+            for directory, entry in walker.iter_files():
+                file_path = Path(entry.path)
+                path_str = str(file_path)
+
+                state["scanned"] += 1
+                state["discovered_count"] = int(state.get("discovered_count") or 0) + 1
+                _set_scan_stage(
                     state,
-                    path=str(entry),
-                    status="success",
-                    message="Skipped quarantined photo",
+                    stage="discovery",
+                    current_path=path_str,
+                    queue_depth=len(futures),
                 )
-                logger.debug(
-                    "scan_file_skipped project_id=%s path=%s reason=tombstoned",
-                    project_id,
-                    entry,
+                existing = existing_index.get(path_str)
+                if existing is not None and existing.is_tombstoned:
+                    seen_paths.add(path_str)
+                    _push_file_progress(
+                        state,
+                        path=path_str,
+                        status="success",
+                        message="Skipped quarantined photo",
+                    )
+                    logger.debug(
+                        "scan_file_skipped project_id=%s path=%s reason=tombstoned",
+                        project_id,
+                        path_str,
+                    )
+                    if state["scanned"] % 25 == 0:
+                        _emit_progress(state, progress_callback)
+                    continue
+                try:
+                    entry_stat = file_path.stat()
+                except OSError as exc:
+                    state["errors"] += 1
+                    _push_scan_error(state, f"{file_path.name}: {exc}")
+                    _push_file_progress(
+                        state,
+                        path=path_str,
+                        status="failed",
+                        message=str(exc),
+                    )
+                    continue
+                if _is_unchanged_file(existing, entry_stat):
+                    # Incremental quick check: size + mtime match the fingerprint
+                    # recorded at the last scan — skip hashing, thumbnail checks and
+                    # DB writes for this file (rsync-style quick check).
+                    seen_paths.add(path_str)
+                    state["skipped_unchanged"] = int(state.get("skipped_unchanged") or 0) + 1
+                    _push_file_progress(
+                        state,
+                        path=path_str,
+                        status="success",
+                        message="Skipped unchanged",
+                    )
+                    logger.debug(
+                        "scan_file_skipped project_id=%s path=%s reason=unchanged",
+                        project_id,
+                        path_str,
+                    )
+                    if state["scanned"] % 25 == 0:
+                        _emit_progress(state, progress_callback)
+                    continue
+                seen_paths.add(path_str)
+                if verify is not None and str(directory) in verify_pruned:
+                    # Needs processing although its directory would have been
+                    # pruned: directory mtimes cannot be trusted on this storage.
+                    verify.add(
+                        f"{path_str}: {'new' if existing is None else 'changed'} in pruned dir"
+                    )
+                futures[
+                    executor.submit(
+                        _prepare_scan_file_with_retries,
+                        file_path,
+                        project_id=project_id,
+                        thumbnail_root=str(thumb_root),
+                        relative_base_path=str(root),
+                        existing=existing,
+                        stat_result=entry_stat,
+                    )
+                ] = file_path
+                _set_scan_stage(
+                    state,
+                    stage="prepare",
+                    current_path=path_str,
+                    queue_depth=len(futures),
                 )
-                if state["scanned"] % 25 == 0:
+                if len(futures) >= _scan_queue_limit():
+                    drain_completed()
+                elif state["scanned"] % 25 == 0:
                     _emit_progress(state, progress_callback)
-                continue
-            try:
-                entry_stat = entry.stat()
-            except OSError as exc:
+
+            drain_completed(wait_for_all=True)
+            if pending_writes > 0:
+                # Photo rows must be durable before the root's fingerprints.
+                db.commit()
+                commit_count += 1
+                pending_writes = 0
+
+            if verify is not None:
+                for path_str, snapshot in existing_index.items():
+                    if snapshot.is_tombstoned or path_str in seen_paths:
+                        continue
+                    if str(Path(path_str).parent) in verify_pruned:
+                        verify.add(f"{path_str}: missing from pruned dir")
+                verify.simulated_pruned_dir_count = len(verify_pruned)
+                verify.result = VERIFY_DISCREPANCY if verify.discrepancy_count else VERIFY_OK
+                state["verify_result"] = verify.result
+                logger.info(
+                    "scan_verify project_id=%s root=%s result=%s count=%s "
+                    "simulated_pruned=%s first=%s",
+                    project_id,
+                    root_str,
+                    verify.result,
+                    verify.discrepancy_count,
+                    len(verify_pruned),
+                    verify.discrepancies[0] if verify.discrepancies else None,
+                )
+                if not verify.ok:
+                    state["errors"] += 1
+                    _push_scan_error(
+                        state,
+                        "Incremental scan verification failed "
+                        f"({verify.discrepancy_count} discrepancies): {verify.discrepancies[0]}",
+                    )
+
+            for message in walker.result.errors:
                 state["errors"] += 1
-                _push_scan_error(state, f"{entry.name}: {exc}")
-                _push_file_progress(
-                    state,
-                    path=str(entry),
-                    status="failed",
-                    message=str(exc),
-                )
-                continue
-            if _is_unchanged_file(existing, entry_stat):
-                # Incremental quick check: size + mtime match the fingerprint
-                # recorded at the last scan — skip hashing, thumbnail checks and
-                # DB writes for this file (rsync-style quick check).
-                state["skipped_unchanged"] = int(state.get("skipped_unchanged") or 0) + 1
-                _push_file_progress(
-                    state,
-                    path=str(entry),
-                    status="success",
-                    message="Skipped unchanged",
-                )
-                logger.debug(
-                    "scan_file_skipped project_id=%s path=%s reason=unchanged",
-                    project_id,
-                    entry,
-                )
-                if state["scanned"] % 25 == 0:
-                    _emit_progress(state, progress_callback)
-                continue
-            futures[
-                executor.submit(
-                    _prepare_scan_file_with_retries,
-                    entry,
-                    project_id=project_id,
-                    thumbnail_root=str(thumb_root),
-                    relative_base_path=str(root),
-                    existing=existing,
-                    stat_result=entry_stat,
-                )
-            ] = entry
-            _set_scan_stage(
-                state,
-                stage="prepare",
-                current_path=str(entry),
-                queue_depth=len(futures),
-            )
-            if len(futures) >= _scan_queue_limit():
-                drain_completed()
-            elif state["scanned"] % 25 == 0:
-                _emit_progress(state, progress_callback)
+                _push_scan_error(state, message)
 
-        drain_completed(wait_for_all=True)
+            stats = walker.result.stats
+            state["dirs_total"] = int(state.get("dirs_total") or 0) + stats.dirs_total
+            state["dirs_walked"] = int(state.get("dirs_walked") or 0) + stats.dirs_walked
+            state["dirs_pruned"] = int(state.get("dirs_pruned") or 0) + stats.dirs_pruned
+            pruned_dirs.update(walker.result.pruned_dirs)
+
+            if decision.reason != REASON_INCREMENTAL_DISABLED:
+                # Fingerprints and root state are committed only after the
+                # root's files are durable; an aborted root leaves the previous
+                # baseline untouched, so the next scan simply walks it again.
+                commit_root_scan_result(
+                    db,
+                    project_id=project_id,
+                    root_path=root_str,
+                    decision=decision,
+                    fingerprints=walker.result.new_fingerprints,
+                    visited_dirs=walker.result.walked_dirs | walker.result.pruned_dirs,
+                    dir_count=stats.dirs_total,
+                    dirs_pruned=stats.dirs_pruned,
+                    scan_task_ref=scan_task_ref,
+                    now=datetime.now(),
+                    verify=verify,
+                )
+                db.commit()
+
+            root_summaries.append(
+                {
+                    "root": root_str,
+                    "mode": decision.mode,
+                    "reason": decision.reason,
+                    "dirs_total": stats.dirs_total,
+                    "dirs_walked": stats.dirs_walked,
+                    "dirs_pruned": stats.dirs_pruned,
+                    "files_seen": stats.files_seen,
+                    "unstable_dirs": stats.unstable_dirs,
+                    "removed_dirs": stats.removed_dirs,
+                }
+            )
+            state["scan_roots"] = list(root_summaries)
+            logger.info(
+                "scan_root_complete project_id=%s root=%s mode=%s reason=%s "
+                "dirs_total=%s dirs_walked=%s dirs_pruned=%s files_seen=%s latency_ms=%s",
+                project_id,
+                root_str,
+                decision.mode,
+                decision.reason,
+                stats.dirs_total,
+                stats.dirs_walked,
+                stats.dirs_pruned,
+                stats.files_seen,
+                int((time.perf_counter() - root_started) * 1000),
+            )
+            _emit_progress(state, progress_callback)
     except BaseException:
         aborted = True
         raise
@@ -1035,6 +1266,11 @@ def scan_project(
                         db,
                         project_id=project_id,
                         batch_size=scan_batch_size,
+                        candidate_file_paths=_missing_photo_candidates(
+                            existing_index,
+                            seen_paths=seen_paths,
+                            pruned_dirs=pruned_dirs,
+                        ),
                     )
 
                 # 扫描结束后重算文件夹计数（若失败也不能阻塞状态收尾）
@@ -1061,12 +1297,19 @@ def scan_project(
                 _emit_progress(state, progress_callback)
 
     logger.info(
-        "Project %d scan complete — scanned=%d inserted=%d updated=%d errors=%d commits=%d",
+        "Project %d scan complete — mode=%s reason=%s trigger=%s scanned=%d "
+        "inserted=%d updated=%d errors=%d dirs_total=%d dirs_pruned=%d verify=%s commits=%d",
         project_id,
+        state.get("scan_mode"),
+        state.get("scan_mode_reason"),
+        trigger,
         state["scanned"],
         state["inserted"],
         state["updated"],
         state["errors"],
+        state.get("dirs_total") or 0,
+        state.get("dirs_pruned") or 0,
+        state.get("verify_result"),
         commit_count,
     )
     return _snapshot_state(state)

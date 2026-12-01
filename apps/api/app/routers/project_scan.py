@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from enum import Enum
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -10,6 +11,8 @@ from ..models.project import Project
 from ..schemas.scan import (
     ProjectScanScheduleResponse,
     ProjectScanScheduleUpdate,
+    ScanStateResetResponse,
+    ScanStateResponse,
     ScanStatus,
 )
 from ..services.project_task_service import (
@@ -25,17 +28,42 @@ from ..services.project_task_service import (
 from ..services.project_scan_runtime_service import validate_project_library_paths
 from ..services.project_library_service import get_project_library_paths
 from ..services.scan_schedule_service import ScanScheduleService
+from ..services.scan_state_service import (
+    describe_project_scan_state,
+    reset_project_scan_state,
+)
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/projects", tags=["projects-scan"])
+
+
+class _ScanMode(str, Enum):
+    auto = "auto"
+    incremental = "incremental"
+    full = "full"
+
+
+class _ReindexScope(str, Enum):
+    all = "all"
+    missing_metadata = "missing_metadata"
+    missing_location = "missing_location"
 
 
 @router.post("/{project_id}/scan/start")
 def start_project_scan(
     rebuild: bool = False,
+    mode: _ScanMode = _ScanMode.auto,
     project: Project = Depends(require_project_manager),
     db: Session = Depends(get_db),
 ):
-    """Queue a project library scan for the worker to execute."""
+    """Queue a project library scan for the worker to execute.
+
+    ``mode=auto`` lets the worker decide per library root (incremental unless a
+    safety rule or — for scheduled scans — the periodic full walk applies);
+    ``mode=full`` forces a full walk without touching the index; ``rebuild=true``
+    wipes the index first and implies a full walk.
+    """
     library_errors = validate_project_library_paths(
         get_project_library_paths(db, project)
     )
@@ -43,11 +71,15 @@ def start_project_scan(
         raise HTTPException(status_code=422, detail="; ".join(library_errors))
 
     project_id = project.id
+    if rebuild:
+        request_params = {"rebuild": True, "trigger": "manual"}
+    else:
+        request_params = {"mode": mode.value, "trigger": "manual"}
     result = enqueue_scan_task(
         db,
         project_id=project_id,
         task_type=TASK_TYPE_LIBRARY_SCAN,
-        request_params={"rebuild": True} if rebuild else {},
+        request_params=request_params,
     )
     return {
         "message": "Scan queued" if result.created else "Scan already in progress",
@@ -83,10 +115,33 @@ def cancel_project_scan(
     return build_scan_status(task)
 
 
-class _ReindexScope(str, Enum):
-    all = "all"
-    missing_metadata = "missing_metadata"
-    missing_location = "missing_location"
+@router.get("/{project_id}/scan/state", response_model=ScanStateResponse)
+def get_project_scan_state(
+    project: Project = Depends(require_project),
+    db: Session = Depends(get_db),
+):
+    """Return the per-library-root incremental-scan baseline and policy."""
+    return describe_project_scan_state(db, project_id=project.id)
+
+
+@router.post("/{project_id}/scan/state/reset", response_model=ScanStateResetResponse)
+def reset_project_scan_state_endpoint(
+    project: Project = Depends(require_project_manager),
+    db: Session = Depends(get_db),
+):
+    """Forget the project's directory fingerprints and root states.
+
+    The next scan rebuilds the baseline with a full walk. Use it to clear a
+    sticky ``suspect`` flag after investigating, or to force a fresh baseline.
+    """
+    if get_active_scan_task(db, project.id) is not None:
+        raise HTTPException(
+            status_code=409,
+            detail="Cannot reset scan state while a scan/reindex task is active",
+        )
+    deleted_rows = reset_project_scan_state(db, project_id=project.id)
+    logger.info("scan_state_reset project_id=%s deleted_rows=%s", project.id, deleted_rows)
+    return ScanStateResetResponse(project_id=project.id, deleted_rows=deleted_rows)
 
 
 @router.get("/{project_id}/scan/schedule", response_model=ProjectScanScheduleResponse)

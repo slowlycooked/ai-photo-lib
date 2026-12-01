@@ -39,6 +39,16 @@ class ProjectScanScheduleSettings(Base):
     days: Mapped[list] = mapped_column(JSON, server_default="[1]", nullable=False)
     hour: Mapped[int] = mapped_column(Integer, server_default="3", nullable=False)
     minute: Mapped[int] = mapped_column(Integer, server_default="0", nullable=False)
+    # Incremental-scan policy (Design-document/incremental-scan-design.md 4.4).
+    # Per-project switch for directory-fingerprint pruning; the scheduled scan
+    # runs a full walk once ``full_scan_interval_days`` have elapsed since the
+    # last full walk (0 disables the periodic full walk).
+    incremental_enabled: Mapped[bool] = mapped_column(
+        Boolean, server_default="true", nullable=False
+    )
+    full_scan_interval_days: Mapped[int] = mapped_column(
+        Integer, server_default="7", nullable=False
+    )
     created_at: Mapped[datetime] = mapped_column(
         TIMESTAMP, server_default=func.now(), nullable=False
     )

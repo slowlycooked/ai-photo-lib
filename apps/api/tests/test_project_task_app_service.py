@@ -18,6 +18,11 @@ os.environ.setdefault("OPENAI_VISION_MODEL", "test-model")
 from app.models.project_task import ProjectTask  # noqa: E402
 from app.models.project import Project  # noqa: E402
 from app.models.project_library_path import ProjectLibraryPath  # noqa: E402
+from app.models.scan_schedule import ProjectScanScheduleSettings  # noqa: E402
+from app.models.scan_state import (  # noqa: E402
+    ProjectScanDirFingerprint,
+    ProjectScanRootState,
+)
 from app.services.project_task_app_service import (  # noqa: E402
     ProjectTaskAppService,
     ProjectTaskRunContext,
@@ -62,6 +67,9 @@ class ProjectTaskAppServiceTest(unittest.TestCase):
         Project.__table__.create(self._engine)
         ProjectLibraryPath.__table__.create(self._engine)
         ProjectTask.__table__.create(self._engine)
+        ProjectScanScheduleSettings.__table__.create(self._engine)
+        ProjectScanRootState.__table__.create(self._engine)
+        ProjectScanDirFingerprint.__table__.create(self._engine)
 
         db = self._SessionLocal()
         db.add(
@@ -94,7 +102,8 @@ class ProjectTaskAppServiceTest(unittest.TestCase):
         db.commit()
         db.refresh(task)
 
-        def fake_scan(session, project_id, progress_callback=None):
+        def fake_scan(session, project_id, **kwargs):
+            progress_callback = kwargs.get("progress_callback")
             if progress_callback is not None:
                 progress_callback(
                     {
@@ -199,7 +208,8 @@ class ProjectTaskAppServiceTest(unittest.TestCase):
         db.commit()
         db.refresh(task)
 
-        def fake_scan(session, project_id, progress_callback=None):
+        def fake_scan(session, project_id, **kwargs):
+            progress_callback = kwargs.get("progress_callback")
             return {
                 "running": False,
                 "scanned": 12,
@@ -359,7 +369,8 @@ class ProjectTaskAppServiceTest(unittest.TestCase):
         db.commit()
         db.refresh(task)
 
-        def fake_scan(session, project_id, progress_callback=None):
+        def fake_scan(session, project_id, **kwargs):
+            progress_callback = kwargs.get("progress_callback")
             # Modify task via the passed session (main session) to avoid SQLite concurrent access issues
             db.refresh(task)
             if task.progress_payload is None:
@@ -586,7 +597,8 @@ class ProjectTaskAppServiceTest(unittest.TestCase):
         db.commit()
         db.refresh(task)
 
-        def fake_scan(session, project_id, progress_callback=None):
+        def fake_scan(session, project_id, **kwargs):
+            progress_callback = kwargs.get("progress_callback")
             # Modify task via the passed session (main session) to avoid SQLite concurrent access issues
             db.refresh(task)
             if task.progress_payload is None:

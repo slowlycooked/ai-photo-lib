@@ -58,6 +58,52 @@ CREATE TABLE project_library_paths (
   updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+-- Incremental-scan bookkeeping (Alembic 044), mirrors app.models.scan_schedule / scan_state
+CREATE TABLE project_scan_schedule_settings (
+  id INTEGER PRIMARY KEY,
+  project_id INTEGER NOT NULL UNIQUE REFERENCES projects(id) ON DELETE CASCADE,
+  enabled BOOLEAN NOT NULL DEFAULT 0,
+  timezone TEXT NOT NULL DEFAULT 'Asia/Shanghai',
+  days TEXT NOT NULL DEFAULT '[1]',
+  hour INTEGER NOT NULL DEFAULT 3,
+  minute INTEGER NOT NULL DEFAULT 0,
+  incremental_enabled BOOLEAN NOT NULL DEFAULT 1,
+  full_scan_interval_days INTEGER NOT NULL DEFAULT 7,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE project_scan_root_state (
+  id INTEGER PRIMARY KEY,
+  project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  root_path TEXT NOT NULL,
+  fingerprint_version TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'ok',
+  suspect_reason TEXT,
+  last_scan_mode TEXT,
+  last_scan_reason TEXT,
+  last_scan_task_ref TEXT,
+  last_successful_scan_at TEXT,
+  last_full_walk_at TEXT,
+  last_dir_count INTEGER NOT NULL DEFAULT 0,
+  last_dirs_pruned INTEGER NOT NULL DEFAULT 0,
+  verify_runs_remaining INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE (project_id, root_path)
+);
+
+CREATE TABLE project_scan_dir_fingerprints (
+  id INTEGER PRIMARY KEY,
+  project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  root_path TEXT NOT NULL,
+  dir_path TEXT NOT NULL,
+  mtime_ns INTEGER NOT NULL,
+  last_scan_task_ref TEXT,
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE (project_id, dir_path)
+);
+
 CREATE TABLE project_folders (
   id INTEGER PRIMARY KEY,
   project_id INTEGER,
@@ -530,9 +576,99 @@ class PhotoDeleteEndpointTest(unittest.TestCase):
             )
             self.assertIsNotNone(task)
             assert task is not None
-            self.assertEqual(task.request_params, {"rebuild": True})
+            self.assertEqual(task.request_params, {"rebuild": True, "trigger": "manual"})
         finally:
             db.close()
+
+    def test_scan_start_records_mode_and_trigger(self) -> None:
+        res = self.client.post("/projects/1/scan/start?mode=full")
+        self.assertEqual(res.status_code, 200)
+
+        db = self._SessionLocal()
+        try:
+            task = (
+                db.query(ProjectTask)
+                .filter(
+                    ProjectTask.project_id == 1,
+                    ProjectTask.task_type == TASK_TYPE_LIBRARY_SCAN,
+                )
+                .order_by(ProjectTask.id.desc())
+                .first()
+            )
+            assert task is not None
+            self.assertEqual(task.request_params, {"mode": "full", "trigger": "manual"})
+        finally:
+            db.close()
+
+    def test_scan_start_rejects_unknown_mode(self) -> None:
+        res = self.client.post("/projects/1/scan/start?mode=turbo")
+        self.assertEqual(res.status_code, 422)
+
+    def test_scan_state_endpoints_report_and_reset_roots(self) -> None:
+        from datetime import datetime
+
+        from app.services.scan_state_service import (
+            MODE_FULL,
+            REASON_REQUESTED_FULL,
+            ScanModeDecision,
+            commit_root_scan_result,
+        )
+
+        res = self.client.get("/projects/1/scan/state")
+        self.assertEqual(res.status_code, 200)
+        body = res.json()
+        self.assertEqual(body["roots"], [])
+        self.assertTrue(body["incremental_enabled"])
+        self.assertEqual(body["full_scan_interval_days"], 7)
+
+        db = self._SessionLocal()
+        try:
+            commit_root_scan_result(
+                db,
+                project_id=1,
+                root_path="/photos",
+                decision=ScanModeDecision(MODE_FULL, REASON_REQUESTED_FULL),
+                fingerprints={"/photos": 1},
+                dir_count=1,
+                dirs_pruned=0,
+                scan_task_ref="task:1",
+                now=datetime.now(),
+            )
+            db.commit()
+        finally:
+            db.close()
+
+        res = self.client.get("/projects/1/scan/state")
+        self.assertEqual(res.status_code, 200)
+        roots = res.json()["roots"]
+        self.assertEqual(len(roots), 1)
+        self.assertEqual(roots[0]["root"], "/photos")
+        self.assertEqual(roots[0]["status"], "ok")
+        self.assertEqual(roots[0]["verify_runs_remaining"], 2)
+
+        res = self.client.post("/projects/1/scan/state/reset")
+        self.assertEqual(res.status_code, 200)
+        self.assertGreaterEqual(res.json()["deleted_rows"], 2)
+        self.assertEqual(self.client.get("/projects/1/scan/state").json()["roots"], [])
+
+    def test_scan_state_reset_conflicts_with_active_scan(self) -> None:
+        db = self._SessionLocal()
+        try:
+            db.add(
+                ProjectTask(
+                    project_id=1,
+                    task_type=TASK_TYPE_LIBRARY_SCAN,
+                    status="queued",
+                    retry_count=0,
+                    request_params={},
+                )
+            )
+            db.commit()
+        finally:
+            db.close()
+
+        res = self.client.post("/projects/1/scan/state/reset")
+        self.assertEqual(res.status_code, 409)
 
     def test_scan_start_rejects_invalid_project_library_path_with_actionable_error(self) -> None:
         with self._engine.begin() as conn:

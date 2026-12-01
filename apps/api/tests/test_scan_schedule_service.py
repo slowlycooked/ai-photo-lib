@@ -149,6 +149,8 @@ class _FakeScanScheduleService:
             "days": [1],
             "hour": 3,
             "minute": 0,
+            "incremental_enabled": True,
+            "full_scan_interval_days": 7,
         }
         return ProjectScanScheduleSettings(
             id=7,
@@ -211,6 +213,8 @@ def test_get_schedule_endpoint_returns_settings(monkeypatch) -> None:
     assert body["hour"] == 3
     assert body["minute"] == 0
     assert body["timezone"] == "Asia/Shanghai"
+    assert body["incremental_enabled"] is True
+    assert body["full_scan_interval_days"] == 7
     assert _FakeScanScheduleService.last_get_project_id == 1
 
 
@@ -226,6 +230,8 @@ def test_put_schedule_endpoint_updates_settings(monkeypatch) -> None:
     assert body["days"] == [1, 7]
     assert body["hour"] == 4
     assert body["minute"] == 15
+    assert body["incremental_enabled"] is True
+    assert body["full_scan_interval_days"] == 7
     project_id, values = _FakeScanScheduleService.last_update
     assert project_id == 1
     assert values == {
@@ -234,7 +240,37 @@ def test_put_schedule_endpoint_updates_settings(monkeypatch) -> None:
         "days": [1, 7],
         "hour": 4,
         "minute": 15,
+        "incremental_enabled": True,
+        "full_scan_interval_days": 7,
     }
+
+
+def test_put_schedule_endpoint_accepts_incremental_policy(monkeypatch) -> None:
+    response = _build_client(monkeypatch).put(
+        "/api/projects/1/scan/schedule",
+        json={
+            "enabled": True,
+            "days": [1],
+            "hour": 3,
+            "minute": 0,
+            "incremental_enabled": False,
+            "full_scan_interval_days": 0,
+        },
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["incremental_enabled"] is False
+    assert body["full_scan_interval_days"] == 0
+
+
+def test_put_schedule_endpoint_rejects_out_of_range_interval(monkeypatch) -> None:
+    response = _build_client(monkeypatch).put(
+        "/api/projects/1/scan/schedule",
+        json={"enabled": True, "days": [1], "hour": 3, "minute": 0, "full_scan_interval_days": 366},
+    )
+
+    assert response.status_code == 422
 
 
 def test_put_schedule_endpoint_rejects_invalid_body(monkeypatch) -> None:

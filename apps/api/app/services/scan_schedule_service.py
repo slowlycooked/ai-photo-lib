@@ -6,7 +6,15 @@ from sqlalchemy.orm import Session
 
 from ..models.scan_schedule import ProjectScanScheduleSettings
 
-_UPDATABLE_FIELDS = ("enabled", "days", "hour", "minute", "timezone")
+_UPDATABLE_FIELDS = (
+    "enabled",
+    "days",
+    "hour",
+    "minute",
+    "timezone",
+    "incremental_enabled",
+    "full_scan_interval_days",
+)
 
 
 def _now() -> datetime:

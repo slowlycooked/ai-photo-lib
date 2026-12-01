@@ -19,12 +19,16 @@ scan_project()
   1. 扫描根解析（多库路径，去重/嵌套折叠/缺失标记）
   2. 前置校验（thumbnail_path 必填且可写，fail-fast）
   3. [rebuild=true] 先清空项目照片索引
-  4. 加载 existing 索引（file_path → hash/thumbnail/folder/tombstone）
-  5. 发现阶段：遍历根 → 过滤后缀/生成物目录/tombstone
+  4. 逐库根：按指纹状态决定模式（incremental / incremental_verify / full / rebuild）
+  5. 发现阶段：已知目录逐个 stat，未变化的目录剪枝；仅变化/新目录 readdir
+     → 过滤后缀/生成物目录/tombstone
   6. 并发准备：sha256 + EXIF/尺寸 + 缩略图（refresh 快路径 / upsert 慢路径）
   7. 持久化：单文件 SAVEPOINT 隔离，按批 commit
-  8. 收尾：缺失照片清理（可选）→ 文件夹计数重算 → 状态收尾
+  8. 每根收尾：照片落库后提交目录指纹 + 根状态
+  9. 收尾：缺失照片清理（仅候选行）→ 文件夹计数重算 → 状态收尾
 ```
+
+目录指纹裁剪与全量扫描触发条件见 [incremental-scan-design.md](incremental-scan-design.md)；本文其余部分描述当前代码。
 
 `library_reindex` 不遍历文件系统，直接遍历 DB 记录重抽元数据（见第十节）。
 
@@ -34,14 +38,17 @@ scan_project()
 
 | 端点 | 作用 |
 |------|------|
-| `POST /projects/{id}/scan/start?rebuild=` | 入队 `library_scan`（需 project manager 权限） |
-| `GET /projects/{id}/scan/status` | 返回活动任务（否则最近一次）scan/reindex 状态 |
+| `POST /projects/{id}/scan/start?rebuild=&mode=auto\|incremental\|full` | 入队 `library_scan`（需 project manager 权限）；`mode` 默认 `auto`，由 Worker 按库根指纹状态决定 |
+| `GET /projects/{id}/scan/status` | 返回活动任务（否则最近一次）scan/reindex 状态（含 `scan_mode` / `scan_mode_reason` / `dirs_*` / `verify_result`） |
 | `POST /projects/{id}/scan/cancel` | 请求取消当前活动 scan/reindex 任务 |
 | `POST /projects/{id}/scan/reindex?scope=` | 入队 `library_reindex` |
+| `GET /projects/{id}/scan/state` | 每个库根的增量基线（上次全量时间、`suspect` 状态、验证剩余次数）与项目策略 |
+| `POST /projects/{id}/scan/state/reset` | 清除基线（下一次扫描为全量；也用于解除 `suspect`）；有活动扫描任务时 409 |
 
 关键规则：
 
 - 入队前调用 `validate_project_library_paths()` 校验**每一个**配置的库根：必须存在且是目录，否则返回 422 并给出可操作错误信息（`project_scan_runtime_service.py`）。
+- `request_params` 记录 `trigger`（手动 `manual` / 调度器 `schedule`）与 `mode`；周期全量只对 `trigger=schedule` 生效（「计划才全量」）。
 - 同一项目同时只允许一个活动 scan/reindex 任务：重复 `scan/start` 返回 `Scan already in progress`，不重复入队。
 - API 只入队不执行。Worker 通过 `TaskClaimService.claim_next()` 在 `ProjectTask` / `AIJob` 双队列按创建时间领取（`FOR UPDATE SKIP LOCKED` + lease/heartbeat）。
 - 任务分发在 `project_task_handlers.py`：`LibraryScanTaskHandler` → `scan_project(rebuild=request_params.rebuild)`；`LibraryReindexTaskHandler` → `reindex_project(scope)`。
@@ -73,16 +80,19 @@ scan_project()
 
 ## 五、发现与过滤
 
-对每个扫描根 `rglob("*")` 逐项过滤：
+`services/library_walker.py` 按库根显式遍历（`os.scandir`）替代了原来的 `rglob("*")`：
 
-1. 只处理普通文件。
-2. 后缀必须在 `SUPPORTED_SUFFIXES`（`thumbnail.py`）：
+1. **已知目录显式访问**：指纹表 `project_scan_dir_fingerprints` 里的目录逐个 `stat`；`st_mtime_ns` 与记录一致且不在宽限窗口内 → 增量模式下**剪枝**（不 readdir、不 stat 文件），其下 DB 行视为仍在。
+2. **变化 / 新目录 readdir**：枚举期间前后各 `stat` 一次，mtime 不变才记录新指纹；子目录继续入栈（不进入符号链接目录）。
+3. 只处理普通文件；后缀必须在 `SUPPORTED_SUFFIXES`（`thumbnail.py`）：
    - 图片：`.jpg .jpeg .png .webp .heic .heif`
    - 视频：`.mp4 .mov .m4v .avi .mkv .webm`
-3. 排除缩略图根与隔离根（`PHOTO_QUARANTINE_ROOT`）下的文件，避免生成物/待删件被再次当作原片。
-4. tombstone 跳过：existing 索引中 `deleted_at IS NOT NULL` 或 `status = quarantined` 的文件不再入队。
+4. 按**目录**排除缩略图根、隔离根（`PHOTO_QUARANTINE_ROOT`）与 NAS 生成目录（`@eaDir` / `#recycle` / `#snapshot`），避免生成物/待删件被再次当作原片。
+5. tombstone 跳过：existing 索引中 `deleted_at IS NOT NULL` 或 `status = quarantined` 的文件不再入队。
 
-计数字段：`scanned` / `discovered_count` 由此阶段累加。
+文件级快速跳过（`_is_unchanged_file`：`file_size + file_mtime_ns` 一致且已有哈希）保持不变，只在被重走的目录内生效。
+
+计数字段：`scanned` / `discovered_count` 由文件循环累加；`dirs_total` / `dirs_walked` / `dirs_pruned` 为本轮访问目录的拆分。
 
 ## 六、并发准备（prepare）
 
@@ -113,7 +123,8 @@ scan_project()
 
 ## 八、扫描收尾
 
-- `cleanup_missing_project_photos`：删除文件已不存在的照片记录及其缩略图，批量提交。**任一库根缺失时跳过**（见第三节）。
+- 每个库根走完后（照片全部落库），提交该根的目录指纹与 `project_scan_root_state`（模式、原因、计数、上次全量时间、验证剩余次数、`suspect`）；取消/异常中断的根不提交，下次自然重走。
+- `cleanup_missing_project_photos`：只对**候选行**做 `exists()`——不在剪枝目录下、且本轮没在磁盘上看到的行（文件删除 / 目录消失 / 不在当前根下）；`candidate_file_paths=None` 时回退为全量检查。删除记录及其缩略图，批量提交。**任一库根缺失时跳过**（见第三节）。
 - `recompute_project_folder_counts`：重算文件夹计数；失败只记 error 并把最终 message 置为 `done_with_errors`，不阻塞状态收尾。
 - 最终 message：`done` 或 `done_with_errors`。
 
@@ -123,7 +134,25 @@ scan_project()
 
 - 先执行 `rebuild_project_photo_index`：删除该项目全部 `Photo` 行（衍生记录随外键级联）、显式删除缩略图与 derivative 文件；**不触碰任何原片**。
 - 旧照片 ID 作废，新扫描生成新 ID 与新缩略图。
-- rebuild 在加载 existing 索引**之前**执行，随后走全量 upsert 流程。
+- rebuild 在加载 existing 索引**之前**执行，随后按 `rebuild` 模式全量遍历（指纹照常重写）。
+
+## 九之一、扫描模式与全量触发条件
+
+`scan_state_service.decide_scan_mode` 对每个库根独立判定（优先级从高到低）：
+
+| 条件 | 模式 | 原因码 |
+|------|------|--------|
+| `rebuild=true` | `rebuild` | `rebuild` |
+| 请求 `mode=full`（UI「全量扫描」开关） | `full` | `requested_full` |
+| 全局 / 项目关闭增量 | `full` | `incremental_disabled` |
+| 该根无基线 | `full` | `no_fingerprint_state` |
+| 指纹版本变化（后缀 / 排除目录集合自动失效） | `full` | `fingerprint_version_mismatch` |
+| 验证发现差异（粘滞，需 `scan/state/reset`） | `full` | `integrity_suspect` |
+| **仅计划扫描**：距上次全量 ≥ `full_scan_interval_days`（默认 7） | `full` | `full_walk_interval_elapsed` |
+| 验证期未结束（新基线后 2 次） | `incremental_verify` | `incremental_verify` |
+| 其余 | `incremental` | `incremental` |
+
+日志：`scan_mode_decided` / `scan_root_complete` / `scan_verify`；`scan complete` 汇总行含 `mode=… reason=… trigger=… dirs_total=… dirs_pruned=…`。
 
 ## 十、reindex 元数据重建（不遍历文件系统）
 
@@ -157,6 +186,10 @@ scan_project()
 | `scan_queue_max_size` | 200 | 内存队列上限（实际取 max(该值, 线程数)） |
 | `scan_db_write_batch_size` | 20 | 持久化批量提交大小（rebuild/cleanup 复用） |
 | `scan_task_retry_limit` | 3 | 单文件准备重试上限 |
+| `scan_incremental_enabled` | `true` | 目录指纹剪枝总开关；`false` 时行为与旧版全量遍历一致且不读写指纹表 |
+| `scan_incremental_verify_runs` | 2 | 新基线后执行验证模式（全量 + 模拟剪枝对比）的次数 |
+| `scan_dir_mtime_grace_seconds` | 2 | 扫描启动前 N 秒内修改过的目录即使指纹一致也重走且不重记录 |
+| 项目级 `incremental_enabled` / `full_scan_interval_days` | `true` / `7` | 调度设置（`project_scan_schedule_settings`），见 `scan/schedule` 端点 |
 | `PHOTO_QUARANTINE_ROOT` | `/Users/martinclaw/nas/ai-photo-data/tobetrash` | 扫描排除的隔离根 |
 
 ## 十三、与目标态设计的差异
@@ -169,6 +202,7 @@ scan_project()
 
 ## 十四、相关文档
 
+- [incremental-scan-design.md](incremental-scan-design.md) — 目录指纹裁剪的增量扫描设计与决策记录（含实测数据、提交协议、测试计划）
 - [../Runbook/scanner-failfast-runbook.md](../Runbook/scanner-failfast-runbook.md) — fail-fast 排障步骤
 - [multi-library-paths-design.md](multi-library-paths-design.md) — 一个项目挂多个库路径（1:N）的设计
 - [agent-handoff.md](agent-handoff.md) 第 4.4 节 — 扫描规则要点（本文为其展开）

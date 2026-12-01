@@ -39,6 +39,8 @@ REQUIRED_TABLES: tuple[str, ...] = (
     "project_photo_quarantine_settings",
     "photo_quarantine_items",
     "project_scan_schedule_settings",
+    "project_scan_root_state",
+    "project_scan_dir_fingerprints",
 )
 
 REQUIRED_COLUMNS: dict[str, tuple[str, ...]] = {
@@ -51,6 +53,24 @@ REQUIRED_COLUMNS: dict[str, tuple[str, ...]] = {
         "updated_at",
     ),
     "photo_ai_analysis": ("semantic_concepts",),
+    "project_scan_schedule_settings": (
+        "incremental_enabled",
+        "full_scan_interval_days",
+    ),
+    "project_scan_root_state": (
+        "project_id",
+        "root_path",
+        "fingerprint_version",
+        "status",
+        "verify_runs_remaining",
+        "last_full_walk_at",
+    ),
+    "project_scan_dir_fingerprints": (
+        "project_id",
+        "root_path",
+        "dir_path",
+        "mtime_ns",
+    ),
     "photo_embeddings": (
         "id",
         "project_id",

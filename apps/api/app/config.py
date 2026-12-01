@@ -108,6 +108,18 @@ class Settings(BaseSettings):
     scan_queue_max_size: int = 200
     scan_db_write_batch_size: int = 20
     scan_task_retry_limit: int = 3
+    # Directory-fingerprint incremental library scan
+    # (Design-document/incremental-scan-design.md section 8).
+    # Global switch: False restores the full-walk behaviour without touching
+    # the fingerprint tables.
+    scan_incremental_enabled: bool = True
+    # After a fresh fingerprint baseline, run this many full walks that also
+    # simulate directory pruning and compare, before trusting pruning.
+    scan_incremental_verify_runs: int = 2
+    # Directories modified within this many seconds before the scan starts are
+    # re-walked even when their fingerprint matches (timestamp granularity /
+    # start-of-scan race safety margin).
+    scan_dir_mtime_grace_seconds: int = 2
     photo_quarantine_root: str = "/Users/martinclaw/nas/ai-photo-data/tobetrash"
     photo_quarantine_scheduler_check_interval_seconds: int = 60
     # Retention for lazily generated preview derivatives (HEIC → JPEG) on the

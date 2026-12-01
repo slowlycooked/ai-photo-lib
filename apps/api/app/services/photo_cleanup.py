@@ -367,13 +367,18 @@ def cleanup_missing_project_photos(
     *,
     project_id: int,
     batch_size: int = 100,
+    candidate_file_paths: Optional[Iterable[str]] = None,
 ) -> int:
     """Remove records for files no longer present in local library.
 
-    Also removes stale thumbnails for those records.
+    Also removes stale thumbnails for those records. ``candidate_file_paths``
+    limits the existence checks to the given paths (incremental scans skip rows
+    under directories whose fingerprint did not change); ``None`` keeps the
+    legacy behaviour of checking every active row of the project.
     """
     deleted_count = 0
     pending = 0
+    candidates = set(candidate_file_paths) if candidate_file_paths is not None else None
 
     photos = (
         db.query(Photo)
@@ -386,6 +391,8 @@ def cleanup_missing_project_photos(
     )
 
     for photo in photos:
+        if candidates is not None and photo.file_path not in candidates:
+            continue
         if Path(photo.file_path).exists():
             continue
 
