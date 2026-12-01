@@ -14,6 +14,8 @@ Design-document stores architecture and domain materials, not runbook procedures
    - [agent-handoff.md](agent-handoff.md)
 5. Library scan pipeline (current implementation, scan/reindex):
    - [scan-pipeline.md](scan-pipeline.md)
+6. Incremental library scan design (directory-fingerprint pruning, full-scan triggers; implemented on `feat/scan-dir-fingerprints`):
+   - [incremental-scan-design.md](incremental-scan-design.md)
 
 ## Historical References
 
