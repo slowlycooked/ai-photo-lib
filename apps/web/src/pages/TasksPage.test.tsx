@@ -76,6 +76,8 @@ vi.mock("@/hooks/useScan", () => ({
   useCancelScan: (...args: unknown[]) => useCancelScanMock(...args),
   useScanSchedule: (...args: unknown[]) => useScanScheduleMock(...args),
   useUpdateScanSchedule: (...args: unknown[]) => useUpdateScanScheduleMock(...args),
+  useScanState: () => ({ data: undefined }),
+  useResetScanState: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 
 vi.mock("@/components/ScanPanel", () => ({

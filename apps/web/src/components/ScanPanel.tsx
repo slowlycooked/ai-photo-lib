@@ -1,7 +1,12 @@
 import { useEffect, useState } from "react";
-import { CheckCircle2, Loader2, AlertCircle, FolderSearch, XCircle, Clock } from "lucide-react";
-import type { ScanSchedule, ScanScheduleUpdate, ScanStatus } from "@/api";
+import { CheckCircle2, Loader2, AlertCircle, FolderSearch, XCircle, Clock, ShieldAlert } from "lucide-react";
+import type { ScanSchedule, ScanScheduleUpdate, ScanState, ScanStatus } from "@/api";
 import { ProjectTaskFailureDetails } from "@/components/tasks/ProjectTaskFailureDetails";
+
+export interface StartScanRequest {
+  rebuild: boolean;
+  full: boolean;
+}
 
 // Messages that are normal lifecycle states, not errors.
 const LABEL: Record<string, string> = {
@@ -22,18 +27,53 @@ const STAGE_LABEL: Record<string, string> = {
   discovery: "发现文件",
   prepare: "预处理",
   persist: "落库",
+  verify: "验证增量基线",
   cleanup: "清理与重算",
   done: "完成",
 };
+
+// Why the scanner picked the current mode (Design-document/incremental-scan-design.md 5.2).
+const MODE_REASON_LABEL: Record<string, string> = {
+  rebuild: "重建索引",
+  requested_full: "手动指定",
+  incremental_disabled: "增量已关闭",
+  no_fingerprint_state: "首次建立基线",
+  fingerprint_version_mismatch: "指纹版本更新",
+  integrity_suspect: "完整性存疑",
+  full_walk_interval_elapsed: "周期全量",
+  incremental_verify: "验证增量基线",
+  incremental: "仅扫描变化目录",
+};
+
+const MODE_LABEL: Record<string, string> = {
+  incremental: "增量扫描",
+  incremental_verify: "验证扫描",
+  full: "全量扫描",
+  rebuild: "重建索引",
+};
+
+function describeScanMode(status: ScanStatus): string | null {
+  const mode = status.scan_mode;
+  if (!mode) return null;
+  const reason = status.scan_mode_reason ? MODE_REASON_LABEL[status.scan_mode_reason] : null;
+  if (mode === "incremental" && typeof status.dirs_pruned === "number" && typeof status.dirs_total === "number") {
+    return `增量扫描 · 跳过 ${status.dirs_pruned}/${status.dirs_total} 个目录`;
+  }
+  return reason ? `${MODE_LABEL[mode] ?? mode}（${reason}）` : MODE_LABEL[mode] ?? mode;
+}
 
 interface ScanPanelProps {
   projectId: number | null;
   status: ScanStatus | undefined;
   isLoading: boolean;
-  onStart: (rebuild: boolean) => void;
+  onStart: (request: StartScanRequest) => void;
   isPending: boolean;
   /** Network / API-level error from the start-scan mutation. */
   mutationError?: string | null;
+  /** Per-root incremental-scan baseline (optional — suspect notice hidden when absent). */
+  scanState?: ScanState;
+  onResetState?: () => void;
+  isResetStatePending?: boolean;
   /** Trigger re-extraction of EXIF metadata for photos already in the DB. */
   onReindex?: (scope: "all" | "missing_metadata" | "missing_location") => void;
   isReindexPending?: boolean;
@@ -77,6 +117,9 @@ export function ScanPanel({
   onStart,
   isPending,
   mutationError,
+  scanState,
+  onResetState,
+  isResetStatePending,
   onReindex,
   isReindexPending,
   onCancel,
@@ -88,13 +131,17 @@ export function ScanPanel({
   scheduleError,
 }: ScanPanelProps) {
   const [rebuild, setRebuild] = useState(false);
+  const [full, setFull] = useState(false);
   const [scheduleEnabled, setScheduleEnabled] = useState(false);
   const [scheduleDays, setScheduleDays] = useState<number[]>([1]);
   const [scheduleTime, setScheduleTime] = useState("03:00");
   const [scheduleTimezone, setScheduleTimezone] = useState("Asia/Shanghai");
+  const [incrementalEnabled, setIncrementalEnabled] = useState(true);
+  const [fullScanIntervalDays, setFullScanIntervalDays] = useState(7);
 
   useEffect(() => {
     setRebuild(false);
+    setFull(false);
   }, [projectId]);
 
   useEffect(() => {
@@ -103,6 +150,8 @@ export function ScanPanel({
     setScheduleDays(schedule.days.length > 0 ? [...schedule.days].sort((a, b) => a - b) : [1]);
     setScheduleTime(formatTimeValue(schedule.hour, schedule.minute));
     setScheduleTimezone(schedule.timezone);
+    setIncrementalEnabled(schedule.incremental_enabled ?? true);
+    setFullScanIntervalDays(schedule.full_scan_interval_days ?? 7);
   }, [schedule]);
 
   if (isLoading) {
@@ -134,6 +183,9 @@ export function ScanPanel({
       : LABEL[status.message] ?? status.message;
 
   const showError = mutationError ?? statusError;
+  const suspectRoots = scanState?.roots.filter((root) => root.status === "suspect") ?? [];
+  const modeLine = describeScanMode(status);
+  const startLabel = isPending ? "启动中…" : rebuild ? "重建并扫描" : full ? "全量扫描" : "重新扫描";
   const handleStart = () => {
     if (
       rebuild &&
@@ -143,8 +195,20 @@ export function ScanPanel({
     ) {
       return;
     }
-    onStart(rebuild);
+    onStart({ rebuild, full: rebuild || full });
     setRebuild(false);
+    setFull(false);
+  };
+  const handleResetState = () => {
+    if (!onResetState) return;
+    if (
+      !window.confirm(
+        "确认重置扫描基线？\n\n将清除本项目的目录指纹与增量状态，下一次扫描会先做一次全量遍历；不会删除任何照片记录。",
+      )
+    ) {
+      return;
+    }
+    onResetState();
   };
 
   const toggleScheduleDay = (day: number) => {
@@ -163,6 +227,8 @@ export function ScanPanel({
       hour: parsed.hour,
       minute: parsed.minute,
       timezone: scheduleTimezone.trim() || "Asia/Shanghai",
+      incremental_enabled: incrementalEnabled,
+      full_scan_interval_days: fullScanIntervalDays,
     });
   };
 
@@ -232,18 +298,73 @@ export function ScanPanel({
               disabled={isPending || isReindexPending}
               className="min-h-11 text-btn-sm font-bold text-primary transition-colors hover:text-primary-pressed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-outer disabled:text-stone"
             >
-              {isPending ? "启动中…" : rebuild ? "重建并扫描" : "重新扫描"}
+              {isPending ? "启动中…" : rebuild ? "重建并扫描" : full ? "全量扫描" : "重新扫描"}
             </button>
           </div>
         )}
       </div>
+
+      {modeLine && (
+        <p className="text-caption-sm text-mute px-1" data-testid="scan-mode-line">
+          {modeLine}
+        </p>
+      )}
+
+      {suspectRoots.length > 0 && (
+        <div className="flex flex-wrap items-start justify-between gap-3 rounded-md border border-amber-300 bg-amber-50 px-3 py-2">
+          <div className="flex items-start gap-2 min-w-0">
+            <ShieldAlert className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+            <div className="space-y-0.5 min-w-0">
+              <p className="text-body-sm font-semibold text-amber-800">
+                增量基线存疑（{suspectRoots.length} 个库根）
+              </p>
+              <p className="text-caption-sm leading-relaxed text-amber-700 break-all">
+                验证扫描发现目录修改时间不可信，该库根已改为始终全量扫描。排查后可重置基线重新验证。
+                {suspectRoots[0]?.suspect_reason ? ` 首条差异：${suspectRoots[0].suspect_reason}` : ""}
+              </p>
+            </div>
+          </div>
+          {onResetState && (
+            <button
+              type="button"
+              onClick={handleResetState}
+              disabled={isResetStatePending || status.running}
+              className="min-h-11 text-btn-sm font-bold text-amber-800 hover:text-amber-900 disabled:text-stone transition-colors"
+            >
+              {isResetStatePending ? "重置中…" : "重置扫描基线"}
+            </button>
+          )}
+        </div>
+      )}
+
+      {!status.running && (
+        <label className="flex min-h-11 cursor-pointer items-start gap-3 rounded-md border border-hairline bg-surface-soft px-3 py-2.5">
+          <input
+            type="checkbox"
+            checked={full}
+            onChange={(event) => setFull(event.target.checked)}
+            disabled={isPending || isReindexPending || rebuild}
+            className="mt-0.5 h-5 w-5 shrink-0 accent-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-outer"
+          />
+          <span className="space-y-0.5">
+            <span className="block text-body-sm font-semibold text-ink">全量扫描</span>
+            <span className="block text-caption-sm leading-relaxed text-mute">
+              仅本次扫描生效。遍历所有目录；未变化的文件仍跳过处理，不清除索引。手动扫描不会自动全量，需要时勾选此项。
+            </span>
+          </span>
+        </label>
+      )}
 
       {!status.running && (
         <label className="flex min-h-11 cursor-pointer items-start gap-3 rounded-md border border-hairline bg-surface-soft px-3 py-2.5">
           <input
             type="checkbox"
             checked={rebuild}
-            onChange={(event) => setRebuild(event.target.checked)}
+            onChange={(event) => {
+              const checked = event.target.checked;
+              setRebuild(checked);
+              if (checked) setFull(true);
+            }}
             disabled={isPending || isReindexPending}
             className="mt-0.5 h-5 w-5 shrink-0 accent-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-outer"
           />
@@ -275,7 +396,7 @@ export function ScanPanel({
             </label>
           </div>
           <p className="text-caption-sm leading-relaxed text-mute">
-            在选中日期的指定时间（配置时区）自动触发一次增量扫描；扫描会跳过大小与修改时间均未变化的文件，当天已扫描过则不再重复。
+            在选中日期的指定时间（配置时区）自动触发一次扫描：只遍历有变化的目录，跳过大小与修改时间均未变化的文件；距上次全量超过设定天数时改为全量，当天已扫描过则不再重复。
           </p>
           {isScheduleLoading ? (
             <div className="flex items-center gap-2 text-mute text-caption-sm px-1 py-1.5">
@@ -306,6 +427,37 @@ export function ScanPanel({
                     </button>
                   );
                 })}
+              </div>
+              <div className="flex flex-wrap items-center gap-3">
+                <label className="flex min-h-11 cursor-pointer items-center gap-2">
+                  <input
+                    type="checkbox"
+                    aria-label="启用增量扫描"
+                    checked={incrementalEnabled}
+                    onChange={(event) => setIncrementalEnabled(event.target.checked)}
+                    disabled={isScheduleSavePending}
+                    className="h-5 w-5 accent-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-outer"
+                  />
+                  <span className="text-caption-sm text-ink">启用增量扫描</span>
+                </label>
+                <label className="flex items-center gap-2 text-caption-sm text-mute">
+                  每
+                  <input
+                    type="number"
+                    aria-label="全量扫描间隔天数"
+                    min={0}
+                    max={365}
+                    value={fullScanIntervalDays}
+                    onChange={(event) => {
+                      const parsed = Number(event.target.value);
+                      setFullScanIntervalDays(Number.isFinite(parsed) ? parsed : 0);
+                    }}
+                    disabled={isScheduleSavePending || !incrementalEnabled}
+                    className="h-11 w-20 rounded-md border border-hairline bg-canvas px-2 text-body-sm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-outer disabled:opacity-60"
+                  />
+                  天全量扫描一次
+                  <span className="text-caption-sm text-mute">（仅计划扫描触发；0 = 关闭）</span>
+                </label>
               </div>
               <div className="flex flex-wrap items-center gap-3">
                 <input
@@ -387,6 +539,14 @@ export function ScanPanel({
           <p className="text-caption-sm text-mute">跳过未变更</p>
           <p className="text-body-sm font-semibold text-ink">{status.skipped_unchanged ?? 0}</p>
         </div>
+        {typeof status.dirs_total === "number" && (
+          <div className="rounded-md border border-hairline bg-canvas px-3 py-2">
+            <p className="text-caption-sm text-mute">剪枝目录 / 已知目录</p>
+            <p className="text-body-sm font-semibold text-ink">
+              {status.dirs_pruned ?? 0} / {status.dirs_total}
+            </p>
+          </div>
+        )}
       </section>
 
       {recentFiles.length > 0 && (

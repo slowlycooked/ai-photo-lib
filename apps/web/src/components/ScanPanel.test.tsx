@@ -54,6 +54,8 @@ function buildSchedule(overrides: Partial<ScanSchedule> = {}): ScanSchedule {
     hour: 3,
     minute: 0,
     timezone: "Asia/Shanghai",
+    incremental_enabled: true,
+    full_scan_interval_days: 7,
     created_at: "2026-11-04T12:00:00Z",
     updated_at: "2026-11-04T12:00:00Z",
     ...overrides,
@@ -85,7 +87,7 @@ describe("ScanPanel", () => {
     await user.click(screen.getByRole("button", { name: "重建并扫描" }));
 
     expect(confirmMock).toHaveBeenCalledOnce();
-    expect(onStart).toHaveBeenCalledWith(true);
+    expect(onStart).toHaveBeenCalledWith({ rebuild: true, full: true });
     expect(rebuildToggle).not.toBeChecked();
     confirmMock.mockRestore();
   });
@@ -111,7 +113,151 @@ describe("ScanPanel", () => {
     await user.click(screen.getByRole("button", { name: "重新扫描" }));
 
     expect(confirmMock).not.toHaveBeenCalled();
-    expect(onStart).toHaveBeenCalledWith(false);
+    expect(onStart).toHaveBeenCalledWith({ rebuild: false, full: false });
+    confirmMock.mockRestore();
+  });
+
+  it("runs a full walk when the independent full-scan toggle is on", async () => {
+    taskFailuresMock.mockResolvedValue({ total: 0, items: [] });
+    const user = userEvent.setup();
+    const onStart = vi.fn();
+    const confirmMock = vi.spyOn(window, "confirm");
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <ScanPanel
+          projectId={7}
+          status={buildStatus()}
+          isLoading={false}
+          onStart={onStart}
+          isPending={false}
+        />
+      </QueryClientProvider>,
+    );
+
+    const fullToggle = screen.getByRole("checkbox", { name: /全量扫描/ });
+    expect(fullToggle).not.toBeChecked();
+    await user.click(fullToggle);
+    // The rebuild toggle must stay independent (unchecked) and untouched.
+    expect(screen.getByRole("checkbox", { name: /重建照片库索引/ })).not.toBeChecked();
+    await user.click(screen.getByRole("button", { name: "全量扫描" }));
+
+    // Full walk is non-destructive: no confirmation dialog.
+    expect(confirmMock).not.toHaveBeenCalled();
+    expect(onStart).toHaveBeenCalledWith({ rebuild: false, full: true });
+    expect(fullToggle).not.toBeChecked();
+    confirmMock.mockRestore();
+  });
+
+  it("implies a full walk when rebuild is toggled on", async () => {
+    taskFailuresMock.mockResolvedValue({ total: 0, items: [] });
+    const user = userEvent.setup();
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <ScanPanel
+          projectId={7}
+          status={buildStatus()}
+          isLoading={false}
+          onStart={vi.fn()}
+          isPending={false}
+        />
+      </QueryClientProvider>,
+    );
+
+    await user.click(screen.getByRole("checkbox", { name: /重建照片库索引/ }));
+    const fullToggle = screen.getByRole("checkbox", { name: /全量扫描/ });
+    expect(fullToggle).toBeChecked();
+    expect(fullToggle).toBeDisabled();
+  });
+
+  it("describes the scan mode and pruned directory counts", () => {
+    taskFailuresMock.mockResolvedValue({ total: 0, items: [] });
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const { rerender } = render(
+      <QueryClientProvider client={queryClient}>
+        <ScanPanel
+          projectId={7}
+          status={buildStatus({
+            scan_mode: "incremental",
+            scan_mode_reason: "incremental",
+            dirs_total: 1900,
+            dirs_walked: 58,
+            dirs_pruned: 1842,
+          })}
+          isLoading={false}
+          onStart={vi.fn()}
+          isPending={false}
+        />
+      </QueryClientProvider>,
+    );
+
+    expect(screen.getByTestId("scan-mode-line")).toHaveTextContent(
+      "增量扫描 · 跳过 1842/1900 个目录",
+    );
+    expect(screen.getByText("1842 / 1900")).toBeInTheDocument();
+
+    rerender(
+      <QueryClientProvider client={queryClient}>
+        <ScanPanel
+          projectId={7}
+          status={buildStatus({ scan_mode: "full", scan_mode_reason: "full_walk_interval_elapsed" })}
+          isLoading={false}
+          onStart={vi.fn()}
+          isPending={false}
+        />
+      </QueryClientProvider>,
+    );
+    expect(screen.getByTestId("scan-mode-line")).toHaveTextContent("全量扫描（周期全量）");
+  });
+
+  it("shows a suspect notice with a reset action for flagged roots", async () => {
+    taskFailuresMock.mockResolvedValue({ total: 0, items: [] });
+    const user = userEvent.setup();
+    const onResetState = vi.fn();
+    const confirmMock = vi.spyOn(window, "confirm").mockReturnValue(true);
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <ScanPanel
+          projectId={7}
+          status={buildStatus()}
+          isLoading={false}
+          onStart={vi.fn()}
+          isPending={false}
+          scanState={{
+            project_id: 7,
+            fingerprint_version: "1:abcd1234",
+            incremental_enabled: true,
+            full_scan_interval_days: 7,
+            roots: [
+              {
+                root: "/nas/photo",
+                fingerprint_version: "1:abcd1234",
+                status: "suspect",
+                suspect_reason: "/nas/photo/x.jpg: changed in pruned dir",
+                last_scan_mode: "full",
+                last_scan_reason: "integrity_suspect",
+                last_scan_task_ref: "task:9",
+                last_successful_scan_at: null,
+                last_full_walk_at: null,
+                last_dir_count: 12,
+                last_dirs_pruned: 0,
+                verify_runs_remaining: 1,
+              },
+            ],
+          }}
+          onResetState={onResetState}
+          isResetStatePending={false}
+        />
+      </QueryClientProvider>,
+    );
+
+    expect(screen.getByText(/增量基线存疑/)).toBeInTheDocument();
+    expect(screen.getByText(/changed in pruned dir/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "重置扫描基线" }));
+    expect(confirmMock).toHaveBeenCalledOnce();
+    expect(onResetState).toHaveBeenCalledOnce();
     confirmMock.mockRestore();
   });
 
@@ -266,7 +412,50 @@ describe("ScanPanel", () => {
       hour: 5,
       minute: 15,
       timezone: "Asia/Shanghai",
+      incremental_enabled: true,
+      full_scan_interval_days: 7,
     });
+  });
+
+  it("edits the incremental policy fields of the schedule", async () => {
+    taskFailuresMock.mockResolvedValue({ total: 0, items: [] });
+    const user = userEvent.setup();
+    const onSaveSchedule = vi.fn();
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <ScanPanel
+          projectId={7}
+          status={buildStatus()}
+          isLoading={false}
+          onStart={vi.fn()}
+          isPending={false}
+          schedule={buildSchedule({
+            enabled: true,
+            incremental_enabled: false,
+            full_scan_interval_days: 14,
+          })}
+          isScheduleLoading={false}
+          onSaveSchedule={onSaveSchedule}
+          isScheduleSavePending={false}
+        />
+      </QueryClientProvider>,
+    );
+
+    const incrementalToggle = screen.getByRole("checkbox", { name: "启用增量扫描" });
+    expect(incrementalToggle).not.toBeChecked();
+    const intervalInput = screen.getByLabelText("全量扫描间隔天数");
+    expect(intervalInput).toHaveValue(14);
+    expect(intervalInput).toBeDisabled();
+
+    await user.click(incrementalToggle);
+    await user.clear(intervalInput);
+    await user.type(intervalInput, "3");
+    await user.click(screen.getByRole("button", { name: "保存定时配置" }));
+
+    expect(onSaveSchedule).toHaveBeenCalledWith(
+      expect.objectContaining({ incremental_enabled: true, full_scan_interval_days: 3 }),
+    );
   });
 
   it("hides the schedule section when no save handler is provided", () => {

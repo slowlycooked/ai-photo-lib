@@ -199,6 +199,15 @@ export interface ScanStatus {
   updated: number;
   errors: number;
   skipped_unchanged: number;
+  // Incremental-scan reporting (optional for compatibility with older API builds).
+  scan_mode?: "incremental" | "full" | "rebuild" | "incremental_verify" | null;
+  scan_mode_reason?: string | null;
+  trigger?: "manual" | "schedule" | null;
+  dirs_total?: number;
+  dirs_walked?: number;
+  dirs_pruned?: number;
+  verify_result?: "ok" | "discrepancy" | "not_run";
+  scan_roots?: ScanRootSummary[];
   current_stage: string | null;
   current_path: string | null;
   queue_depth: number;
@@ -206,6 +215,39 @@ export interface ScanStatus {
   message: string;
   recent_errors: string[];
   recent_files: ScanFileProgressEntry[];
+}
+
+export interface ScanRootSummary {
+  root: string;
+  mode: string;
+  reason: string;
+  dirs_total: number;
+  dirs_walked: number;
+  dirs_pruned: number;
+  files_seen: number;
+}
+
+export interface ScanRootState {
+  root: string;
+  fingerprint_version: string;
+  status: "ok" | "suspect" | string;
+  suspect_reason: string | null;
+  last_scan_mode: string | null;
+  last_scan_reason: string | null;
+  last_scan_task_ref: string | null;
+  last_successful_scan_at: string | null;
+  last_full_walk_at: string | null;
+  last_dir_count: number;
+  last_dirs_pruned: number;
+  verify_runs_remaining: number;
+}
+
+export interface ScanState {
+  project_id: number;
+  fingerprint_version: string;
+  incremental_enabled: boolean;
+  full_scan_interval_days: number;
+  roots: ScanRootState[];
 }
 
 export interface ScanSchedule {
@@ -217,6 +259,10 @@ export interface ScanSchedule {
   hour: number;
   minute: number;
   timezone: string;
+  /** Directory-fingerprint pruning for scheduled/manual scans (project switch). */
+  incremental_enabled: boolean;
+  /** Scheduled scans run a full walk once this many days pass; 0 disables it. */
+  full_scan_interval_days: number;
   created_at: string;
   updated_at: string;
 }

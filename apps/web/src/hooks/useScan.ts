@@ -1,7 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/api";
 import { queryKeys } from "@/api/queryKeys";
-import type { ScanScheduleUpdate } from "@/api/projectScans";
+import type { ScanScheduleUpdate, StartScanOptions } from "@/api/projectScans";
 
 export function useScanStatus(projectId: number | null) {
   return useQuery({
@@ -58,9 +58,9 @@ export function useStartReindex(projectId: number | null) {
 export function useStartScan(projectId: number | null) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (rebuild: boolean) => {
+    mutationFn: (options: StartScanOptions) => {
       if (projectId === null) return Promise.reject(new Error("No project selected"));
-      return api.projectScans.start(projectId, rebuild);
+      return api.projectScans.start(projectId, options);
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: queryKeys.projectScanStatus(projectId) });
@@ -70,6 +70,27 @@ export function useStartScan(projectId: number | null) {
         () => qc.invalidateQueries({ queryKey: queryKeys.photosBase(projectId) }),
         2000
       );
+    },
+  });
+}
+
+export function useScanState(projectId: number | null) {
+  return useQuery({
+    queryKey: queryKeys.projectScanState(projectId),
+    queryFn: ({ signal }) => api.projectScans.state(projectId!, signal),
+    enabled: projectId !== null,
+  });
+}
+
+export function useResetScanState(projectId: number | null) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => {
+      if (projectId === null) return Promise.reject(new Error("No project selected"));
+      return api.projectScans.resetState(projectId);
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: queryKeys.projectScanState(projectId) });
     },
   });
 }

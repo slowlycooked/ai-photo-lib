@@ -23,7 +23,9 @@ import { CapabilityMaturityBadge } from "@/components/common/CapabilityMaturityB
 import { useProjectQueuedTaskStatus } from "@/hooks/useProjectQueuedTaskStatus";
 import {
   useCancelScan,
+  useResetScanState,
   useScanSchedule,
+  useScanState,
   useScanStatus,
   useStartScan,
   useStartReindex,
@@ -793,6 +795,11 @@ export function TasksPage() {
   const { currentProjectId } = useProjectContext();
   const { data: scanStatus, isLoading: scanLoading } = useScanStatus(currentProjectId);
   const { mutate: startScan, isPending, error: scanError } = useStartScan(currentProjectId);
+  const { data: scanState } = useScanState(currentProjectId);
+  const {
+    mutate: resetScanState,
+    isPending: isResetStatePending,
+  } = useResetScanState(currentProjectId);
   const { mutate: startReindex, isPending: isReindexPending } = useStartReindex(currentProjectId);
   const { mutate: cancelScan, isPending: isCancelScanPending } = useCancelScan(currentProjectId);
   const {
@@ -894,9 +901,12 @@ export function TasksPage() {
             projectId={currentProjectId}
             status={scanStatus}
             isLoading={scanLoading}
-            onStart={(rebuild) => startScan(rebuild)}
+            onStart={(request) => startScan(request)}
             isPending={isPending}
             mutationError={scanError?.message ?? null}
+            scanState={scanState}
+            onResetState={() => resetScanState()}
+            isResetStatePending={isResetStatePending}
             onReindex={(scope) => startReindex(scope)}
             isReindexPending={isReindexPending}
             onCancel={() => cancelScan()}
