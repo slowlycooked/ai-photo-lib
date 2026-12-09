@@ -48,6 +48,11 @@ _TEST_SCHEMA = (
       scene_tags JSON, object_tags JSON, activity_tags JSON, quality_tags JSON,
       location_clues JSON, search_keywords JSON, semantic_concepts JSON,
       people_count INTEGER, confidence FLOAT, raw_result JSON,
+      schema_version TEXT NOT NULL DEFAULT 'legacy',
+      analysis_revision INTEGER NOT NULL DEFAULT 0,
+      semantic_payload JSON, prompt_version TEXT,
+      input_image_hash TEXT, source_file_hash TEXT,
+      analysis_status TEXT NOT NULL DEFAULT 'ready', analysis_completeness TEXT,
       created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL,
       updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL
     )

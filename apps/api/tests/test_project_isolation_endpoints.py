@@ -122,7 +122,15 @@ CREATE TABLE photo_ai_analysis (
   confidence REAL,
   raw_result TEXT,
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  schema_version TEXT NOT NULL DEFAULT 'legacy',
+  analysis_revision INTEGER NOT NULL DEFAULT 0,
+  semantic_payload TEXT,
+  prompt_version TEXT,
+  input_image_hash TEXT,
+  source_file_hash TEXT,
+  analysis_status TEXT NOT NULL DEFAULT 'ready',
+  analysis_completeness TEXT
 );
 
 CREATE TABLE ai_jobs (
@@ -226,6 +234,8 @@ CREATE TABLE project_ai_settings (
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     active_prompt_template_id INTEGER,
+    understanding_schema_version TEXT NOT NULL DEFAULT 'legacy',
+    understanding_prompt_variant TEXT NOT NULL DEFAULT 'standard',
     CONSTRAINT fk_project_ai_settings_active_prompt_same_project
         FOREIGN KEY (project_id, active_prompt_template_id)
         REFERENCES project_prompt_templates (project_id, id)

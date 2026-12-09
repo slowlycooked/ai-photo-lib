@@ -22,6 +22,8 @@ class ProjectAISettingsResponse(BaseModel):
     output_language: str
     json_parse_strategy: str
     active_prompt_template_id: Optional[int] = None
+    understanding_schema_version: str = "legacy"
+    understanding_prompt_variant: str = "standard"
     created_at: datetime
     updated_at: datetime
 

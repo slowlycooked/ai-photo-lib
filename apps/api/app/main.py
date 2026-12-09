@@ -43,6 +43,7 @@ from .routers import (
     project_embedding_settings,
     project_prompt_templates,
     project_embeddings,
+    project_semantic_index,
     project_effective_settings,
     project_search,
     project_search_settings,
@@ -307,6 +308,7 @@ app.include_router(project_ai_settings.router)
 app.include_router(project_embedding_settings.router)
 app.include_router(project_prompt_templates.router)
 app.include_router(project_embeddings.router)
+app.include_router(project_semantic_index.router)
 app.include_router(project_effective_settings.router)
 app.include_router(project_search.router)
 app.include_router(project_search_settings.router)

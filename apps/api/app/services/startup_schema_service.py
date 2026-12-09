@@ -41,6 +41,10 @@ REQUIRED_TABLES: tuple[str, ...] = (
     "project_scan_schedule_settings",
     "project_scan_root_state",
     "project_scan_dir_fingerprints",
+    # Photo Understanding V3 (migration 046)
+    "photo_semantic_documents",
+    "photo_semantic_embeddings",
+    "photo_object_person_bindings",
 )
 
 REQUIRED_COLUMNS: dict[str, tuple[str, ...]] = {
@@ -52,7 +56,57 @@ REQUIRED_COLUMNS: dict[str, tuple[str, ...]] = {
         "created_at",
         "updated_at",
     ),
-    "photo_ai_analysis": ("semantic_concepts",),
+    "photo_ai_analysis": (
+        "semantic_concepts",
+        # Photo Understanding V3 (migration 046)
+        "schema_version",
+        "analysis_revision",
+        "semantic_payload",
+        "prompt_version",
+        "input_image_hash",
+        "source_file_hash",
+        "analysis_status",
+        "analysis_completeness",
+    ),
+    "project_ai_settings": (
+        "understanding_schema_version",
+        "understanding_prompt_variant",
+    ),
+    "photo_semantic_documents": (
+        "project_id",
+        "photo_id",
+        "facet",
+        "document_key",
+        "content",
+        "source_kind",
+        "evidence_refs",
+        "source_revision",
+        "content_hash",
+        "document_version",
+    ),
+    "photo_semantic_embeddings": (
+        "document_id",
+        "project_id",
+        "photo_id",
+        "facet",
+        "embedding_model",
+        "embedding_version",
+        "embedding_dimension",
+        "content_hash",
+        "embedding",
+        "status",
+        "embedded_at",
+    ),
+    "photo_object_person_bindings": (
+        "project_id",
+        "photo_id",
+        "analysis_revision",
+        "object_id",
+        "face_detection_id",
+        "binding_method",
+        "binding_status",
+        "created_by",
+    ),
     "project_scan_schedule_settings": (
         "incremental_enabled",
         "full_scan_interval_days",
@@ -103,6 +157,9 @@ REQUIRED_INDEXES: dict[str, tuple[str, ...]] = {
     "photo_quarantine_items": (
         "ix_photo_quarantine_items_project_status_created",
     ),
+    "photo_semantic_documents": (
+        "ix_photo_semantic_documents_project_facet",
+    ),
 }
 
 REQUIRED_PARTIAL_UNIQUE_INDEXES = {
@@ -116,6 +173,9 @@ VECTOR_DIMENSIONS: dict[str, dict[str, int]] = {
         "tag_embedding": DB_EMBEDDING_DIMENSION,
         "ocr_embedding": DB_EMBEDDING_DIMENSION,
         "content_embedding": DB_EMBEDDING_DIMENSION,
+    },
+    "photo_semantic_embeddings": {
+        "embedding": DB_EMBEDDING_DIMENSION,
     },
 }
 

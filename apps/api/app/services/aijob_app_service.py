@@ -17,6 +17,7 @@ The ``db`` session must be managed externally (commit / rollback by caller).
 import logging
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Optional
 
 from sqlalchemy.orm import Session
 
@@ -43,6 +44,25 @@ from ..services.project_embedding_settings_service import resolve_embedding_sett
 from ..services.search.result_cache import bump_project_search_cache_epoch
 from ..services.thumbnail import VIDEO_SUFFIXES, ThumbnailGenerationError, generate_thumbnail
 from .task_claim_service import TaskClaimService
+from ..photo_understanding.contract import (
+    LEGACY_SCHEMA_VERSION,
+    PHOTO_UNDERSTANDING_SCHEMA_VERSION,
+)
+from ..photo_understanding.grounding import refresh_auto_bindings
+from ..photo_understanding.pipeline import (
+    StaleAnalysisError,
+    UnderstandingMode,
+    persist_understanding_analysis,
+    read_analysis_revision,
+    resolve_understanding_mode,
+    understand_photo,
+)
+from ..photo_understanding.prompts import (
+    UNDERSTANDING_MIN_MAX_TOKENS,
+    build_understanding_system_prompt,
+    build_understanding_user_prompt,
+)
+from .semantic_index_service import SemanticIndexService
 from ..services.vlm_client import VLMRequestError, analyze_image
 from ..face.providers import FaceRecognitionProviderUnavailableError
 
@@ -277,107 +297,20 @@ class AIJobAppService:
     ) -> None:
         try:
             ai_settings = resolve_project_ai_runtime_settings(self._db, project_id)
-            prompt_template = get_active_prompt_template_strict(
-                self._db,
-                project_id,
-                task_type=TASK_IMAGE_ANALYSIS,
-                template_id=ai_settings.get("active_prompt_template_id"),
-            )
-            system_text, user_text = render_analysis_prompt_parts(
-                photo=photo,
-                prompt_template=prompt_template,
-                output_language=ai_settings["output_language"],
-            )
-
-            job.prompt_template_id = prompt_template.id
-            job.prompt_version = prompt_template.version
-            job.model_name = ai_settings["model_name"]
-            job.model_params = {
-                "endpoint_url": ai_settings["endpoint_url"],
-                "ai_service_profile_id": ai_settings.get("ai_service_profile_id"),
-                "temperature": ai_settings["temperature"],
-                "top_p": ai_settings["top_p"],
-                "max_tokens": ai_settings["max_tokens"],
-                "json_parse_strategy": ai_settings["json_parse_strategy"],
-            }
-
+            mode = resolve_understanding_mode(self._db, project_id)
+            # The revision this job starts from. Its result may only replace
+            # that analysis; a newer one that lands meanwhile is kept.
+            base_revision = read_analysis_revision(self._db, project_id, photo.id)
             image_path = self._pick_image_path(photo)
-            logger.info(
-                "Analyzing photo. project_id=%d task_id=%d photo_id=%d "
-                "file_name=%s prompt_template_id=%s prompt_version=%s image_path=%s",
-                project_id,
-                job.id,
-                photo.id,
-                photo.file_name,
-                prompt_template.id,
-                prompt_template.version,
-                image_path,
-            )
 
-            raw_text, parsed = analyze_and_parse_with_strict_json_retry(
-                analyze_image_fn=analyze_image,
-                parse_output_fn=parse_model_json_output,
-                image_path=image_path,
-                provider=ai_settings["provider"],
-                endpoint_url=ai_settings["endpoint_url"],
-                model_name=ai_settings["model_name"],
-                system_text=system_text,
-                user_text=user_text,
-                strategy=ai_settings["json_parse_strategy"],
-                temperature=ai_settings["temperature"],
-                top_p=ai_settings["top_p"],
-                max_tokens=ai_settings["max_tokens"],
-            )
-            self._claim_service.touch_ai_job_lease(job)
-            job.raw_model_output = raw_text[:_MAX_ERROR_LEN]
-
-            normalized = normalize_concepts_from_payload(
-                caption=parsed.get("caption"),
-                scene_tags=parsed.get("scene_tags"),
-                object_tags=parsed.get("object_tags"),
-                activity_tags=parsed.get("activity_tags"),
-                search_keywords=parsed.get("search_keywords"),
-                location_clues=parsed.get("location_clues"),
-                raw_result=parsed,
-                people_count=parsed.get("people_count"),
-            )
-            semantic_concepts = _merge_unique_str_list(
-                parsed.get("semantic_concepts"),
-                normalized.semantic_concepts,
-            )
-            parsed_with_semantic = attach_semantic_concepts_to_raw_result(parsed, normalized)
-
-            # Delete previous analysis (upsert via delete + insert, scoped by project).
-            self._db.query(PhotoAIAnalysis).filter(
-                PhotoAIAnalysis.project_id == project_id,
-                PhotoAIAnalysis.photo_id == photo.id,
-            ).delete()
-
-            analysis = PhotoAIAnalysis(
-                project_id=project_id,
-                photo_id=photo.id,
-                model_name=ai_settings["model_name"],
-                model_version=None,
-                caption=parsed.get("caption", ""),
-                ocr_text="\n".join(parsed.get("ocr_text", [])),
-                scene_tags=parsed.get("scene_tags", []),
-                object_tags=parsed.get("object_tags", []),
-                activity_tags=parsed.get("activity_tags", []),
-                quality_tags=parsed.get("quality_tags", []),
-                location_clues=_merge_gps_into_location_clues(
-                    parsed.get("location_clues", []), photo
-                ),
-                search_keywords=_merge_location_into_search_keywords(
-                    parsed.get("search_keywords", []),
-                    _merge_gps_into_location_clues(parsed.get("location_clues", []), photo),
-                ),
-                semantic_concepts=semantic_concepts,
-                people_count=parsed.get("people_count", 0),
-                confidence=parsed.get("confidence", 0.0),
-                raw_result=parsed_with_semantic,
-            )
-            self._db.add(analysis)
-            self._db.flush()
+            if mode.is_v3:
+                analysis = self._analyze_with_understanding_v3(
+                    job, photo, ai_settings, mode, image_path, base_revision
+                )
+            else:
+                analysis = self._analyze_with_legacy_prompt(
+                    job, photo, project_id, ai_settings, image_path, base_revision
+                )
 
             try:
                 embed_cfg = resolve_embedding_settings_strict(self._db, project_id)
@@ -408,6 +341,8 @@ class AIJobAppService:
                     exc,
                 )
 
+            self._index_semantic_layers(project_id, photo, analysis)
+
             photo.status = "ai_indexed"
             photo.updated_at = datetime.now(timezone.utc)
 
@@ -427,9 +362,362 @@ class AIJobAppService:
             self._invalidate_project_search_cache(project_id, "ai_analysis_completed")
             logger.info("Photo %d analyzed successfully.", photo.id)
 
+        except StaleAnalysisError as exc:
+            self._mark_job_superseded(job, exc)
+            self._db.flush()
         except Exception as exc:  # noqa: BLE001
             self._handle_job_error(job, photo, exc)
             self._db.flush()
+
+    def _stamp_job_request(
+        self,
+        job: AIJob,
+        ai_settings: dict,
+        *,
+        template_id: Optional[int],
+        max_tokens: int,
+        extra: Optional[dict] = None,
+    ) -> None:
+        job.prompt_template_id = template_id
+        job.model_name = ai_settings["model_name"]
+        job.model_params = {
+            "endpoint_url": ai_settings["endpoint_url"],
+            "ai_service_profile_id": ai_settings.get("ai_service_profile_id"),
+            "temperature": ai_settings["temperature"],
+            "top_p": ai_settings["top_p"],
+            "max_tokens": max_tokens,
+            "json_parse_strategy": ai_settings["json_parse_strategy"],
+            **(extra or {}),
+        }
+
+    # ── private: legacy tag prompt (unchanged behaviour) ─────────────────────
+
+    def _analyze_with_legacy_prompt(
+        self,
+        job: AIJob,
+        photo: Photo,
+        project_id: int,
+        ai_settings: dict,
+        image_path: str,
+        base_revision: int,
+    ) -> PhotoAIAnalysis:
+        prompt_template = get_active_prompt_template_strict(
+            self._db,
+            project_id,
+            task_type=TASK_IMAGE_ANALYSIS,
+            template_id=ai_settings.get("active_prompt_template_id"),
+        )
+        system_text, user_text = render_analysis_prompt_parts(
+            photo=photo,
+            prompt_template=prompt_template,
+            output_language=ai_settings["output_language"],
+        )
+        self._stamp_job_request(
+            job,
+            ai_settings,
+            template_id=prompt_template.id,
+            max_tokens=ai_settings["max_tokens"],
+        )
+        job.prompt_version = prompt_template.version
+
+        logger.info(
+            "Analyzing photo. project_id=%d task_id=%d photo_id=%d "
+            "file_name=%s prompt_template_id=%s prompt_version=%s image_path=%s",
+            project_id,
+            job.id,
+            photo.id,
+            photo.file_name,
+            prompt_template.id,
+            prompt_template.version,
+            image_path,
+        )
+
+        raw_text, parsed = analyze_and_parse_with_strict_json_retry(
+            analyze_image_fn=analyze_image,
+            parse_output_fn=parse_model_json_output,
+            image_path=image_path,
+            provider=ai_settings["provider"],
+            endpoint_url=ai_settings["endpoint_url"],
+            model_name=ai_settings["model_name"],
+            system_text=system_text,
+            user_text=user_text,
+            strategy=ai_settings["json_parse_strategy"],
+            temperature=ai_settings["temperature"],
+            top_p=ai_settings["top_p"],
+            max_tokens=ai_settings["max_tokens"],
+        )
+        self._claim_service.touch_ai_job_lease(job)
+        job.raw_model_output = raw_text[:_MAX_ERROR_LEN]
+
+        normalized = normalize_concepts_from_payload(
+            caption=parsed.get("caption"),
+            scene_tags=parsed.get("scene_tags"),
+            object_tags=parsed.get("object_tags"),
+            activity_tags=parsed.get("activity_tags"),
+            search_keywords=parsed.get("search_keywords"),
+            location_clues=parsed.get("location_clues"),
+            raw_result=parsed,
+            people_count=parsed.get("people_count"),
+        )
+        semantic_concepts = _merge_unique_str_list(
+            parsed.get("semantic_concepts"),
+            normalized.semantic_concepts,
+        )
+        parsed_with_semantic = attach_semantic_concepts_to_raw_result(parsed, normalized)
+
+        # Replace the previous analysis (upsert via delete + insert, scoped by
+        # project), guarded by the revision read when the job started.
+        previous = (
+            self._db.query(PhotoAIAnalysis)
+            .filter(
+                PhotoAIAnalysis.project_id == project_id,
+                PhotoAIAnalysis.photo_id == photo.id,
+            )
+            .first()
+        )
+        previous_revision = int(getattr(previous, "analysis_revision", 0) or 0) if previous else 0
+        if previous_revision != int(base_revision):
+            raise StaleAnalysisError(
+                f"photo_id={photo.id}: analysis revision moved from {base_revision} to "
+                f"{previous_revision} while this job was running; the newer analysis is kept."
+            )
+        if previous is not None:
+            self._db.query(PhotoAIAnalysis).filter(
+                PhotoAIAnalysis.project_id == project_id,
+                PhotoAIAnalysis.photo_id == photo.id,
+            ).delete()
+
+        analysis = PhotoAIAnalysis(
+            project_id=project_id,
+            photo_id=photo.id,
+            model_name=ai_settings["model_name"],
+            model_version=None,
+            caption=parsed.get("caption", ""),
+            ocr_text="\n".join(parsed.get("ocr_text", [])),
+            scene_tags=parsed.get("scene_tags", []),
+            object_tags=parsed.get("object_tags", []),
+            activity_tags=parsed.get("activity_tags", []),
+            quality_tags=parsed.get("quality_tags", []),
+            location_clues=_merge_gps_into_location_clues(
+                parsed.get("location_clues", []), photo
+            ),
+            search_keywords=_merge_location_into_search_keywords(
+                parsed.get("search_keywords", []),
+                _merge_gps_into_location_clues(parsed.get("location_clues", []), photo),
+            ),
+            semantic_concepts=semantic_concepts,
+            people_count=parsed.get("people_count", 0),
+            confidence=parsed.get("confidence", 0.0),
+            raw_result=parsed_with_semantic,
+            schema_version=LEGACY_SCHEMA_VERSION,
+            analysis_revision=previous_revision + 1,
+            prompt_version=str(prompt_template.version),
+            source_file_hash=photo.file_hash,
+        )
+        self._db.add(analysis)
+        self._db.flush()
+        return analysis
+
+    # ── private: Photo Understanding V3 ──────────────────────────────────────
+
+    def _analyze_with_understanding_v3(
+        self,
+        job: AIJob,
+        photo: Photo,
+        ai_settings: dict,
+        mode: UnderstandingMode,
+        image_path: str,
+        base_revision: int,
+    ) -> PhotoAIAnalysis:
+        template = mode.template
+        template_id = template.id if template is not None else None
+        template_version = template.version if template is not None else None
+        # The JSON contract is always injected by the program; a project
+        # template may only add instructions and never receives file names,
+        # paths, capture time or GPS.
+        system_text = build_understanding_system_prompt(
+            mode.variant,
+            custom_instructions=(template.system_prompt or "") if template is not None else "",
+        )
+        user_text = build_understanding_user_prompt(
+            custom_instructions=(template.user_prompt or "") if template is not None else ""
+        )
+        # A V3 payload is larger than the tag JSON; never truncate it silently.
+        max_tokens = max(int(ai_settings["max_tokens"]), UNDERSTANDING_MIN_MAX_TOKENS[mode.variant])
+        self._stamp_job_request(
+            job,
+            ai_settings,
+            template_id=template_id,
+            max_tokens=max_tokens,
+            extra={
+                "understanding_schema_version": PHOTO_UNDERSTANDING_SCHEMA_VERSION,
+                "understanding_prompt_variant": mode.variant,
+            },
+        )
+
+        logger.info(
+            "Understanding photo. project_id=%d task_id=%d photo_id=%d variant=%s "
+            "prompt_template_id=%s image_path=%s",
+            self._project_id_of(job),
+            job.id,
+            photo.id,
+            mode.variant,
+            template_id,
+            image_path,
+        )
+
+        outcome = understand_photo(
+            analyze_image_fn=analyze_image,
+            image_path=image_path,
+            photo=photo,
+            provider=ai_settings["provider"],
+            endpoint_url=ai_settings["endpoint_url"],
+            model_name=ai_settings["model_name"],
+            system_text=system_text,
+            user_text=user_text,
+            temperature=ai_settings["temperature"],
+            top_p=ai_settings["top_p"],
+            max_tokens=max_tokens,
+            variant=mode.variant,
+            template_id=template_id,
+            template_version=template_version,
+        )
+        self._claim_service.touch_ai_job_lease(job)
+        job.raw_model_output = outcome.raw_text[:_MAX_ERROR_LEN]
+        job.model_params = {
+            **(job.model_params or {}),
+            "output_chars": outcome.output_chars,
+            "duration_ms": outcome.duration_ms,
+            "parse_attempts": outcome.parse_attempts,
+        }
+        return persist_understanding_analysis(
+            self._db,
+            project_id=int(job.project_id),
+            photo_id=photo.id,
+            outcome=outcome,
+            base_revision=base_revision,
+            photo=photo,
+            model_name=ai_settings["model_name"],
+            location_merger=_merge_gps_into_location_clues,
+            keyword_merger=_merge_location_into_search_keywords,
+        )
+
+    @staticmethod
+    def _project_id_of(job: AIJob) -> int:
+        return int(job.project_id) if job.project_id is not None else 0
+
+    def _index_semantic_layers(
+        self, project_id: int, photo: Photo, analysis: PhotoAIAnalysis
+    ) -> None:
+        """Build facet documents + vectors and refresh object↔person links.
+
+        The analysis itself is already stored: a problem here must never turn a
+        successful analysis into a failed job. Vectors that could not be built
+        simply stay non-ready and are retried by the index tool.
+        """
+        try:
+            embed_cfg = resolve_embedding_settings_strict(self._db, project_id)
+            result = SemanticIndexService(self._db).index_analysis(
+                project_id=project_id,
+                photo_id=photo.id,
+                analysis=analysis,
+                photo=photo,
+                embed_cfg=embed_cfg,
+            )
+            logger.info(
+                "Semantic index updated. project_id=%d photo_id=%d documents=%d "
+                "embeddings_created=%d embeddings_updated=%d embeddings_failed=%d",
+                project_id,
+                photo.id,
+                result.documents_total,
+                result.embeddings_created,
+                result.embeddings_updated,
+                result.embeddings_failed,
+            )
+        except EmbeddingRequestError as exc:
+            logger.warning(
+                "Semantic embeddings failed after analysis; they stay non-ready. "
+                "project_id=%d photo_id=%d error=%s",
+                project_id,
+                photo.id,
+                exc,
+            )
+        except Exception as exc:  # noqa: BLE001
+            logger.exception(
+                "Semantic indexing failed after analysis (legacy search is unaffected). "
+                "project_id=%d photo_id=%d error=%s",
+                project_id,
+                photo.id,
+                exc,
+            )
+
+        if str(getattr(analysis, "schema_version", "") or "") == PHOTO_UNDERSTANDING_SCHEMA_VERSION:
+            self._refresh_object_bindings(project_id, photo.id, photo=photo, analysis=analysis)
+        self._db.flush()
+
+    def _refresh_object_bindings(
+        self,
+        project_id: int,
+        photo_id: int,
+        *,
+        photo: Optional[Photo] = None,
+        analysis: Optional[PhotoAIAnalysis] = None,
+    ) -> None:
+        """Recompute automatic object↔person links (face or analysis side changed)."""
+        try:
+            if analysis is None:
+                analysis = (
+                    self._db.query(PhotoAIAnalysis)
+                    .filter(
+                        PhotoAIAnalysis.project_id == project_id,
+                        PhotoAIAnalysis.photo_id == photo_id,
+                    )
+                    .first()
+                )
+            if analysis is None:
+                return
+            if str(getattr(analysis, "schema_version", "") or "") != PHOTO_UNDERSTANDING_SCHEMA_VERSION:
+                return
+            if photo is None:
+                photo = (
+                    self._db.query(Photo)
+                    .filter(Photo.id == photo_id, Photo.project_id == project_id)
+                    .first()
+                )
+            refresh_auto_bindings(
+                self._db,
+                project_id=project_id,
+                photo_id=photo_id,
+                analysis=analysis,
+                photo=photo,
+            )
+        except Exception as exc:  # noqa: BLE001
+            logger.exception(
+                "Object↔person grounding refresh failed; relation evidence stays unknown. "
+                "project_id=%d photo_id=%d error=%s",
+                project_id,
+                photo_id,
+                exc,
+            )
+
+    def _mark_job_superseded(self, job: AIJob, exc: Exception) -> None:
+        """This job's result is older than what is already stored: discard it."""
+        now = datetime.now(timezone.utc)
+        job.status = "failed"
+        job.error_message = f"{type(exc).__name__}: {exc}"[:_MAX_ERROR_LEN]
+        job.parse_error = None
+        job.finished_at = now
+        job.updated_at = now
+        job.last_error_code = "superseded_stale_analysis"
+        job.last_error_at = now
+        job.locked_by = None
+        job.locked_at = None
+        job.heartbeat_at = None
+        job.lease_expires_at = None
+        logger.warning(
+            "Photo %d: analysis result discarded because a newer analysis already exists.",
+            job.photo_id,
+        )
 
     # ── private: embedding job ────────────────────────────────────────────────
 
@@ -535,6 +823,8 @@ class AIJobAppService:
                 f"cluster_assignments_created={cluster_assignments_created}, "
                 f"failures={result.failures}"
             )
+            # Face results may unlock object↔person links of a V3 analysis.
+            self._refresh_object_bindings(project_id, photo.id)
             job.finished_at = now
             job.updated_at = now
             job.last_error_code = None
