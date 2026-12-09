@@ -132,6 +132,16 @@ def _vector_literal(vector: Sequence[float]) -> str:
     return "[" + ",".join(f"{float(value):.8f}" for value in vector) + "]"
 
 
+def _ranked_ann_query(query, *, vector: Sequence[float], distance, fetch: int):
+    """pgvector cosine ranking (PostgreSQL only).
+
+    The ``similarity`` alias lives inside the SQL text: a ``TextClause`` has no
+    ``label()`` in SQLAlchemy 2 (it raised ``NotImplementedError`` on the first
+    real PostgreSQL call). Same shape as ``search/vector_recall.py``.
+    """
+    return query.params(query_vector=_vector_literal(vector)).order_by(distance).limit(fetch)
+
+
 def _ready_filter(query, identity: EmbeddingIdentity):
     return query.filter(
         PhotoSemanticEmbedding.status == EMBEDDING_STATUS_READY,
@@ -184,19 +194,17 @@ def search_semantic_facets(
         return query
 
     if db.get_bind().dialect.name == "postgresql":
-        similarity = text("1 - (photo_semantic_embeddings.embedding <=> CAST(:query_vector AS vector))")
+        similarity = text(
+            "1 - (photo_semantic_embeddings.embedding <=> CAST(:query_vector AS vector)) AS similarity"
+        )
         distance = text("photo_semantic_embeddings.embedding <=> CAST(:query_vector AS vector)")
         rows = (
-            _scope(
-                db.query(
-                    PhotoSemanticEmbedding.photo_id,
-                    PhotoSemanticEmbedding.facet,
-                    similarity.label("similarity"),
-                )
+            _ranked_ann_query(
+                _scope(db.query(PhotoSemanticEmbedding.photo_id, PhotoSemanticEmbedding.facet, similarity)),
+                vector=vector,
+                distance=distance,
+                fetch=fetch,
             )
-            .params(query_vector=_vector_literal(vector))
-            .order_by(distance)
-            .limit(fetch)
             .all()
         )
         return sorted(
@@ -263,13 +271,15 @@ def legacy_composite_scores(
         return query
 
     if db.get_bind().dialect.name == "postgresql":
-        similarity = text(f"1 - (photo_embeddings.{field} <=> CAST(:query_vector AS vector))")
+        similarity = text(f"1 - (photo_embeddings.{field} <=> CAST(:query_vector AS vector)) AS similarity")
         distance = text(f"photo_embeddings.{field} <=> CAST(:query_vector AS vector)")
         rows = (
-            _scope(db.query(PhotoEmbedding.photo_id, similarity.label("similarity")))
-            .params(query_vector=_vector_literal(vector))
-            .order_by(distance)
-            .limit(max(int(limit), min(int(limit) * ANN_OVERFETCH_FACTOR, ANN_OVERFETCH_CAP)))
+            _ranked_ann_query(
+                _scope(db.query(PhotoEmbedding.photo_id, similarity)),
+                vector=vector,
+                distance=distance,
+                fetch=max(int(limit), min(int(limit) * ANN_OVERFETCH_FACTOR, ANN_OVERFETCH_CAP)),
+            )
             .all()
         )
         return {int(photo_id): float(score) for photo_id, score in rows}

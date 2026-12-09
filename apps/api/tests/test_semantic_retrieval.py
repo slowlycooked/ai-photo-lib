@@ -23,6 +23,7 @@ from app.photo_understanding.retrieval import (
     SemanticEvidenceService,
     VectorSpaceMismatchError,
     cosine_similarity,
+    legacy_composite_scores,
     search_semantic_facets,
 )
 from app.services.semantic_index_service import SemanticIndexService, build_embedding_identity
@@ -461,3 +462,53 @@ def test_empty_candidate_set_short_circuits(world) -> None:
     service = _service(world, embed_fn=TokenEmbedder())
 
     assert service.evaluate([], clauses_from_plan(_PLAN)) == {}
+
+
+# ── PostgreSQL-only SQL shape (cannot execute on SQLite; must at least build) ──
+
+
+def test_postgresql_branches_build_ranked_ann_sql(monkeypatch) -> None:
+    """Regression: ``text(...).label()`` raised NotImplementedError on the first
+    real pgvector call. The queries are built for the PostgreSQL dialect and
+    compiled without connecting."""
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import Query, Session as ORMSession
+
+    captured: List[object] = []
+    monkeypatch.setattr(Query, "all", lambda self: captured.append(self) or [])
+    engine = create_engine("postgresql+psycopg://user:pass@127.0.0.1:1/never")  # never connects
+    db = ORMSession(engine)
+    identity = build_embedding_identity(dict(CFG))  # the schema fixes 1024 dimensions
+    vector = [0.0] * DIM
+    vector[0] = 1.0
+    try:
+        assert (
+            search_semantic_facets(
+                db, project_id=1, facets=("scene", "global"), identity=identity, query_vector=vector, limit=5
+            )
+            == []
+        )
+        semantic = captured[-1]
+        assert (
+            legacy_composite_scores(
+                db, project_id=1, field="tag_embedding", identity=identity, query_vector=vector, limit=5
+            )
+            == {}
+        )
+        legacy = captured[-1]
+    finally:
+        db.close()
+        engine.dispose()
+
+    semantic_compiled = semantic.statement.compile(dialect=engine.dialect)
+    legacy_compiled = legacy.statement.compile(dialect=engine.dialect)
+    semantic_sql, legacy_sql = str(semantic_compiled), str(legacy_compiled)
+    for sql in (semantic_sql, legacy_sql):
+        assert "<=> CAST(" in sql and ") AS similarity" in sql
+        assert "ORDER BY" in sql and "LIMIT" in sql
+    literal = semantic_compiled.params["query_vector"]
+    assert literal.startswith("[1.00000000,") and literal.count(",") == DIM - 1
+    assert "photo_semantic_embeddings.embedding" in semantic_sql
+    assert "photo_embeddings.tag_embedding" in legacy_sql
+    assert 20 in semantic_compiled.params.values()  # 5 neighbours x over-fetch factor 4
+    assert 20 in legacy_compiled.params.values()
