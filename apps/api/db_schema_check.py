@@ -62,6 +62,15 @@ REQUIRED_COLUMNS: list[tuple[str, str, bool, str]] = [
     ("photo_ai_analysis", "project_id", False, "project isolation"),
     ("photo_ai_analysis", "photo_id", False, ""),
     ("photo_ai_analysis", "semantic_concepts", True, "added by migration 026"),
+    # photo understanding v3 (migration 046)
+    ("photo_ai_analysis", "analysis_revision", False, "photo understanding v3"),
+    ("photo_ai_analysis", "semantic_payload", True, "photo understanding v3"),
+    ("photo_semantic_documents", "project_id", False, "project isolation"),
+    ("photo_semantic_documents", "facet", False, "photo understanding v3"),
+    ("photo_semantic_embeddings", "project_id", False, "project isolation"),
+    ("photo_semantic_embeddings", "embedding", True, "vector(1024)"),
+    ("photo_semantic_embeddings", "status", False, "photo understanding v3"),
+    ("photo_object_person_bindings", "project_id", False, "project isolation"),
     # photo_embeddings
     ("photo_embeddings", "id", False, "must exist — used by embedding service"),
     ("photo_embeddings", "project_id", False, "project isolation"),

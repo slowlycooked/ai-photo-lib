@@ -16,6 +16,8 @@ Design-document stores architecture and domain materials, not runbook procedures
    - [scan-pipeline.md](scan-pipeline.md)
 6. Incremental library scan design (directory-fingerprint pruning, full-scan triggers; implemented on `feat/scan-dir-fingerprints`):
    - [incremental-scan-design.md](incremental-scan-design.md)
+7. Photo Understanding Engine V3 and multi-facet semantic index (branch `feat/photo-understanding-v3`, Alembic 046, committed on the branch, not merged / not deployed):
+   - [photo-understanding-v3.md](photo-understanding-v3.md)
 
 ## Historical References
 

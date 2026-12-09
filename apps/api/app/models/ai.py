@@ -6,10 +6,13 @@ from typing import List, Optional
 import sqlalchemy as sa
 from pgvector.sqlalchemy import Vector
 from sqlalchemy import BigInteger, Boolean, Float, ForeignKey, Integer, JSON, Text, TIMESTAMP, func
-from sqlalchemy.dialects.postgresql import ARRAY
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from ..database import Base
+
+#: JSONB on PostgreSQL, plain JSON elsewhere (tests run on SQLite).
+JSONBColumn = JSON().with_variant(JSONB(), "postgresql")
 
 
 class PhotoAIAnalysis(Base):
@@ -40,6 +43,28 @@ class PhotoAIAnalysis(Base):
     people_count: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     confidence: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     raw_result: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    # ── Photo Understanding V3 (migration 046) ────────────────────────────────
+    # 'legacy' = tag prompt/parser; '3.0' = PhotoUnderstanding V3 payload.
+    schema_version: Mapped[str] = mapped_column(
+        Text, server_default="legacy", nullable=False
+    )
+    # Monotonic per photo; guards against an older job overwriting a newer one.
+    analysis_revision: Mapped[int] = mapped_column(
+        BigInteger, server_default="0", nullable=False
+    )
+    # Complete structured visual evidence (L1). NULL for legacy analyses.
+    semantic_payload: Mapped[Optional[dict]] = mapped_column(JSONBColumn, nullable=True)
+    prompt_version: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    # Identifies the image actually analyzed (thumbnail / original / video).
+    input_image_hash: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    # photos.file_hash when the analysis ran; a mismatch marks the row stale.
+    source_file_hash: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    # ready | stale — the last good analysis survives a failed re-analysis.
+    analysis_status: Mapped[str] = mapped_column(
+        Text, server_default="ready", nullable=False
+    )
+    # Per-dimension coverage, computed by the program (never by the model).
+    analysis_completeness: Mapped[Optional[dict]] = mapped_column(JSONBColumn, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         TIMESTAMP, server_default=func.now(), nullable=False
     )
@@ -325,6 +350,16 @@ class ProjectAISettings(Base):
     active_prompt_template_id: Mapped[Optional[int]] = mapped_column(
         BigInteger,
         nullable=True,
+    )
+    # ── Photo Understanding V3 switches (migration 046) ──────────────────────
+    # 'legacy' keeps the tag prompt; '3.0' analyzes new photos with the
+    # PhotoUnderstanding V3 prompt. Existing analyses are never re-run by it.
+    understanding_schema_version: Mapped[str] = mapped_column(
+        Text, server_default="legacy", nullable=False
+    )
+    # standard | compact — prompt size for the V3 contract (same contract).
+    understanding_prompt_variant: Mapped[str] = mapped_column(
+        Text, server_default="standard", nullable=False
     )
     created_at: Mapped[datetime] = mapped_column(
         TIMESTAMP, server_default=func.now(), nullable=False

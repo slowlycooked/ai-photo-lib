@@ -142,7 +142,15 @@ CREATE TABLE photo_ai_analysis (
   confidence REAL,
   raw_result TEXT,
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  schema_version TEXT NOT NULL DEFAULT 'legacy',
+  analysis_revision INTEGER NOT NULL DEFAULT 0,
+  semantic_payload TEXT,
+  prompt_version TEXT,
+  input_image_hash TEXT,
+  source_file_hash TEXT,
+  analysis_status TEXT NOT NULL DEFAULT 'ready',
+  analysis_completeness TEXT
 )
 """
 

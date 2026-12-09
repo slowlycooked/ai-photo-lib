@@ -10,6 +10,8 @@ Runbook stores operational procedures and release gates.
    - [location-backfill-runbook.md](location-backfill-runbook.md)
 3. Scanner fail-fast troubleshooting:
    - [scanner-failfast-runbook.md](scanner-failfast-runbook.md)
+4. Semantic index rollout (Photo Understanding V3: migration, Stage A backfill, V3 switch, Stage C upgrade, rollback):
+   - [semantic-index-runbook.md](semantic-index-runbook.md)
 
 ## Boundary
 

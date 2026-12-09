@@ -18,6 +18,7 @@ from ..schemas.ai import (
 )
 from .face_scan_batch_service import FaceScanBatchService
 from .project_task_service import enqueue_face_scan_project_task
+from .semantic_index_service import SemanticIndexService
 
 
 class ProjectAIJobsAppService:
@@ -76,6 +77,11 @@ class ProjectAIJobsAppService:
                 PhotoAIAnalysis.project_id == project_id,
                 PhotoAIAnalysis.photo_id.in_(selected_photo_ids),
             ).delete(synchronize_session=False)
+            # The semantic index is derived from those analyses: drop it with
+            # them instead of serving evidence that no longer has a source.
+            SemanticIndexService(self._db).delete_documents_for_photos(
+                project_id=project_id, photo_ids=selected_photo_ids
+            )
 
         if selected_photo_ids:
             self._uow.ai_jobs.delete_by_project_photo_ids(

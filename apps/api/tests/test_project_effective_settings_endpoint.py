@@ -119,7 +119,9 @@ CREATE TABLE project_ai_settings (
   ai_service_profile_id INTEGER,
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  active_prompt_template_id INTEGER
+  active_prompt_template_id INTEGER,
+  understanding_schema_version TEXT NOT NULL DEFAULT 'legacy',
+  understanding_prompt_variant TEXT NOT NULL DEFAULT 'standard'
 );
 """
 

@@ -12,6 +12,9 @@ class Photo(Base):
     __tablename__ = "photos"
     __table_args__ = (
         sa.UniqueConstraint("project_id", "file_path", name="uq_photos_project_file_path"),
+        # Composite key target for project-scoped rows that must belong to a
+        # photo of the same project (semantic documents / embeddings / bindings).
+        sa.UniqueConstraint("project_id", "id", name="uq_photos_project_id_id"),
         Index("ix_photos_project_taken_at", "project_id", "taken_at"),
         Index("ix_photos_project_status", "project_id", "status"),
         Index("ix_photos_project_status_deleted_at", "project_id", "status", "deleted_at"),
