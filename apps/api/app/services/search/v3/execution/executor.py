@@ -71,9 +71,12 @@ class ExecutionResult:
         """True when the complete-match count is not limited by retrieval.
 
         The partial-match group is always a bounded sample (ANN top-k, relaxed
-        scopes), so its count is never presented as an exact total.
+        scopes), so its count is never presented as an exact total. A scope
+        that is proven by SQL but had to be cut is a lower bound as well.
         """
-        return self.fact_only or (self.stats.exact_evaluation and not self.stats.budget_exhausted and not self.stats.scope_overflow and not self.stats.scope_approximate)
+        if self.stats.budget_exhausted or self.stats.scope_overflow:
+            return False
+        return self.fact_only or (self.stats.exact_evaluation and not self.stats.scope_approximate)
 
     @property
     def partial_count_exact(self) -> bool:
@@ -142,12 +145,23 @@ class V3Executor:
                     predicates=[item for _name, made in scope_groups for item in made],
                     limit=self._settings.scope_limit,
                     folder_subquery=self._folder_subquery,
+                    # A scope that has to be cut keeps the newest photos.
+                    order="recent" if compiled.fact_only else "id",
                 )
                 if overflow:
-                    warnings.append(
-                        f"strict scope is larger than {self._settings.scope_limit} photos: retrieval is not scoped to it"
-                    )
-                    scope_ids = None
+                    if compiled.fact_only:
+                        # Nothing is evaluated photo by photo here, so the scope is
+                        # not thrown away: what was read is kept and the count is
+                        # reported as a lower bound.
+                        warnings.append(
+                            f"more than {self._settings.scope_limit} photos satisfy every fact: "
+                            "the result is cut and the count is a lower bound"
+                        )
+                    else:
+                        warnings.append(
+                            f"strict scope is larger than {self._settings.scope_limit} photos: retrieval is not scoped to it"
+                        )
+                        scope_ids = None
                 stats.scope_overflow = overflow
         elif not compiled.needs_recall:
             # Facts combined with OR / NOT: the tree itself becomes SQL.
@@ -159,6 +173,7 @@ class V3Executor:
                 project_id=self._project_id,
                 limit=self._settings.scope_limit,
                 folder_subquery=self._folder_subquery,
+                order="recent",
             )
             boolean_scope = scope_ids is not None
             if overflow:
@@ -219,17 +234,18 @@ class V3Executor:
         candidates = merged[: self._settings.candidate_budget]
         stats.budget_exhausted = len(merged) > self._settings.candidate_budget
         if stats.budget_exhausted:
+            # After an overflow only the ids that were read can be counted.
+            dropped = f"at least {len(merged) - len(candidates)}" if stats.scope_overflow else str(len(merged) - len(candidates))
             warnings.append(
-                f"candidate budget of {self._settings.candidate_budget} reached: {len(merged) - len(candidates)} candidates were not evaluated"
+                f"candidate budget of {self._settings.candidate_budget} reached: {dropped} candidates were not evaluated"
             )
         stats.rescored_candidates = len(candidates)
-        if not fact_only:
-            stats.retrieval_truncated = (
-                not stats.exact_evaluation
-                or stats.budget_exhausted
-                or stats.scope_overflow
-                or stats.scope_approximate
-            )
+        # A scope proven by SQL is still cut when it does not fit the budget.
+        stats.retrieval_truncated = (
+            stats.budget_exhausted
+            or stats.scope_overflow
+            or (not fact_only and (not stats.exact_evaluation or stats.scope_approximate))
+        )
 
         # 3. Evidence for every candidate.
         mark = self._clock()

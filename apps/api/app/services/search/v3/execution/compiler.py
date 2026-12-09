@@ -388,6 +388,7 @@ def boolean_scope_ids(
     project_id: int,
     limit: int,
     folder_subquery: Optional[Select] = None,
+    order: str = "id",
 ) -> Tuple[Optional[List[int]], bool, bool]:
     """Complete-match set of a tree that contains bound facts only.
 
@@ -466,6 +467,7 @@ def boolean_scope_ids(
         predicates=[or_(*terms)],
         limit=limit,
         folder_subquery=folder_subquery,
+        order=order,
     )
     return ids, overflow, approximate
 

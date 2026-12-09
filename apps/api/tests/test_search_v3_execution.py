@@ -247,9 +247,29 @@ def test_negated_person_is_not_a_pushdown_and_missing_faces_do_not_prove_absence
 
 def test_fact_only_query_is_answered_by_the_strict_scope(world) -> None:
     result, evaluations = _run(world, _plan(TIME_2019, ME, FRIEND))
-    assert result.fact_only is True and result.candidate_ids == [201, 202, 205]
+    assert result.fact_only is True and result.candidate_ids == [202, 201, 205]  # newest first
     assert result.counts_exact is True
     assert all(item.group == GROUP_MATCHED for item in evaluations)
+
+
+def test_a_fact_only_scope_that_does_not_fit_is_cut_and_reported_as_a_lower_bound(world) -> None:
+    plan = _plan(TIME_2019)  # four photos; nothing is evaluated photo by photo
+    tight, evaluations = _run(world, plan, settings=dataclasses.replace(V3SearchSettings(), candidate_budget=2))
+    assert tight.fact_only and tight.candidate_ids == [207, 202]  # the newest are kept
+    assert tight.stats.budget_exhausted is True
+    assert tight.counts_exact is False and tight.stats.retrieval_truncated is True  # 2 is not the total
+    assert "candidate budget of 2 reached: 2 candidates were not evaluated" in tight.warnings
+    assert all(item.group == GROUP_MATCHED for item in evaluations)
+
+    # Above the scope limit the scope is not thrown away: what was read is kept
+    # and the count is reported as a lower bound.
+    settings = dataclasses.replace(V3SearchSettings(), scope_limit=3, candidate_budget=1)
+    overflowing, _ = _run(world, plan, settings=settings)
+    assert overflowing.fact_only and overflowing.candidate_ids == [207]
+    assert overflowing.stats.scope_overflow is True
+    assert overflowing.counts_exact is False and overflowing.stats.retrieval_truncated is True
+    assert any("lower bound" in item for item in overflowing.warnings)
+    assert "candidate budget of 1 reached: at least 2 candidates were not evaluated" in overflowing.warnings
 
 
 def test_recurring_month_is_pushed_by_expanding_the_library_years(world) -> None:
@@ -344,3 +364,55 @@ def test_compile_plan_explains_every_not_pushed_condition(world) -> None:
     assert set(compiled.not_pushed) == {"scene", "relation"}
     assert compiled.needs_semantic_recall and compiled.relation_ids == ["relation"]
     assert compiled.fact_only is False
+
+
+def test_a_spent_deadline_is_reported_and_the_photos_are_still_evaluated(world) -> None:
+    plan = _plan(TIME_2019, ME, FRIEND, SCENE, ACTIVITY)
+    db = world["db"]
+    grounded = GroundingService(db, project_id=1, self_person_resolver=lambda project_id: 15).ground(plan, now=NOW)
+    executor = V3Executor(
+        db, project_id=1, plan=plan, grounded=grounded, settings=V3SearchSettings(),
+        service_factory=_service_factory(world), clock=lambda: 100.0
+    )
+    result = executor.run(deadline=99.0)
+    assert result.stats.deadline_exceeded is True
+    assert "execution time budget exhausted before evidence collection" in result.warnings
+    # Nothing is dropped silently: the photos that were found are still evaluated.
+    assert result.candidate_ids and set(result.evidence_by_photo) == set(result.candidate_ids)
+
+
+def test_sql_statement_count_does_not_grow_with_the_number_of_candidates(world) -> None:
+    from sqlalchemy import event
+
+    db = world["db"]
+    bind = db.get_bind()
+    plan = _plan(TIME_2019, ME, FRIEND, SCENE, ACTIVITY)
+
+    def measure():
+        statements: List[int] = []
+
+        def capture(conn, cursor, statement, parameters, context, executemany) -> None:
+            statements.append(1)
+
+        grounded = GroundingService(db, project_id=1, self_person_resolver=lambda project_id: 15).ground(plan, now=NOW)
+        executor = V3Executor(db, project_id=1, plan=plan, grounded=grounded, settings=V3SearchSettings(), service_factory=_service_factory(world))
+        event.listen(bind, "before_cursor_execute", capture)
+        try:
+            result = executor.run()
+        finally:
+            event.remove(bind, "before_cursor_execute", capture)
+        return len(statements), result
+
+    few_statements, few = measure()
+    # forty more photos that all satisfy the semantic conditions
+    indexer = SemanticIndexService(db, embed_fn=world["embedder"])
+    for offset in range(40):
+        photo_id = 301 + offset
+        v3_test_db.add_photo(db, photo_id, taken_at=datetime(2019, 3, 1, 9, 0))
+        db.merge(_analysis(photo_id, "两个人在海边放风筝", ["海边"], ["放风筝"]))
+    db.flush()
+    indexer.index_batch(project_id=1, pairs=indexer.list_analysis_pairs(project_id=1), embed_cfg=CFG)
+    many_statements, many = measure()
+
+    assert len(set(many.candidate_ids) - set(few.candidate_ids)) >= 35  # the candidate set really grew
+    assert many_statements == few_statements
