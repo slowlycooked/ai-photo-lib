@@ -146,15 +146,15 @@ class V3Executor:
                     limit=self._settings.scope_limit,
                     folder_subquery=self._folder_subquery,
                     # A scope that has to be cut keeps the newest photos.
-                    order="recent" if compiled.fact_only else "id",
+                    order="recent" if compiled.scope_is_the_answer else "id",
                 )
                 if overflow:
-                    if compiled.fact_only:
-                        # Nothing is evaluated photo by photo here, so the scope is
+                    if compiled.scope_is_the_answer:
+                        # Nothing will be recalled for this plan, so the scope is
                         # not thrown away: what was read is kept and the count is
                         # reported as a lower bound.
                         warnings.append(
-                            f"more than {self._settings.scope_limit} photos satisfy every fact: "
+                            f"more than {self._settings.scope_limit} photos satisfy the facts that can be checked: "
                             "the result is cut and the count is a lower bound"
                         )
                     else:
@@ -175,7 +175,7 @@ class V3Executor:
                 folder_subquery=self._folder_subquery,
                 order="recent",
             )
-            boolean_scope = scope_ids is not None
+            boolean_scope = bool(scope_ids)
             if overflow:
                 warnings.append(
                     f"complete-match scope is larger than {self._settings.scope_limit} photos: results are truncated"
@@ -203,6 +203,13 @@ class V3Executor:
             complete_ids, partial_ids, semantic_hits, lexical_hits, recall = self._collect(
                 compiled, clauses, scope_ids, scope_groups, folder_ids, stats, warnings
             )
+        elif scope_ids:
+            # Only conditions that are evaluated per photo remain (an unbound
+            # person, a relation) and nothing will be recalled. The strict scope
+            # of the checked facts still holds every photo that can satisfy
+            # them; the other conditions decide the group photo by photo.
+            complete_ids = list(scope_ids)
+            stats.exact_evaluation = True
         else:
             # Nothing retrievable and no complete scope: the plan only holds
             # conditions that cannot be executed (unbound entities, relations

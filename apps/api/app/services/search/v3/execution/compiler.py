@@ -86,6 +86,17 @@ class CompiledPlan:
             and len(self.pushable_ids) == len(self.required_ids)
         )
 
+    @property
+    def scope_is_the_answer(self) -> bool:
+        """Nothing will be recalled: candidates can only come from the scope.
+
+        True for a plan whose checked facts are pushed and whose other
+        conditions (an unbound person, a relation, ...) are evaluated per
+        photo. The scope is then never dropped: it is read newest first and
+        cut when it does not fit.
+        """
+        return bool(self.pushable_ids) and not self.needs_recall
+
     def to_dict(self) -> Dict[str, Any]:
         return {
             "required": list(self.required_ids),
@@ -400,6 +411,11 @@ def boolean_scope_ids(
     therefore belongs to no term and is never taken for a complete match.
     Returns ``(ids, overflow, approximate)``; ``ids`` is None when the tree
     holds no bound fact at all.
+
+    A fact that SQL cannot decide (an unbound person, a face count, ...) only
+    ever has the value unknown here: a row is a complete match only where the
+    tree is TRUE whatever that fact turns out to be. An OR over one bound and
+    one unbound person therefore still returns the photos of the bound one.
     """
     tree = _rename_refs(plan.expression)
     leaves = _renamed_leaves(tree, plan)
@@ -409,12 +425,12 @@ def boolean_scope_ids(
 
     satisfied_of: Dict[str, List[Any]] = {}
     refuted_of: Dict[str, Optional[List[Any]]] = {}
+    undecidable: set = set()
     for key, condition, _polarity in leaves:
         predicates = _condition_predicates(plan, grounded, condition, project_id, years)
         if not predicates:
-            # This fact cannot be decided in SQL (e.g. an unexpandable range):
-            # the complete-match set is not bounded by facts at all.
-            return None, False, True
+            undecidable.add(key)
+            continue
         satisfied_of[key] = predicates
         refuted_of[key] = _refuted_predicates(condition, predicates)
 
@@ -426,7 +442,11 @@ def boolean_scope_ids(
         # (a formula that is TRUE stays TRUE whatever that leaf turns out to
         # be), so only satisfied and refuted leaves enter the term.
         seen: set = set()
-        for assignment in itertools.product((MATCHED, CONTRADICTED, UNCERTAIN), repeat=len(leaves)):
+        domains = [
+            (UNCERTAIN,) if key in undecidable else (MATCHED, CONTRADICTED, UNCERTAIN)
+            for key, _condition, _polarity in leaves
+        ]
+        for assignment in itertools.product(*domains):
             # The tree still contains its NOT nodes: the evaluator flips a
             # negated leaf itself, so the fact's state is passed unchanged.
             status = {key: leaf for (key, _condition, _polarity), leaf in zip(leaves, assignment)}

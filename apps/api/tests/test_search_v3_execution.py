@@ -287,6 +287,58 @@ def test_unbound_self_is_reported_not_guessed(world) -> None:
     assert all(item.evidence["me"].status == UNKNOWN and item.evidence["me"].reason == "self_person_not_configured" for item in evaluations)
 
 
+def test_bound_facts_still_give_candidates_when_another_person_is_not_bound(world) -> None:
+    # “我和苗苗的合照”: time and 苗苗 are checked facts, “me” and the relation
+    # are evaluated per photo. Nothing can be recalled for such a plan, so the
+    # scope must not be dismissed as "nothing to execute".
+    plan = _plan(TIME_2019, ME, FRIEND, RELATION)
+    result, evaluations = _run(world, plan, self_person_id=None)
+    assert result.compiled.pushable_ids == ["time", "friend"]
+    assert sorted(result.candidate_ids) == [201, 202, 205]
+    groups = _groups(evaluations)
+    assert groups[GROUP_MATCHED] == []  # “me” is unknown for every photo
+    assert groups[GROUP_PARTIAL] == [201, 202, 205]
+    assert all(item.evidence["me"].status == UNKNOWN for item in evaluations)
+    assert not any("no condition that can be executed" in item for item in result.warnings)
+
+
+def test_a_scope_nothing_will_recall_is_cut_instead_of_dropped(world) -> None:
+    plan = _plan(TIME_2019, ME, FRIEND, RELATION)
+    settings = dataclasses.replace(V3SearchSettings(), scope_limit=2)
+    cut, evaluations = _run(world, plan, self_person_id=None, settings=settings)
+    assert cut.stats.scope_overflow is True and cut.scope_ids is not None
+    assert sorted(cut.candidate_ids) == [201, 202]  # the newest two of three
+    assert _groups(evaluations)[GROUP_PARTIAL] == [201, 202]
+    assert any("lower bound" in item for item in cut.warnings)
+    assert not any("retrieval is not scoped" in item for item in cut.warnings)
+
+    # A plan with something to recall still gives up the scope instead of
+    # narrowing the retrieval to a cut set of photos.
+    narrowed, _ = _run(world, _plan(TIME_2019, ME, FRIEND, SCENE), settings=settings)
+    assert narrowed.scope_ids is None and narrowed.stats.scope_overflow is True
+    assert any("retrieval is not scoped" in item for item in narrowed.warnings)
+
+
+def test_or_with_an_unbound_person_still_returns_the_bound_branch(world) -> None:
+    # “苗苗或者小明的照片”: 小明 is not in the library. Photos of 苗苗 are a
+    # complete match whatever 小明 turns out to be; nobody else is a candidate.
+    other = {"id": "other", "kind": "entity", "entity_type": "person", "reference": "小明"}
+    plan = _plan(FRIEND, other, expression={"op": "OR", "children": [{"ref": "friend"}, {"ref": "other"}]})
+    result, evaluations = _run(world, plan)
+    assert result.compiled.not_pushed["other"].startswith("condition sits under OR")  # the OR reason is recorded first
+    assert sorted(result.candidate_ids) == [201, 202, 203, 205]  # every photo with 苗苗
+    groups = _groups(evaluations)
+    assert groups[GROUP_MATCHED] == [201, 202, 203, 205] and groups[GROUP_PARTIAL] == []
+    assert result.counts_exact is True
+
+    # With nobody bound the tree is unknown for every photo: nothing is claimed.
+    another = {"id": "another", "kind": "entity", "entity_type": "person", "reference": "小红"}
+    nobody = _plan(other, another, expression={"op": "OR", "children": [{"ref": "other"}, {"ref": "another"}]})
+    empty, no_evaluations = _run(world, nobody)
+    assert empty.candidate_ids == [] and no_evaluations == []
+    assert any("no condition that can be executed" in item for item in empty.warnings)
+
+
 def test_embedding_failure_degrades_explicitly_and_keeps_fact_evidence(world) -> None:
     result, evaluations = _run(world, _plan(TIME_2019, ME, FRIEND, SCENE), failing=True)
     assert result.semantic_available is False
