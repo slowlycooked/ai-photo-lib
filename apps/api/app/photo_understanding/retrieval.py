@@ -53,10 +53,11 @@ from .grounding import PersonObject, resolve_person_objects
 
 logger = logging.getLogger(__name__)
 
-#: ``(field, query_vector, limit) -> {photo_id: similarity}`` over the legacy
-#: composite ``photo_embeddings`` vectors. Injected so the fallback can be
-#: disabled per call and replaced in tests.
-LegacyVectorLookup = Callable[[str, List[float], int], Dict[int, float]]
+#: ``(field, query_vector, limit, allowed_photo_ids) -> {photo_id: similarity}``
+#: over the legacy composite ``photo_embeddings`` vectors. ``allowed_photo_ids``
+#: (``None`` = whole project) keeps the evidence fallback on the candidate set.
+#: Injected so the fallback can be disabled per call and replaced in tests.
+LegacyVectorLookup = Callable[[str, List[float], int, Optional[Sequence[int]]], Dict[int, float]]
 
 #: Over-fetch factor: the facet predicate is applied together with the ANN
 #: ordering, so more neighbours than requested are fetched and then trimmed.
@@ -472,7 +473,7 @@ class SemanticEvidenceService:
                 # No semantic vector for this condition (facet not indexed yet):
                 # fall back to the legacy composite vector, clearly labelled.
                 field = LEGACY_COMPOSITE_FIELDS.get(clause.facet, DEFAULT_LEGACY_COMPOSITE_FIELD)
-                scores = self._legacy_lookup(field, clause_vectors[0][1], limit_per_condition)
+                scores = self._legacy_lookup(field, clause_vectors[0][1], limit_per_condition, allowed_photo_ids)
                 ordered = sorted(scores.items(), key=lambda item: -item[1])[:limit_per_condition]
                 for rank, (photo_id, similarity) in enumerate(ordered, start=1):
                     legacy_hits += 1
@@ -541,10 +542,14 @@ class SemanticEvidenceService:
             result.setdefault(int(photo_id), {}).setdefault(str(facet), []).append([float(value) for value in embedding])
         return result
 
-    def _legacy_similarity_map(self, field: str, vector: Sequence[float]) -> Dict[int, float]:
-        if self._legacy_lookup is None:
+    def _legacy_similarity_map(
+        self, field: str, vector: Sequence[float], photo_ids: Sequence[int]
+    ) -> Dict[int, float]:
+        """Legacy similarity for exactly *photo_ids* (never the whole project)."""
+        if self._legacy_lookup is None or not photo_ids:
             return {}
-        return self._legacy_lookup(field, list(vector), 10**6)
+        ids = [int(value) for value in photo_ids]
+        return self._legacy_lookup(field, list(vector), len(ids), ids)
 
     def evaluate(
         self,
@@ -604,7 +609,7 @@ class SemanticEvidenceService:
                 if structured is None and vector is None and view is not None and clause_vectors:
                     field = LEGACY_COMPOSITE_FIELDS.get(clause.facet, DEFAULT_LEGACY_COMPOSITE_FIELD)
                     if legacy_scores is None:
-                        legacy_scores = self._legacy_similarity_map(field, clause_vectors[0][1])
+                        legacy_scores = self._legacy_similarity_map(field, clause_vectors[0][1], ids)
                     similarity = legacy_scores.get(photo_id)
                     if similarity is not None:
                         vector = evaluate_vector(clause, {route[0]: float(similarity)}, self.thresholds)

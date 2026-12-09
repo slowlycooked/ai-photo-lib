@@ -10,7 +10,7 @@ from __future__ import annotations
 import time
 from dataclasses import dataclass, field
 from datetime import datetime, timezone as dt_timezone
-from typing import Any, Callable, Dict, List, Mapping, Optional
+from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence
 
 from sqlalchemy.orm import Session
 from sqlalchemy.sql import Select
@@ -95,7 +95,9 @@ def build_service_factory(
         lookup = None
         if legacy_fallback:
 
-            def lookup(field: str, vector: List[float], limit: int) -> Dict[int, float]:
+            def lookup(
+                field: str, vector: List[float], limit: int, allowed_photo_ids: Optional[Sequence[int]] = None
+            ) -> Dict[int, float]:
                 return legacy_composite_scores(
                     session,
                     project_id=project_id,
@@ -103,6 +105,7 @@ def build_service_factory(
                     identity=identity,
                     query_vector=vector,
                     limit=limit,
+                    allowed_photo_ids=allowed_photo_ids,
                 )
 
         return SemanticEvidenceService(

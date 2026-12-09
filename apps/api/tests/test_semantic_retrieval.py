@@ -261,7 +261,7 @@ def test_the_general_facet_supplements_when_the_facet_threshold_is_lower(world) 
 def test_unindexed_facet_falls_back_to_labelled_legacy_vectors(world) -> None:
     calls = []
 
-    def legacy_lookup(field, vector, limit):
+    def legacy_lookup(field, vector, limit, allowed_photo_ids=None):
         calls.append(field)
         return {101: 0.7, 108: 0.65}
 
@@ -398,8 +398,8 @@ def test_automatic_binding_caps_a_grounded_relation_at_uncertain(world) -> None:
 def test_evaluate_uses_labelled_legacy_vectors_only_without_structured_or_semantic_evidence(world) -> None:
     lookups = []
 
-    def legacy_lookup(field, vector, limit):
-        lookups.append((field, tuple(round(value, 3) for value in vector[:3])))
+    def legacy_lookup(field, vector, limit, allowed_photo_ids=None):
+        lookups.append((field, tuple(round(value, 3) for value in vector[:3]), limit, allowed_photo_ids))
         return {101: 0.99, 109: 0.7}
 
     clauses = clauses_from_plan({"conditions": [_PLAN["conditions"][3]]})  # activity 放风筝
@@ -411,6 +411,8 @@ def test_evaluate_uses_labelled_legacy_vectors_only_without_structured_or_semant
     assert (evidence[109]["c5"].status, evidence[109]["c5"].sources[0].type) == (MATCHED, "legacy_composite_embedding")
     assert "path, time and GPS" in evidence[109]["c5"].sources[0].detail["limitation"]
     assert lookups and lookups[0][0] == "tag_embedding"
+    # The fallback is computed for the candidates only, never the whole project.
+    assert [(limit, sorted(ids)) for _f, _v, limit, ids in lookups] == [(2, [101, 109])]
 
 
 def test_low_similarity_without_any_evidence_stays_unknown(world) -> None:
