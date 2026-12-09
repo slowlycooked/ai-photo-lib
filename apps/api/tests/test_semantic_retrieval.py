@@ -565,3 +565,43 @@ def test_postgresql_evidence_scores_candidates_in_one_grouped_statement(monkeypa
     assert "photo_semantic_embeddings.embedding," not in sql  # the raw vectors are not selected
     literals = [value for value in compiled.params.values() if isinstance(value, str) and value.startswith("[")]
     assert len(literals) == 2 and all(value.count(",") == DIM - 1 for value in literals)
+
+
+def test_postgresql_recall_sends_every_facet_ranking_in_one_union_statement(monkeypatch) -> None:
+    # R10: one statement per condition; each (facet, query text) keeps its own
+    # ORDER BY ... LIMIT so the per-facet HNSW index still serves it.
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import Query, Session as ORMSession
+    from app.photo_understanding.retrieval import search_semantic_facets_batch
+
+    captured: List[object] = []
+    executed: List[str] = []
+    monkeypatch.setattr(Query, 'all', lambda self: captured.append(self) or [])
+    monkeypatch.setattr(ORMSession, 'execute', lambda self, statement, *args, **kwargs: executed.append(' '.join(str(statement).split())))
+    engine = create_engine("postgresql+psycopg://user:pass@127.0.0.1:1/never")  # never connects
+    db = ORMSession(engine)
+    identity = build_embedding_identity(dict(CFG))
+    first = [0.0] * DIM
+    first[0] = 1.0
+    second = [0.0] * DIM
+    second[1] = 1.0
+    queries = [('scene', first), ('scene', second), ('global', first)]
+    try:
+        assert search_semantic_facets_batch(db, project_id=1, queries=queries, identity=identity, limit=5) == []
+        assert search_semantic_facets_batch(db, project_id=1, queries=[], identity=identity, limit=5) == []
+        with pytest.raises(VectorSpaceMismatchError):
+            search_semantic_facets_batch(db, project_id=1, queries=[('scene', [1.0])], identity=identity, limit=5)
+    finally:
+        db.close()
+        engine.dispose()
+
+    assert len(captured) == 1  # three rankings, one round trip; empty / invalid input issues none
+    assert executed == ['SET LOCAL hnsw.iterative_scan = relaxed_order']
+    compiled = captured[0].statement.compile(dialect=engine.dialect)
+    sql = ' '.join(str(compiled).split())
+    assert sql.count('UNION ALL') == len(queries) - 1
+    assert sql.count('ORDER BY') == len(queries) and sql.count('LIMIT') == len(queries)
+    assert sql.count('<=> CAST(') >= len(queries)
+    assert sql.count('JOIN photo_ai_analysis') == 1
+    assert sql.rindex('LIMIT') < sql.index('JOIN photo_ai_analysis')  # bounded rankings first, join after
+    assert 20 in compiled.params.values()  # 5 neighbours x over-fetch factor 4

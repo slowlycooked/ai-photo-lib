@@ -23,7 +23,7 @@ import math
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
-from sqlalchemy import Float, and_, bindparam, cast, func, literal, text
+from sqlalchemy import Float, Integer, and_, bindparam, cast, func, literal, select, text, union_all
 from sqlalchemy.orm import Session
 from sqlalchemy.types import UserDefinedType
 
@@ -281,6 +281,85 @@ def search_semantic_facets(
     return scored[: int(limit)]
 
 
+def search_semantic_facets_batch(
+    db: Session,
+    *,
+    project_id: int,
+    queries: Sequence[Tuple[str, Sequence[float]]],
+    identity: EmbeddingIdentity,
+    limit: int,
+    allowed_photo_ids: Optional[Sequence[int]] = None,
+) -> List[Tuple[int, str, int, float]]:
+    """Several ``(facet, query_vector)`` rankings → ``[(photo_id, facet, query_index, similarity)]``.
+
+    Each pair is ranked on its own exactly like :func:`search_semantic_facets`
+    (one facet, one distance, its own ``ORDER BY … LIMIT``, so the per-facet
+    HNSW index still serves it). On PostgreSQL the rankings travel as one
+    ``UNION ALL`` statement with one analysis join, instead of one round trip
+    per pair; the index work itself is unchanged. Rows come back grouped by
+    ``query_index`` in input order, best first, at most *limit* per pair.
+    """
+    if not queries or limit <= 0:
+        return []
+    vectors = []
+    for _facet, query_vector in queries:
+        vector = [float(value) for value in query_vector]
+        if len(vector) != identity.dimension:
+            raise VectorSpaceMismatchError(
+                f"query vector has {len(vector)} dimensions, index expects {identity.dimension}"
+            )
+        vectors.append(vector)
+
+    if db.get_bind().dialect.name != "postgresql":
+        return [
+            (photo_id, facet, index, similarity)
+            for index, ((query_facet, _v), vector) in enumerate(zip(queries, vectors))
+            for photo_id, facet, similarity in search_semantic_facets(
+                db,
+                project_id=project_id,
+                facets=(query_facet,),
+                identity=identity,
+                query_vector=vector,
+                limit=limit,
+                allowed_photo_ids=allowed_photo_ids,
+            )
+        ]
+
+    fetch = max(int(limit), min(int(limit) * ANN_OVERFETCH_FACTOR, ANN_OVERFETCH_CAP))
+    branches = []
+    for index, ((facet, _v), vector) in enumerate(zip(queries, vectors)):
+        distance = PhotoSemanticEmbedding.embedding.op("<=>", return_type=Float)(
+            cast(bindparam(f"query_vector_{index}", value=_vector_literal(vector)), PG_VECTOR)
+        )
+        query = db.query(
+            PhotoSemanticEmbedding.photo_id,
+            PhotoSemanticEmbedding.facet,
+            literal(index, Integer).label("query_index"),
+            (literal(1.0, Float) - distance).label("similarity"),
+        ).filter(PhotoSemanticEmbedding.project_id == int(project_id))
+        query = _ready_filter(query, identity).filter(PhotoSemanticEmbedding.facet.in_([facet]))
+        if allowed_photo_ids is not None:
+            query = query.filter(PhotoSemanticEmbedding.photo_id.in_([int(value) for value in allowed_photo_ids]))
+        ranked = query.order_by(distance).limit(fetch).subquery(f"ranked_{index}")
+        branches.append(select(ranked.c.photo_id, ranked.c.facet, ranked.c.query_index, ranked.c.similarity))
+    # Same reason as search_semantic_facets: bounded rankings first, analysis join after.
+    _relaxed_hnsw_scan(db)
+    combined = union_all(*branches).subquery("ranked_facets")
+    rows = _join_ready_analysis(
+        db.query(combined.c.photo_id, combined.c.facet, combined.c.query_index, combined.c.similarity),
+        project_id=project_id,
+        photo_id_column=combined.c.photo_id,
+    ).all()
+    grouped: Dict[int, List[Tuple[int, str, float]]] = {}
+    for photo_id, facet, index, similarity in rows:
+        grouped.setdefault(int(index), []).append((int(photo_id), str(facet), float(similarity)))
+    result: List[Tuple[int, str, int, float]] = []
+    for index in sorted(grouped):
+        for photo_id, facet, similarity in sorted(grouped[index], key=lambda item: -item[2])[: int(limit)]:
+            result.append((photo_id, facet, index, similarity))
+    return result
+
+
 def legacy_composite_scores(
     db: Session,
     *,
@@ -425,20 +504,20 @@ class SemanticEvidenceService:
             # facet → photo → (best similarity, query text)
             per_facet: Dict[str, Dict[int, Tuple[float, str]]] = {}
             clause_hits: List[RetrievalHit] = []
-            for facet in route:
-                for query_text, vector in clause_vectors:
-                    for photo_id, hit_facet, similarity in search_semantic_facets(
-                        self._db,
-                        project_id=self.project_id,
-                        facets=(facet,),
-                        identity=self.identity,
-                        query_vector=vector,
-                        limit=limit_per_condition,
-                        allowed_photo_ids=allowed_photo_ids,
-                    ):
-                        current = per_facet.setdefault(hit_facet, {}).get(photo_id)
-                        if current is None or similarity > current[0]:
-                            per_facet[hit_facet][photo_id] = (similarity, query_text)
+            # One (facet, query text) ranking per pair, sent as one statement.
+            pairs = [(facet, query_text, vector) for facet in route for query_text, vector in clause_vectors]
+            for photo_id, hit_facet, index, similarity in search_semantic_facets_batch(
+                self._db,
+                project_id=self.project_id,
+                queries=[(facet, vector) for facet, _text, vector in pairs],
+                identity=self.identity,
+                limit=limit_per_condition,
+                allowed_photo_ids=allowed_photo_ids,
+            ):
+                query_text = pairs[index][1]
+                current = per_facet.setdefault(hit_facet, {}).get(photo_id)
+                if current is None or similarity > current[0]:
+                    per_facet[hit_facet][photo_id] = (similarity, query_text)
             chosen: List[Tuple[int, str, float, str]] = []
             for photo_id in sorted({pid for facet_hits in per_facet.values() for pid in facet_hits}):
                 # The primary facet has priority per photo; other facets only
