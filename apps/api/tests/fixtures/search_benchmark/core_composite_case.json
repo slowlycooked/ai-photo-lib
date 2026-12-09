@@ -1,0 +1,118 @@
+{
+  "case_id": "core_composite_2019_beach_kite",
+  "query": "2019年我和苗苗在海边放风筝",
+  "now": "2026-12-09T14:00:00",
+  "timezone": "Asia/Shanghai",
+  "self_person_id": "P_SELF",
+  "expected_conditions": [
+    "capture_time",
+    "person:self",
+    "person:苗苗",
+    "scene:海边",
+    "activity:放风筝",
+    "relation:participates_together"
+  ],
+  "expected_logic": "AND",
+  "persons": [
+    {"person_id": "P_SELF", "display_name": "我"},
+    {"person_id": "P_MIAOMIAO", "display_name": "苗苗"}
+  ],
+  "photos": [
+    {
+      "photo_id": "P001",
+      "taken_at": "2019-05-02T10:15:00",
+      "people": ["P_SELF", "P_MIAOMIAO"],
+      "ai": {"caption": "两个人在海边放风筝", "scene_tags": ["海边", "海滩"], "activity_tags": ["放风筝"]},
+      "evidence": {
+        "time": {"status": "matched"},
+        "person:self": {"status": "matched"},
+        "person:苗苗": {"status": "matched"},
+        "scene": {"status": "matched"},
+        "activity": {"status": "matched"},
+        "relation": {"status": "matched", "sources": ["人工标注：两人均手持风筝线并参与放飞"]}
+      },
+      "note": "完整匹配：2019年、我、苗苗，所有条件及共同参与关系均有证据"
+    },
+    {
+      "photo_id": "P002",
+      "taken_at": "2019-05-02T11:00:00",
+      "people": ["P_SELF", "P_MIAOMIAO"],
+      "ai": {"caption": "两人在海边合影", "scene_tags": ["海边"], "activity_tags": []},
+      "evidence": {
+        "time": {"status": "matched"},
+        "person:self": {"status": "matched"},
+        "person:苗苗": {"status": "matched"},
+        "scene": {"status": "matched"},
+        "activity": {"status": "unknown"},
+        "relation": {"status": "unknown"}
+      },
+      "note": "部分匹配：缺少放风筝的活动证据"
+    },
+    {
+      "photo_id": "P003",
+      "taken_at": "2023-08-01T09:30:00",
+      "people": ["P_SELF", "P_MIAOMIAO"],
+      "ai": {"caption": "两个人在海边放风筝", "scene_tags": ["海边"], "activity_tags": ["放风筝"]},
+      "evidence": {
+        "time": {"status": "contradicted", "sources": ["拍摄时间 2023 年，与必要的 2019 年冲突"]},
+        "person:self": {"status": "matched"},
+        "person:苗苗": {"status": "matched"},
+        "scene": {"status": "matched"},
+        "activity": {"status": "matched"},
+        "relation": {"status": "matched"}
+      },
+      "note": "排除：拍摄时间存在明确冲突"
+    },
+    {
+      "photo_id": "P004",
+      "taken_at": "2019-04-14T16:20:00",
+      "people": ["P_SELF", "P_MIAOMIAO"],
+      "ai": {"caption": "两人在海边，远处有人放风筝", "scene_tags": ["海边"], "activity_tags": ["放风筝"]},
+      "evidence": {
+        "time": {"status": "matched"},
+        "person:self": {"status": "matched"},
+        "person:苗苗": {"status": "matched"},
+        "scene": {"status": "matched"},
+        "activity": {"status": "matched"},
+        "relation": {"status": "uncertain", "sources": ["画面中有放风筝的人，但无法确认是这两人"]}
+      },
+      "note": "部分匹配：无法确认两人参与放风筝"
+    },
+    {
+      "photo_id": "P005",
+      "taken_at": "2019-10-03T15:05:00",
+      "people": ["P_SELF", "P_MIAOMIAO"],
+      "ai": {"caption": "两个人在公园的草地上放风筝", "scene_tags": ["公园", "草地"], "activity_tags": ["放风筝"]},
+      "evidence": {
+        "time": {"status": "matched"},
+        "person:self": {"status": "matched"},
+        "person:苗苗": {"status": "matched"},
+        "scene": {"status": "contradicted", "sources": ["人工确认：场景为公园草地，不是海边"]},
+        "activity": {"status": "matched"},
+        "relation": {"status": "uncertain"}
+      },
+      "note": "排除：经人工确认场景不符合"
+    },
+    {
+      "photo_id": "P006",
+      "taken_at": null,
+      "taken_at_source": "none",
+      "people": ["P_SELF"],
+      "ai": {"caption": "人物在海边放风筝", "scene_tags": ["海边"], "activity_tags": ["放风筝"]},
+      "evidence": {
+        "time": {"status": "unknown"},
+        "person:self": {"status": "matched"},
+        "person:苗苗": {"status": "unknown", "sources": ["部分人脸未识别"]},
+        "scene": {"status": "matched"},
+        "activity": {"status": "matched"},
+        "relation": {"status": "unknown"}
+      },
+      "note": "部分匹配：视觉相关，但时间和部分人物证据缺失"
+    }
+  ],
+  "expected_groups": {
+    "matched": ["P001"],
+    "partial_match": ["P002", "P004", "P006"],
+    "excluded": ["P003", "P005"]
+  }
+}
