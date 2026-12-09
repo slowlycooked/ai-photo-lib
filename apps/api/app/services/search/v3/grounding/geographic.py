@@ -26,6 +26,11 @@ LOCATION_COLUMNS = (
 )
 
 
+def escape_like(text: str) -> str:
+    """Escape SQL LIKE wildcards so a reference is matched literally."""
+    return str(text).replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
 def place_aliases(reference: str) -> List[str]:
     text = str(reference or "").strip()
     if not text:

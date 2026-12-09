@@ -5,16 +5,20 @@ import dataclasses
 from datetime import datetime
 from typing import Dict, Optional
 
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
+from .....models.photo import Photo
 from ..contracts import EntityCondition, MetadataCondition, QueryPlanV3, TemporalSpec
 from ..limits import METADATA_FIELDS
 from .contracts import GroundedQueryPlan, GroundingResult, GroundingStatus
-from .geographic import library_location_evidence
+from .geographic import escape_like, library_location_evidence
 from .person import SelfPersonResolver, find_named_persons, is_self_reference, resolve_self_person
 from .temporal import resolve_temporal
 
 DEFAULT_TIMEZONE = "Asia/Shanghai"
+#: Metadata text fields whose values are bound against what the library stores.
+LIBRARY_TEXT_FIELDS = ("camera_make", "camera_model")
 
 
 class GroundingService:
@@ -155,6 +159,8 @@ class GroundingService:
     def _ground_metadata(self, condition: MetadataCondition, now: datetime) -> GroundingResult:
         spec = METADATA_FIELDS.get(condition.field)
         if spec is None or spec.value_type != "temporal":
+            if condition.field in LIBRARY_TEXT_FIELDS:
+                return self._ground_library_text(condition)
             return GroundingResult(
                 condition.id, GroundingStatus.NOT_APPLICABLE, reason="deterministic_fact"
             )
@@ -175,4 +181,63 @@ class GroundingService:
             evidence_source="calendar",
             confidence=1.0 if not resolved.recurring else 0.9,
             reason="calendar_arithmetic",
+        )
+
+    def _ground_library_text(self, condition: MetadataCondition) -> GroundingResult:
+        """Bind a stored-value reference (a camera) to the columns that hold it.
+
+        The user says a product name; the library stores a make and a model.
+        The binding only reports which stored columns actually contain the
+        reference. An exclusion (``ne``) is not bound: the value is allowed to
+        be absent from the library.
+        """
+        values = condition.value if isinstance(condition.value, (list, tuple)) else [condition.value]
+        references = [str(item).strip() for item in values if str(item or "").strip()]
+        operator = str(condition.operator or "contains").strip().lower()
+        if operator not in {"contains", "eq", "in"}:
+            return GroundingResult(
+                condition.id, GroundingStatus.NOT_APPLICABLE, reason="exclusion_is_evaluated_on_stored_values"
+            )
+        if self._db is None or self._project_id is None:
+            return GroundingResult(
+                condition.id, GroundingStatus.UNKNOWN, resolved_value={"references": references}, reason="no_database"
+            )
+        columns: Dict[str, bool] = {}
+        matched = 0
+        for column in LIBRARY_TEXT_FIELDS:
+            conditions = [
+                getattr(Photo, column).ilike(f"%{escape_like(item)}%", escape="\\") for item in references
+            ]
+            if not conditions:
+                continue
+            count = int(
+                self._db.query(func.count(Photo.id))
+                .filter(
+                    Photo.project_id == self._project_id,
+                    Photo.deleted_at.is_(None),
+                    or_(*conditions),
+                )
+                .scalar()
+                or 0
+            )
+            columns[column] = count > 0
+            matched = max(matched, count)
+        bound = [column for column, hit in columns.items() if hit]
+        value = {"references": references, "columns": bound, "matched_photo_count": matched}
+        if bound:
+            return GroundingResult(
+                condition.id,
+                GroundingStatus.RESOLVED,
+                resolved_value=value,
+                evidence_source="photo_camera_columns",
+                confidence=0.9,
+                reason="library_value_evidence",
+            )
+        return GroundingResult(
+            condition.id,
+            GroundingStatus.UNVERIFIED,
+            resolved_value=value,
+            evidence_source="photo_camera_columns",
+            confidence=0.3,
+            reason="no_library_value_evidence",
         )

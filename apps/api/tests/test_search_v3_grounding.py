@@ -343,9 +343,23 @@ def test_grounding_never_modifies_the_plan_or_its_expression() -> None:
 
 
 def test_non_time_metadata_is_a_deterministic_fact() -> None:
-    condition = {"id": "c1", "kind": "metadata", "field": "camera_make", "operator": "contains", "value": "iPhone"}
-    result = _ground(None, _plan([condition])).result_for("c1")
+    fact = {"id": "c1", "kind": "metadata", "field": "iso", "operator": "gte", "value": 100}
+    result = _ground(None, _plan([fact])).result_for("c1")
     assert result.status == GroundingStatus.NOT_APPLICABLE and result.reason == "deterministic_fact"
+
+
+def test_camera_value_without_a_database_is_unknown_not_unverified() -> None:
+    camera = {"id": "c1", "kind": "metadata", "field": "camera_make", "operator": "contains", "value": "iPhone"}
+    result = _ground(None, _plan([camera])).result_for("c1")
+    assert result.status == GroundingStatus.UNKNOWN and result.reason == "no_database"
+    assert result.resolved_value == {"references": ["iPhone"]}
+
+
+def test_camera_exclusion_is_not_bound() -> None:
+    camera = {"id": "c1", "kind": "metadata", "field": "camera_model", "operator": "ne", "value": "iPhone"}
+    result = _ground(None, _plan([camera])).result_for("c1")
+    assert result.status == GroundingStatus.NOT_APPLICABLE
+    assert result.reason == "exclusion_is_evaluated_on_stored_values"
 
 
 @pytest.mark.parametrize("status", list(GroundingStatus))
