@@ -1,7 +1,7 @@
 """Photo Understanding V3: evidence persistence and multi-facet semantic index
 
 Revision ID: 046_photo_understanding_v3
-Revises: 044_add_scan_fingerprints
+Revises: 045_add_project_tag_counts
 Create Date: 2026-12-09
 
 Design: Design-document/photo-understanding-v3.md
@@ -32,7 +32,7 @@ from pgvector.sqlalchemy import Vector
 from sqlalchemy.dialects import postgresql
 
 revision: str = "046_photo_understanding_v3"
-down_revision: Union[str, None] = "044_add_scan_fingerprints"
+down_revision: Union[str, None] = "045_add_project_tag_counts"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

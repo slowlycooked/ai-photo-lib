@@ -127,6 +127,10 @@ class Settings(BaseSettings):
     preview_cache_max_age_days: int = 90
     preview_cache_cleanup_check_interval_seconds: int = 86400
     library_scan_scheduler_check_interval_seconds: int = 60
+    # Minimum spacing between two background rebuilds of the precomputed tag
+    # counts for the same project (requests arriving sooner keep serving the
+    # stored rows). See project_tag_counts_service.
+    tag_counts_rebuild_min_interval_seconds: int = 30
     # Path prefix for model files used in .env variable expansion by svc.sh; not read by the API.
     ai_photo_lib_model_root: str = ""
     # Comma-separated list of allowed CORS origins.

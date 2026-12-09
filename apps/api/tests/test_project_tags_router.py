@@ -1,136 +1,133 @@
 from __future__ import annotations
 
-from concurrent.futures import ThreadPoolExecutor
-import threading
+from types import SimpleNamespace
 
 import pytest
 
 import app.routers.project_tags as project_tags_router
-from app.routers.project_tags import _count_tag_groups, project_tags
+from app.routers.project_tags import TAG_COUNT_LIMIT, project_tags
+from app.schemas.tags import TagCount
+from app.services.project_tag_counts_service import empty_tag_groups
 
 
-def setup_function():
-    with project_tags_router._TAG_GROUP_CACHE_LOCK:
-        project_tags_router._TAG_GROUP_CACHE.clear()
+class FakeState:
+    def __init__(self, *, dirty_epoch: int, built_epoch: int):
+        self.dirty_epoch = dirty_epoch
+        self.built_epoch = built_epoch
+        self.built_at = None
+        self.built_duration_ms = None
+        self.built_row_count = None
+        self.last_error = None
 
 
-class FakeResult:
-    def __init__(self, rows):
-        self._rows = rows
+class FakeRefresher:
+    def __init__(self):
+        self.requests: list[int] = []
 
-    def fetchall(self):
-        return self._rows
-
-
-class FakeSession:
-    def __init__(self, rows):
-        self.rows = rows
-        self.executions = []
-
-    def execute(self, statement, params):
-        self.executions.append((str(statement), params))
-        return FakeResult(self.rows)
+    def request_rebuild(self, project_id: int) -> bool:
+        self.requests.append(project_id)
+        return True
 
 
-def test_count_tag_groups_groups_all_categories_from_one_query():
-    db = FakeSession(
-        [
-            ("scene_tags", "beach", 4),
-            ("scene_tags", "city", 2),
-            ("object_tags", "camera", 3),
-            ("location_clues", "shanghai", 1),
-        ]
+def _install(monkeypatch, *, state, rows=None):
+    calls = {"rebuild": [], "load": [], "state": []}
+
+    def fake_get_state(db, project_id):
+        calls["state"].append(project_id)
+        return state
+
+    def fake_rebuild(db, project_id):
+        calls["rebuild"].append(project_id)
+        return FakeState(dirty_epoch=0, built_epoch=0)
+
+    def fake_load(db, project_id, *, limit):
+        calls["load"].append((project_id, limit))
+        groups = empty_tag_groups()
+        for category, tag, count in rows or []:
+            groups[category].append(TagCount(tag=tag, count=count))
+        return groups
+
+    refresher = FakeRefresher()
+    monkeypatch.setattr(project_tags_router, "get_tag_count_state", fake_get_state)
+    monkeypatch.setattr(project_tags_router, "rebuild_project_tag_counts", fake_rebuild)
+    monkeypatch.setattr(project_tags_router, "load_top_tag_counts", fake_load)
+    monkeypatch.setattr(project_tags_router, "tag_counts_refresher", refresher)
+    return calls, refresher
+
+
+def test_never_built_project_is_rebuilt_inline_once(monkeypatch):
+    calls, refresher = _install(
+        monkeypatch,
+        state=None,
+        rows=[("scene_tags", "beach", 4), ("location_clues", "shanghai", 1)],
     )
 
-    groups = _count_tag_groups(db, project_id=7, limit=20)
+    response = project_tags(project_id=7, project=object(), db=object())
 
-    assert len(db.executions) == 1
-    statement, params = db.executions[0]
-    assert params == {"pid": 7, "limit": 20}
-    assert "ROW_NUMBER() OVER (PARTITION BY category" in statement
-    assert "CROSS JOIN LATERAL" in statement
-    assert groups["scene_tags"][0].tag == "beach"
-    assert groups["scene_tags"][0].count == 4
-    assert groups["scene_tags"][1].tag == "city"
-    assert groups["object_tags"][0].tag == "camera"
-    assert groups["location_clues"][0].tag == "shanghai"
-    assert groups["activity_tags"] == []
-
-
-def test_project_tags_response_uses_grouped_counts():
-    db = FakeSession(
-        [
-            ("scene_tags", "night", 5),
-            ("search_keywords", "neon", 3),
-        ]
-    )
-
-    response = project_tags(project_id=9, project=object(), db=db)
-
-    assert len(db.executions) == 1
-    assert response.scene_tags[0].tag == "night"
-    assert response.search_keywords[0].count == 3
+    assert calls["rebuild"] == [7]
+    assert refresher.requests == []
+    assert calls["load"] == [(7, TAG_COUNT_LIMIT)]
+    assert response.scene_tags[0].tag == "beach"
+    assert response.scene_tags[0].count == 4
+    assert response.location_clues[0].tag == "shanghai"
     assert response.object_tags == []
+    assert response.activity_tags == []
+    assert response.quality_tags == []
+    assert response.search_keywords == []
 
 
-def test_project_tags_reuses_cached_counts_until_project_epoch_changes(monkeypatch):
-    epoch = 4
-    monkeypatch.setattr(
-        project_tags_router,
-        "get_project_search_cache_epoch",
-        lambda db, project_id: epoch,
+def test_state_row_with_negative_built_epoch_counts_as_never_built(monkeypatch):
+    calls, refresher = _install(
+        monkeypatch, state=FakeState(dirty_epoch=12, built_epoch=-1), rows=[]
     )
-    db = FakeSession([("scene_tags", "night", 5)])
 
-    first = project_tags(project_id=11, project=object(), db=db)
-    db.rows = [("scene_tags", "day", 2)]
-    cached = project_tags(project_id=11, project=object(), db=db)
+    project_tags(project_id=3, project=object(), db=object())
 
-    assert len(db.executions) == 1
-    assert first.scene_tags[0].tag == "night"
-    assert cached.scene_tags[0].tag == "night"
-
-    epoch = 5
-    refreshed = project_tags(project_id=11, project=object(), db=db)
-
-    assert len(db.executions) == 2
-    assert refreshed.scene_tags[0].tag == "day"
+    assert calls["rebuild"] == [3]
+    assert refresher.requests == []
 
 
-def test_concurrent_cold_requests_share_one_tag_aggregation(monkeypatch):
-    barrier = threading.Barrier(4)
-    local = threading.local()
-    get_cached = project_tags_router._get_cached_tag_groups
+def test_fresh_project_is_served_from_stored_counts_without_rebuild(monkeypatch):
+    calls, refresher = _install(
+        monkeypatch,
+        state=FakeState(dirty_epoch=5, built_epoch=5),
+        rows=[("search_keywords", "neon", 9)],
+    )
 
-    def synchronized_cache_read(key):
-        cached = get_cached(key)
-        if not getattr(local, "checked", False):
-            local.checked = True
-            barrier.wait(timeout=5)
-        return cached
+    response = project_tags(project_id=11, project=object(), db=object())
 
-    monkeypatch.setattr(project_tags_router, "_get_cached_tag_groups", synchronized_cache_read)
-    monkeypatch.setattr(project_tags_router, "get_project_search_cache_epoch", lambda db, pid: 1)
-    db = FakeSession([("scene_tags", "night", 5)])
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        results = list(pool.map(lambda _: project_tags(project_id=11, project=object(), db=db), range(4)))
-
-    assert len(db.executions) == 1
-    assert all(result.scene_tags[0].count == 5 for result in results)
+    assert calls["rebuild"] == []
+    assert refresher.requests == []
+    assert calls["state"] == [11]
+    assert response.search_keywords[0].count == 9
 
 
-def test_failed_tag_aggregation_allows_retry(monkeypatch):
-    count_groups = project_tags_router._count_tag_groups
+def test_stale_project_serves_stored_rows_and_schedules_background_rebuild(monkeypatch):
+    calls, refresher = _install(
+        monkeypatch,
+        state=FakeState(dirty_epoch=73243, built_epoch=73200),
+        rows=[("object_tags", "camera", 3)],
+    )
 
-    def fail(*args, **kwargs):
-        raise RuntimeError("temporary query failure")
+    response = project_tags(project_id=4, project=object(), db=object())
 
-    monkeypatch.setattr(project_tags_router, "_count_tag_groups", fail)
-    db = FakeSession([("scene_tags", "night", 5)])
-    with pytest.raises(RuntimeError, match="temporary query failure"):
-        project_tags_router._load_tag_groups(db, (11, 1, 100))
-    assert not project_tags_router._TAG_GROUP_INFLIGHT
-    monkeypatch.setattr(project_tags_router, "_count_tag_groups", count_groups)
-    result = project_tags_router._load_tag_groups(db, (11, 1, 100))
-    assert result["scene_tags"][0].count == 5
-    assert len(db.executions) == 1
+    assert calls["rebuild"] == []
+    assert refresher.requests == [4]
+    assert response.object_tags[0].tag == "camera"
+
+
+def test_router_refresher_uses_the_configured_min_interval():
+    from app.config import settings
+    from app.services.project_tag_counts_service import TagCountsBackgroundRefresher
+
+    refresher = project_tags_router.tag_counts_refresher
+    assert isinstance(refresher, TagCountsBackgroundRefresher)
+    assert refresher.min_interval_seconds == settings.tag_counts_rebuild_min_interval_seconds
+
+
+def test_response_schema_keeps_location_clues_optional_default():
+    # Guards the contract other clients may rely on: the field is optional with
+    # an empty default even if a category is absent from the stored rows.
+    response = project_tags_router.TagsResponse(**empty_tag_groups())
+    assert response.location_clues == []
+    assert SimpleNamespace(**response.model_dump()).scene_tags == []

@@ -89,13 +89,13 @@ def downgrade_sql(migration) -> str:
     return _render(migration, "downgrade")
 
 
-def test_migration_is_the_single_head_chained_after_044() -> None:
+def test_migration_is_the_single_head_chained_after_045() -> None:
     config = Config(str(_API_ROOT / "alembic.ini"))
     config.set_main_option("script_location", str(_API_ROOT / "alembic"))
     script = ScriptDirectory.from_config(config)
 
     assert script.get_heads() == ["046_photo_understanding_v3"]
-    assert script.get_revision("046_photo_understanding_v3").down_revision == "044_add_scan_fingerprints"
+    assert script.get_revision("046_photo_understanding_v3").down_revision == "045_add_project_tag_counts"
 
 
 def test_upgrade_adds_analysis_lifecycle_columns(upgrade_sql: str) -> None:
