@@ -10,11 +10,11 @@
 - 未完成：**Milestone 7** 的数据侧（真实库的分析结果仍是旧契约，没有对象—人物绑定，关系条件没有证据来源）；**Milestone 6** 的质量指标（需要标注）与保留集的引擎层实测（等改动冻结后只跑一次）；**Milestone 9** 旧代码收敛。
 - **线上没有变化**：运行中的 API 与前端使用主检出，主检出里没有 V3 代码；分支代码未部署，没有重启任何服务。合并之后 V3 仍是选用的：`search_engine_version` 默认 `v2`。
 
-## 测试证据（2026-12-09，`058a9a0`）
+## 测试证据（2026-12-09，`ffab69a`）
 
 | 范围 | 结果 |
 | --- | --- |
-| 后端全量套件 | **1242 通过，2 失败**（约 15 秒）。命令：`cd apps/api && AUTH_ENABLED=0 .venv/bin/python -m pytest -q` |
+| 后端全量套件 | **1244 通过，2 失败**（约 15 秒）。命令：`cd apps/api && AUTH_ENABLED=0 .venv/bin/python -m pytest -q`（worktree 没有 `.venv`，用主检出的解释器，代码从 worktree 导入） |
 | V3 测试 | **192 通过**：契约 20、planner 27、grounding 28、架构边界 4、benchmark 24 + 完整模式 4、事实证据 11、执行 19、三值逻辑与分组 16、引擎 17、API 10、reranker 12 |
 | Web 前端 | `tsc --noEmit` 通过；vitest **192 通过**（33 个文件） |
 | Mobile-web | `tsc --noEmit` 通过 |
@@ -117,7 +117,9 @@
 | 一次搜索的时间预算 | Implemented | 从搜索开始计；执行阶段始终有 `execution_min_seconds`（默认 5 秒）的保底窗口；嵌入调用受预算约束 |
 | SQL N+1 守护 | Implemented（测试） | 6 个与 45 个候选都是 14 条语句 |
 | 范围溢出与候选预算 | Implemented | 见架构说明 11.3；真实库只读核查通过 |
-| 语义证据评估耗时 | **待优化** | 真实库上 1387 个候选的语义证据耗时 6.2 秒（约 4.5 毫秒 / 张），候选预算 2000 时最坏约 9 秒 |
+| 语义证据评估耗时 | 已改（`ccfd30b`）；**真实库耗时 NOT RUN** | 修改前：真实库 1387 个候选 6.2 秒（约 4.5 毫秒 / 张）。现在 PostgreSQL 上每个条件一条 `GROUP BY photo_id, facet` 的 `max(1 - (embedding <=> v))` 语句，向量不再拉回 Python；SQLite 保留 Python 路径供测试。守护测试只验证 SQL 形状 |
+| legacy 兜底范围 | 已改（`785b8b9`） | 证据阶段的 legacy 兜底只对候选照片计算（此前以 `limit=10**6`、不带候选过滤扫全项目） |
+| 召回 SQL 往返 | 已改（`ffab69a`）；**真实库耗时与执行计划 NOT RUN** | 同一条件的全部（facet × 查询文本）排序合成一条 `UNION ALL`，每个分支仍各自 `ORDER BY … LIMIT`（per-facet HNSW 可用），分析表 join 只做一次。省的是往返与重复 join，索引扫描次数不变 |
 | per-facet HNSW 排序 | 已在 `main` 修复（`4fddf5f`） | 已合入分支；线上 API 未重启，尚未生效 |
 
 ## Milestone 6 — 真实数据对比
