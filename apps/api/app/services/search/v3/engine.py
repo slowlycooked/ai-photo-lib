@@ -190,9 +190,14 @@ class V3SearchEngine:
         ).ground(plan, now=now)
         latencies["grounding"] = _ms(mark, self._clock)
 
-        # 3. Execute and collect evidence, inside one time budget.
+        # 3. Execute and collect evidence, inside one time budget. The budget
+        #    is counted from the start of the search and the planner lives in
+        #    it, but the planner has its own timeout and may use the budget up
+        #    or time out after it: execution still gets a short guaranteed
+        #    window, otherwise the degraded retrieval could never run.
         mark = self._clock()
-        deadline = started + float(self._settings.execution_timeout_seconds)
+        budget_end = started + float(self._settings.execution_timeout_seconds)
+        deadline = max(budget_end, mark + float(self._settings.execution_min_seconds))
         execution = V3Executor(
             self._db,
             project_id=self._project_id,
@@ -242,6 +247,9 @@ class V3SearchEngine:
                 evaluations=[item for item in evaluations if item.photo_id in top_ids],
                 policy=policy,
                 texts_by_photo=self._texts_for(top_ids),
+                # Refinement is optional: it only uses what is left of the
+                # budget itself, never the window guaranteed to retrieval.
+                deadline=budget_end,
             )
             refined = {item.photo_id: item for item in reranked.evaluations}
             evaluations = [refined.get(item.photo_id, item) for item in evaluations]

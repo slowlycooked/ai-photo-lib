@@ -1,11 +1,13 @@
 """Optional reranker: a text model may only refine relations that are still unknown."""
 from __future__ import annotations
 
+import dataclasses
 import json
 from typing import List
 
 import pytest
 
+import test_search_v3_engine as eng
 import test_search_v3_execution as base
 from app.photo_understanding.evidence import CONTRADICTED, MATCHED, UNKNOWN
 from app.services.search.v3 import planner as pl
@@ -159,3 +161,70 @@ def test_engine_only_sends_the_best_candidates_and_reports_the_calls(world) -> N
     assert outcome.reranking["calls"] == outcome.reranking["candidates"] == 2
     assert outcome.matched_ids == []  # uncertain relations do not make a complete match
     assert 201 in outcome.partial_ids
+
+
+class TimedVerdictTransport:
+    """Answers a supported verdict after ``seconds`` and records what each call was allowed."""
+
+    def __init__(self, clock: eng.ManualClock, seconds: float = 1.0) -> None:
+        self._clock = clock
+        self._seconds = seconds
+        self.calls: List[dict] = []
+
+    def __call__(self, **kwargs):
+        self.calls.append(dict(kwargs))
+        self._clock.advance(self._seconds)
+        return pl.PlannerTransportResult(
+            text=json.dumps(SUPPORTED, ensure_ascii=False), latency_ms=int(self._seconds * 1000), finish_reason="stop"
+        )
+
+
+def _verifier(clock, transport, **options):
+    return LLMTextVerifier(transport=transport, planner_settings=PLANNER_SETTINGS, clock=clock, **options)
+
+
+def test_the_verifier_stops_at_the_deadline_and_caps_every_call_to_the_time_left(world) -> None:
+    parsed, grounded, evaluations = _evaluations(world, RELATION_PLAN)
+    clock = eng.ManualClock()
+    transport = TimedVerdictTransport(clock)
+    texts = {item.photo_id: "caption: 两个人在海边放风筝" for item in evaluations}
+    outcome = _verifier(clock, transport, timeout_seconds=8).refine(
+        plan=parsed, grounded=grounded, evaluations=evaluations, policy=PartialMatchPolicy(), texts_by_photo=texts,
+        deadline=clock.now + 2.5,
+    )
+    assert outcome.info["candidates"] >= 4
+    assert [call["timeout_seconds"] for call in transport.calls] == pytest.approx([2.5, 1.5, 0.5])
+    assert len(transport.calls) == 3  # a call costs one second: a fourth would end after the deadline
+    assert outcome.info["stopped"] == "deadline" and outcome.info["upgraded"] == 3
+    assert len(outcome.evaluations) == len(evaluations)  # the unverified photos are handed back as they were
+
+
+def test_no_model_call_is_started_once_the_deadline_has_passed(world) -> None:
+    parsed, grounded, evaluations = _evaluations(world, RELATION_PLAN)
+    clock = eng.ManualClock()
+    transport = TimedVerdictTransport(clock)
+    texts = {item.photo_id: "caption: 两个人在海边放风筝" for item in evaluations}
+    outcome = _verifier(clock, transport).refine(
+        plan=parsed, grounded=grounded, evaluations=evaluations, policy=PartialMatchPolicy(), texts_by_photo=texts,
+        deadline=clock.now,
+    )
+    assert transport.calls == [] and outcome.info["stopped"] == "deadline"
+    assert outcome.info["upgraded"] == 0 and outcome.evaluations == evaluations
+
+
+@pytest.mark.parametrize("planner_seconds, expected_calls", [(0.1, 2), (16.0, 0)])
+def test_the_engine_only_reranks_with_time_left_in_the_budget(world, planner_seconds, expected_calls) -> None:
+    clock = eng.ManualClock()
+    transport = TimedVerdictTransport(clock)
+    engine = V3SearchEngine(
+        world["db"], project_id=1,
+        settings=dataclasses.replace(base.V3SearchSettings(), reranker_mode="llm_text_verifier", reranker_top_k=2),
+        planner=pl.V3QueryPlanner(transport=eng.TimedTransport(clock, RELATION_PLAN, seconds=planner_seconds)),
+        planner_settings=PLANNER_SETTINGS, embed_cfg=base.CFG, now=base.NOW, self_person_resolver=lambda project_id: 15,
+        embed_fn=world["embedder"], legacy_fallback=False, clock=clock, reranker=_verifier(clock, transport),
+    )
+    outcome = engine.search("q")
+    assert outcome.reranking["candidates"] == 2
+    assert outcome.reranking["calls"] == len(transport.calls) == expected_calls
+    # A planner that used up the budget leaves the guaranteed window to retrieval, not to reranking.
+    assert outcome.reranking.get("stopped") == ("deadline" if expected_calls == 0 else None)

@@ -270,6 +270,14 @@ def test_invalid_engine_version_is_rejected_when_saved() -> None:
     assert any("candidate_budget" in note for note in notes) and any("retriever_top_k" in note for note in notes)
 
 
+def test_the_guaranteed_execution_window_is_bounded_and_stays_below_the_budget() -> None:
+    defaults, notes = settings_from_mapping({})
+    assert (defaults.execution_timeout_seconds, defaults.execution_min_seconds) == (15.0, 5.0) and notes == []
+    settings, notes = settings_from_mapping({"execution_min_seconds": 99, "execution_timeout_seconds": 4})
+    assert (settings.execution_timeout_seconds, settings.execution_min_seconds) == (4.0, 2.0)
+    assert any("clamped" in note for note in notes) and any("must be below" in note for note in notes)
+
+
 def test_effective_settings_expose_the_engine_choice(api, world) -> None:
     _set_engine(world["db"], "v3", {"retriever_top_k": 20})
     response = api.get("/projects/1/settings/effective")

@@ -7,7 +7,7 @@ never override structured facts or turn a contradiction into a match.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Mapping
+from typing import Any, Dict, List, Mapping, Optional
 
 from ..contracts import QueryPlanV3
 from ..evidence import PartialMatchPolicy, PhotoEvaluation
@@ -23,7 +23,11 @@ class RerankOutcome:
 
 
 class Reranker:
-    """Base: does nothing and says so."""
+    """Base: does nothing and says so.
+
+    ``deadline`` is the end of the search's time budget, on the engine's
+    clock. A reranker must not start a model call once it has passed.
+    """
 
     name = RERANKER_NONE
 
@@ -35,6 +39,7 @@ class Reranker:
         evaluations: List[PhotoEvaluation],
         policy: PartialMatchPolicy,
         texts_by_photo: Mapping[int, str],
+        deadline: Optional[float] = None,
     ) -> RerankOutcome:
         return RerankOutcome(list(evaluations), {"mode": self.name, "candidates": 0, "upgraded": 0})
 

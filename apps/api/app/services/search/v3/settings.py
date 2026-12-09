@@ -36,7 +36,12 @@ class V3SearchSettings:
     retriever_top_k: int = 50
     scope_limit: int = 5000
     retrieval_concurrency: int = 4
+    #: Budget for one whole search, counted from its start; the planner lives in it.
     execution_timeout_seconds: float = 15.0
+    #: Execution always gets at least this long, even when the planner used up
+    #: the whole budget or timed out. Without it a timed-out planner would
+    #: leave no time at all for the degraded retrieval and no photo is found.
+    execution_min_seconds: float = 5.0
     match_similarity: float = 0.62
     uncertain_similarity: float = 0.42
     partial_min_positive_leaves: int = 1
@@ -83,6 +88,7 @@ _LIMITS: Dict[str, Tuple[float, float]] = {
     "scope_limit": (100, 50000),
     "retrieval_concurrency": (1, 16),
     "execution_timeout_seconds": (1.0, 120.0),
+    "execution_min_seconds": (1.0, 30.0),
     "match_similarity": (-1.0, 1.0),
     "uncertain_similarity": (-1.0, 1.0),
     "partial_min_positive_leaves": (1, 64),
@@ -96,7 +102,7 @@ _LIMITS: Dict[str, Tuple[float, float]] = {
 _INT_FIELDS = frozenset(
     name
     for name in _LIMITS
-    if name not in {"execution_timeout_seconds", "match_similarity", "uncertain_similarity", "partial_min_leaf_coverage", "unknown_prior"}
+    if name not in {"execution_timeout_seconds", "execution_min_seconds", "match_similarity", "uncertain_similarity", "partial_min_leaf_coverage", "unknown_prior"}
 )
 _WEIGHT_LIMITS: Dict[str, Tuple[float, float]] = {
     "required_strength": (0.0, 1.0),
@@ -158,6 +164,10 @@ def settings_from_mapping(mapping: Optional[Mapping[str, Any]]) -> Tuple[V3Searc
     if settings.uncertain_similarity >= settings.match_similarity:
         notes.append("uncertain_similarity must be below match_similarity, defaults kept")
         settings = dataclasses.replace(settings, uncertain_similarity=0.42, match_similarity=0.62)
+    if settings.execution_min_seconds >= settings.execution_timeout_seconds:
+        kept = round(settings.execution_timeout_seconds / 2, 1)
+        notes.append(f"execution_min_seconds must be below execution_timeout_seconds, using {kept:g}")
+        settings = dataclasses.replace(settings, execution_min_seconds=kept)
     return settings, notes
 
 

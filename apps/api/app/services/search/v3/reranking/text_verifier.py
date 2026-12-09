@@ -97,6 +97,7 @@ class LLMTextVerifier(Reranker):
         evaluations: List[PhotoEvaluation],
         policy: PartialMatchPolicy,
         texts_by_photo: Mapping[int, str],
+        deadline: Optional[float] = None,
     ) -> RerankOutcome:
         relations = relation_targets(plan)
         info: Dict[str, Any] = {
@@ -121,7 +122,11 @@ class LLMTextVerifier(Reranker):
         info["candidates"] = len(targets)
         refined: Dict[int, PhotoEvaluation] = {}
         for evaluation in targets:
-            verdicts = self._ask(plan, relations, texts_by_photo.get(evaluation.photo_id, ""), info)
+            if deadline is not None and self._clock() >= deadline:
+                # The photos that were not verified keep their unknown evidence.
+                info["stopped"] = "deadline"
+                break
+            verdicts = self._ask(plan, relations, texts_by_photo.get(evaluation.photo_id, ""), info, deadline)
             if verdicts is None:
                 continue
             evidence = dict(evaluation.evidence)
@@ -166,6 +171,7 @@ class LLMTextVerifier(Reranker):
         relations: List[RelationCondition],
         text: str,
         info: Dict[str, Any],
+        deadline: Optional[float] = None,
     ) -> Optional[Dict[str, Dict[str, Any]]]:
         digest = str(text or "").strip()[:MAX_TEXT_LENGTH]
         user_prompt = (
@@ -175,6 +181,10 @@ class LLMTextVerifier(Reranker):
             + digest
         )
         info["calls"] += 1
+        timeout = self._timeout
+        if deadline is not None:
+            # Never ask for more time than the search has left.
+            timeout = max(0.5, min(timeout, deadline - self._clock()))
         try:
             result = self._transport(
                 endpoint_url=str(self._settings.get("endpoint_url") or ""),
@@ -185,7 +195,7 @@ class LLMTextVerifier(Reranker):
                 temperature=0.0,
                 top_p=0.8,
                 max_tokens=self._max_tokens,
-                timeout_seconds=self._timeout,
+                timeout_seconds=timeout,
                 json_schema=None,
             )
         except Exception:  # noqa: BLE001 - an unavailable verifier leaves the evidence unknown
@@ -225,6 +235,7 @@ class VisionVerifier(Reranker):
         evaluations: List[PhotoEvaluation],
         policy: PartialMatchPolicy,
         texts_by_photo: Mapping[int, str],
+        deadline: Optional[float] = None,
     ) -> RerankOutcome:
         return RerankOutcome(list(evaluations), {"mode": self.name, "status": "not_implemented", "candidates": 0, "upgraded": 0})
 

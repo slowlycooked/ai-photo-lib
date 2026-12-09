@@ -265,3 +265,114 @@ def test_debug_trace_explains_the_search_and_limits_evidence(world) -> None:
     assert trace["evidence_sample"][0]["evidence"]["scene"]["status"] == "matched"
     without = build_debug(outcome, trace_id="t2")
     assert "evidence_sample" not in without
+
+
+# ── Time budget ─────────────────────────────────────────────────────────────
+
+
+class ManualClock:
+    """The engine's clock, moved forward by hand."""
+
+    def __init__(self, now: float = 1000.0) -> None:
+        self.now = now
+
+    def __call__(self) -> float:
+        return self.now
+
+    def advance(self, seconds: float) -> None:
+        self.now += seconds
+
+
+class TimedTransport:
+    """A planner answer that costs ``seconds`` of the search, or times out after them."""
+
+    def __init__(self, clock: ManualClock, plan: dict, seconds: float, *, timed_out: bool = False) -> None:
+        self._clock = clock
+        self._plan = plan
+        self._seconds = seconds
+        self._timed_out = timed_out
+        self.calls: List[dict] = []
+
+    def __call__(self, **kwargs):
+        self.calls.append(kwargs)
+        self._clock.advance(self._seconds)
+        if self._timed_out:
+            raise pl.PlannerTimeoutError("planner request timed out")
+        return pl.PlannerTransportResult(
+            text=json.dumps(self._plan, ensure_ascii=False), latency_ms=int(self._seconds * 1000), prompt_tokens=100,
+            completion_tokens=40, finish_reason="stop",
+        )
+
+
+def _timed_engine(world, clock: ManualClock, transport, settings=None):
+    """Engine on ``clock``. Every embedding call costs half a second; the time
+    each call was allowed is recorded."""
+    allowed: List[float] = []
+
+    def embedder(texts, **kwargs):
+        allowed.append(float(kwargs.get("timeout_seconds") or -1))
+        clock.advance(0.5)
+        return world["embedder"](list(texts), **kwargs)
+
+    engine = V3SearchEngine(
+        world["db"], project_id=1, settings=settings or V3SearchSettings(),
+        planner=pl.V3QueryPlanner(transport=transport), planner_settings=PLANNER_SETTINGS,
+        # the embedding client would wait up to 60 s: the budget has to cap it
+        embed_cfg=dict(CFG, timeout_seconds=60), now=NOW, self_person_resolver=lambda project_id: 15,
+        embed_fn=embedder, legacy_fallback=False, clock=clock,
+    )
+    return engine, allowed
+
+
+def test_a_timed_out_planner_still_leaves_time_for_the_degraded_retrieval(world) -> None:
+    # The planner may wait longer than the whole budget of 15 s before it gives up.
+    clock = ManualClock()
+    transport = TimedTransport(clock, QUERY_PLAN, seconds=30, timed_out=True)
+    engine, allowed = _timed_engine(world, clock, transport)
+    outcome = engine.search("海边放风筝")  # the degraded plan searches the raw query text
+    assert len(transport.calls) == 1 and outcome.degraded
+    assert str(outcome.planner.reason).endswith("PLANNER_TIMEOUT")
+    assert outcome.execution.candidate_ids and (outcome.matched_ids or outcome.partial_ids)  # photos are still found
+    assert not any("unavailable" in item for item in outcome.warnings), outcome.warnings
+    assert outcome.execution.stats.deadline_exceeded is False
+    assert allowed and all(0 < value <= V3SearchSettings().execution_min_seconds for value in allowed)
+
+
+@pytest.mark.parametrize(
+    "planner_seconds, window",
+    [(0.1, 14.9), (8.0, 7.0), (12.0, 5.0)],  # most of the budget left, less than the window left, nothing left
+)
+def test_execution_gets_the_rest_of_the_budget_but_never_less_than_the_guaranteed_window(world, planner_seconds, window) -> None:
+    clock = ManualClock()
+    transport = TimedTransport(clock, QUERY_PLAN, seconds=planner_seconds)
+    engine, allowed = _timed_engine(world, clock, transport)
+    outcome = engine.search("q")
+    assert outcome.search_status == STATUS_COMPLETE and outcome.matched_ids == [201]
+    assert allowed[0] == pytest.approx(window)
+
+
+def test_an_embedding_call_that_cannot_finish_in_time_is_never_started(world) -> None:
+    clock = ManualClock()
+    started: List[dict] = []
+
+    def embedder(texts, **kwargs):
+        started.append(dict(kwargs))
+        return world["embedder"](list(texts))
+
+    engine = V3SearchEngine(
+        world["db"], project_id=1, settings=V3SearchSettings(), planner=pl.V3QueryPlanner(transport=FakeTransport(QUERY_PLAN)),
+        planner_settings=PLANNER_SETTINGS, embed_cfg=CFG, now=NOW, self_person_resolver=lambda project_id: 15,
+        embed_fn=embedder, legacy_fallback=False, clock=clock,
+    )
+    call = engine._budgeted_embed_fn(1010.0)
+    for now in (1010.0, 1011.0):  # the deadline itself, and past it
+        clock.now = now
+        with pytest.raises(TimeoutError):
+            call(["a"])
+    assert started == []
+
+    clock.now = 1008.0
+    call(["a"], timeout_seconds=30)  # asks for more than is left: capped
+    call(["b"], timeout_seconds=1)  # asks for less: kept
+    call(["c"])  # asks for nothing: gets what is left
+    assert [item["timeout_seconds"] for item in started] == [2.0, 1.0, 2.0]
