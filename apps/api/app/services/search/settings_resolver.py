@@ -225,6 +225,10 @@ class SearchSettingsResolver:
                 query_planner_prompt_template=str(query_planner_settings["prompt_template"]),
                 query_planner_system_prompt=str(query_planner_settings["system_prompt"]),
                 query_planner_fallback_mode=str(query_planner_settings["fallback_mode"]),
+                query_planner_prompt_preset=str(query_planner_settings["prompt_preset"]),
+                query_planner_route_profile_id=query_planner_settings["route_profile_id"],
+                query_planner_route_profile_name=str(query_planner_settings["route_profile_name"]),
+                query_planner_route_source=str(query_planner_settings["route_source"]),
             )
 
         # 2. project_embedding_settings (partial fallback — vector weights only)
@@ -288,6 +292,10 @@ class SearchSettingsResolver:
             query_planner_prompt_template=str(query_planner_settings["prompt_template"]),
             query_planner_system_prompt=str(query_planner_settings["system_prompt"]),
             query_planner_fallback_mode=str(query_planner_settings["fallback_mode"]),
+            query_planner_prompt_preset=str(query_planner_settings["prompt_preset"]),
+            query_planner_route_profile_id=query_planner_settings["route_profile_id"],
+            query_planner_route_profile_name=str(query_planner_settings["route_profile_name"]),
+            query_planner_route_source=str(query_planner_settings["route_source"]),
         )
 
     @staticmethod
@@ -319,6 +327,7 @@ class SearchSettingsResolver:
             embed_row=embed_row,
             planner_row=planner_row,
         )
+        _apply_planner_route_sources(sources, effective)
 
         return {
             "search": {
@@ -328,7 +337,7 @@ class SearchSettingsResolver:
                 }
                 for key, value in values.items()
             },
-            "ai": _effective_ai_sources(db, project_id),
+            "ai": _effective_ai_sources(db, project_id, planner_effective=effective),
         }
 
 
@@ -408,6 +417,10 @@ def _effective_search_sources(
         "query_planner_prompt_template": "query_planner_prompt_template",
         "query_planner_system_prompt": "query_planner_system_prompt",
         "query_planner_fallback_mode": "query_planner_fallback_mode",
+        "query_planner_prompt_preset": "query_planner_prompt_preset",
+        "query_planner_route_profile_id": "query_planner_route_profile_id",
+        "query_planner_route_profile_name": "query_planner_route_profile_name",
+        "query_planner_route_source": "query_planner_route_source",
     }
 
     if row is not None:
@@ -453,6 +466,30 @@ def _effective_search_sources(
     return sources
 
 
+ROUTE_SOURCE_LABELS = {
+    "project_profile": "ai_service_profiles",
+    "system_route": "system_planner_route",
+}
+
+_PLANNER_ROUTE_FIELDS = (
+    "query_planner_provider",
+    "query_planner_endpoint_url",
+    "query_planner_api_key",
+    "query_planner_model_name",
+    "query_planner_prompt_preset",
+    "query_planner_route_profile_id",
+    "query_planner_route_profile_name",
+    "query_planner_route_source",
+)
+
+
+def _apply_planner_route_sources(sources: dict[str, str], effective: EffectiveSearchSettings) -> None:
+    """Name the planner route behind the connection fields when one is in effect."""
+    source = ROUTE_SOURCE_LABELS.get(effective.query_planner_route_source)
+    if source:
+        sources.update({field: source for field in _PLANNER_ROUTE_FIELDS})
+
+
 def _setting(value: Any, source: str) -> dict[str, Any]:
     return {"value": value, "source": source}
 
@@ -476,7 +513,12 @@ def _profile_for(
     )
 
 
-def _effective_ai_sources(db: Session, project_id: int) -> dict[str, dict[str, dict[str, Any]]]:
+def _effective_ai_sources(
+    db: Session,
+    project_id: int,
+    *,
+    planner_effective: EffectiveSearchSettings,
+) -> dict[str, dict[str, dict[str, Any]]]:
     vision_row = (
         db.query(ProjectAISettings)
         .filter(ProjectAISettings.project_id == project_id)
@@ -487,7 +529,6 @@ def _effective_ai_sources(db: Session, project_id: int) -> dict[str, dict[str, d
         .filter(ProjectEmbeddingSettings.project_id == project_id)
         .first()
     )
-    planner_row = get_project_query_planner_settings(db, project_id)
 
     vision_profile = _profile_for(
         db,
@@ -499,10 +540,10 @@ def _effective_ai_sources(db: Session, project_id: int) -> dict[str, dict[str, d
         profile_id=embedding_row.ai_service_profile_id if embedding_row else None,
         capability="embedding",
     )
-    planner_profile = _profile_for(
-        db,
-        profile_id=planner_row.ai_service_profile_id if planner_row else None,
-        capability="query_planner",
+
+    planner_source = ROUTE_SOURCE_LABELS.get(
+        planner_effective.query_planner_route_source,
+        "project_query_planner_settings",
     )
 
     return {
@@ -572,40 +613,30 @@ def _effective_ai_sources(db: Session, project_id: int) -> dict[str, dict[str, d
         },
         "query_planner": {
             "profile_id": _setting(
-                planner_row.ai_service_profile_id if planner_row else None,
-                "project_query_planner_settings",
+                planner_effective.query_planner_route_profile_id,
+                planner_source,
             ),
             "profile_name": _setting(
-                planner_profile.name if planner_profile else "",
-                "ai_service_profiles" if planner_profile else "project_query_planner_settings",
+                planner_effective.query_planner_route_profile_name,
+                planner_source,
             ),
-            "provider": _setting(
-                planner_profile.provider if planner_profile else (
-                    planner_row.provider if planner_row else "llama-server"
-                ),
-                "ai_service_profiles" if planner_profile else (
-                    "project_query_planner_settings" if planner_row else "global_config"
-                ),
-            ),
+            "provider": _setting(planner_effective.query_planner_provider, planner_source),
             "endpoint_url": _setting(
-                planner_profile.endpoint_url if planner_profile else (
-                    planner_row.endpoint_url if planner_row else global_settings.query_planner_base_url
-                ),
-                "ai_service_profiles" if planner_profile else (
-                    "project_query_planner_settings" if planner_row else "global_config"
-                ),
+                planner_effective.query_planner_endpoint_url,
+                planner_source,
             ),
-            "model_name": _setting(
-                planner_profile.model_name if planner_profile else (
-                    planner_row.model_name if planner_row else global_settings.query_planner_alias
-                ),
-                "ai_service_profiles" if planner_profile else (
-                    "project_query_planner_settings" if planner_row else "global_config"
-                ),
+            "model_name": _setting(planner_effective.query_planner_model_name, planner_source),
+            "prompt_preset": _setting(
+                planner_effective.query_planner_prompt_preset,
+                planner_source,
+            ),
+            "route_source": _setting(
+                planner_effective.query_planner_route_source,
+                planner_source,
             ),
             "enabled": _setting(
-                planner_row.enabled if planner_row else True,
-                "project_query_planner_settings" if planner_row else "global_config",
+                planner_effective.query_planner_enabled,
+                "project_query_planner_settings",
             ),
         },
     }

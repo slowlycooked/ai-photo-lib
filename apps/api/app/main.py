@@ -34,6 +34,7 @@ from .routers import (
     health,
     settings as settings_router,
     ai_service_profiles,
+    query_planner_routes,
     projects,
     folders,
     project_scan,
@@ -297,6 +298,7 @@ app.include_router(projects.router)
 app.include_router(folders.router)
 app.include_router(settings_router.router)
 app.include_router(ai_service_profiles.router)
+app.include_router(query_planner_routes.router)
 # ── project-scoped routers ────────────────────────────────────────────────────
 app.include_router(project_photos.router)
 app.include_router(project_scan.router)

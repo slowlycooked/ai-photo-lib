@@ -1,8 +1,14 @@
 from __future__ import annotations
 
+import json
 import os
 from dataclasses import replace
-from unittest.mock import patch
+from datetime import date
+from functools import partial
+from unittest.mock import MagicMock, patch
+
+import pytest
+from pydantic import ValidationError
 
 os.environ.setdefault("DATABASE_URL", "sqlite:///ignored.db")
 os.environ.setdefault("PHOTO_LIBRARY_PATH", "/tmp")
@@ -22,7 +28,11 @@ from app.services.search.query_planner.mapper import (  # noqa: E402
 )
 from app.services.query_understanding_service import understand_query  # noqa: E402
 from app.services.search.settings_resolver import SearchSettingsResolver  # noqa: E402
-from app.services.search.query_planner.llm_client import QueryPlannerClientError  # noqa: E402
+from app.services.search.query_planner.llm_client import (  # noqa: E402
+    QueryPlannerClientError,
+    QueryPlannerOutputTruncated,
+    call_chat_completion,
+)
 
 
 def _v1_defaults():
@@ -252,6 +262,59 @@ def test_query_plan_v2_adapter_keeps_metadata_only_query_out_of_vector() -> None
     assert plan.metadata_filters["camera_make"] == "Apple"
     assert plan.metadata_filters["camera_model"] == "iPhone"
     assert plan.semantic_query_text == ""
+
+
+def test_query_plan_v2_adapter_strips_required_location_from_semantic_layers() -> None:
+    output = QueryPlanV2.model_validate(
+        {
+            "filters": {"locations": [{"name": "台湾", "required": True}]},
+            "lexical": {"required": ["台湾"]},
+            "semantic": {"concepts": [], "queries": ["台湾"]},
+            "confidence": 0.8,
+        }
+    )
+    deterministic = understand_query("台湾", project_id=1)
+    # The rule parser read "台湾" as a place too, so the model's location is a fact.
+    deterministic.metadata_filters = {**(deterministic.metadata_filters or {}), "place_terms": ["台湾"]}
+
+    plan = planner_v2_output_to_query_plan(
+        query="台湾",
+        output=output,
+        planner_debug={"parsed": True, "confidence": 0.8},
+        deterministic_plan=deterministic,
+    )
+
+    assert "台湾" in plan.metadata_filters["place_terms"]
+    assert plan.metadata_filters["metadata_only"] is True
+    assert plan.semantic_query_text == ""
+    assert plan.exact_terms == []
+    assert plan.semantic_plan["queries"] == []
+
+
+def test_query_plan_v2_adapter_keeps_residual_for_location_compound() -> None:
+    output = QueryPlanV2.model_validate(
+        {
+            "filters": {"locations": [{"name": "台湾", "required": True}]},
+            "lexical": {"required": ["夜市"]},
+            "semantic": {"concepts": [], "queries": ["夜市"]},
+            "visual": {"scenes": ["夜市"]},
+            "confidence": 0.85,
+        }
+    )
+    deterministic = understand_query("台湾夜市", project_id=1)
+    deterministic.metadata_filters = {**(deterministic.metadata_filters or {}), "place_terms": ["台湾"]}
+
+    plan = planner_v2_output_to_query_plan(
+        query="台湾夜市",
+        output=output,
+        planner_debug={"parsed": True, "confidence": 0.85},
+        deterministic_plan=deterministic,
+    )
+
+    assert "台湾" in plan.metadata_filters["place_terms"]
+    assert plan.metadata_filters["metadata_only"] is False
+    assert plan.semantic_query_text == "夜市"
+    assert plan.exact_terms == ["夜市"]
 
 
 def test_qwen_v2_planner_uses_structured_contract_without_animal_guardrail() -> None:
@@ -1565,3 +1628,328 @@ def test_llm_query_planner_maps_dynamic_filter_and_sort_controls() -> None:
         {"field": "people_count", "operator": "gt", "value": 10}
     ]
     assert plan.sort == [{"field": "taken_at", "order": "desc"}]
+
+
+# ── rule-derived place terms need library evidence ───────────────────────────
+
+
+def _no_location_evidence(term: str) -> bool:
+    return False
+
+
+def test_qwen_v2_rule_fallback_uses_fact_free_semantic_residual() -> None:
+    settings = replace(SearchSettingsResolver.defaults(), query_planner_enabled=False)
+
+    plan = resolve_query_plan_llm_first(
+        "2017年的合影",
+        project_id=1,
+        settings=settings,
+        understander=partial(understand_query, place_term_has_evidence=_no_location_evidence),
+    )
+
+    # "合影" is not a place: the year stays a hard filter and the semantics
+    # come back as the recall text instead of an empty metadata-only plan.
+    assert plan.planner_contract_version == "2"
+    assert plan.metadata_filters["place_terms"] == []
+    assert plan.metadata_filters["metadata_only"] is False
+    assert plan.metadata_filters["year"] == 2017
+    assert plan.semantic_query_text == "合影"
+    assert plan.lexical_plan == {"required": [], "preferred": ["合影"], "excluded": []}
+    assert plan.semantic_plan == {"concepts": [], "queries": ["合影"]}
+    assert plan.query_constraints["requires_visual_evidence"] is True
+    assert plan.planner_debug["demoted_place_terms"] == ["合影"]
+
+
+def test_qwen_v2_llm_semantics_survive_a_false_place_term() -> None:
+    settings = replace(
+        SearchSettingsResolver.defaults(),
+        query_planner_enabled=True,
+        query_planner_endpoint_url="http://127.0.0.1:18084/v1/chat/completions",
+        query_planner_model_name="qwen3-8b-query-planner",
+    )
+    llm_json = """
+    {
+      "version": "2",
+      "filters": {"time_ranges": [{"start": "2017-01-01", "end": "2018-01-01"}]},
+      "lexical": {"required": ["合影"]},
+      "semantic": {"queries": ["集体照", "合照"]},
+      "confidence": 0.9
+    }
+    """
+
+    with patch(
+        "app.services.search.query_planner.llm_query_planner.call_chat_completion",
+        return_value=llm_json,
+    ) as planner_call:
+        plan = resolve_query_plan_llm_first(
+            "2017年的合影",
+            project_id=1,
+            settings=settings,
+            understander=partial(understand_query, place_term_has_evidence=_no_location_evidence),
+            include_raw_output=True,
+        )
+
+    planner_call.assert_called_once()
+    assert plan.planner_debug["used_fallback"] is False
+    assert plan.metadata_filters["place_terms"] == []
+    assert plan.metadata_filters["metadata_only"] is False
+    assert plan.metadata_filters["date_from"] == "2017-01-01"
+    assert plan.lexical_plan["required"] == ["合影"]
+    assert plan.semantic_query_text == "集体照 合照"
+    assert plan.planner_debug["demoted_place_terms"] == ["合影"]
+
+
+def test_qwen_v2_evidenced_place_term_is_kept_as_hard_filter() -> None:
+    settings = replace(SearchSettingsResolver.defaults(), query_planner_enabled=False)
+
+    plan = resolve_query_plan_llm_first(
+        "2024年5月 杭州",
+        project_id=1,
+        settings=settings,
+        understander=partial(understand_query, place_term_has_evidence=lambda term: term == "杭州"),
+    )
+
+    assert plan.metadata_filters["place_terms"] == ["杭州"]
+    assert plan.metadata_filters["metadata_only"] is True
+    assert plan.semantic_query_text == ""
+    assert plan.semantic_plan == {"concepts": [], "queries": []}
+
+
+# ── planner output loops and truncation ──────────────────────────────────────
+
+_PLANNER_ENDPOINT = "http://127.0.0.1:18084/v1/chat/completions"
+
+
+def _planner_settings(**overrides):
+    return replace(
+        SearchSettingsResolver.defaults(),
+        query_planner_enabled=True,
+        query_planner_endpoint_url=_PLANNER_ENDPOINT,
+        query_planner_model_name="qwen3-8b-query-planner",
+        **overrides,
+    )
+
+
+def test_truncated_planner_output_skips_repair_and_falls_back() -> None:
+    truncated = QueryPlannerOutputTruncated(
+        raw_text='{"semantic": {"queries": ["合影", "合影照片"', max_tokens=512
+    )
+
+    with patch(
+        "app.services.search.query_planner.llm_query_planner.call_chat_completion",
+        side_effect=truncated,
+    ) as planner_call:
+        plan = resolve_query_plan_llm_first(
+            "2017年的合影",
+            project_id=1,
+            settings=_planner_settings(),
+            understander=partial(understand_query, place_term_has_evidence=_no_location_evidence),
+        )
+
+    # One call only: repairing a cut-off object with the same model and token
+    # budget is doomed and used to cost another ~12 seconds per search.
+    planner_call.assert_called_once()
+    assert plan.planner_debug["used_fallback"] is True
+    assert plan.planner_debug["planner_route"] == "fallback_after_error"
+    assert plan.planner_debug["fallback_reason"] == "planner_error:QueryPlannerOutputTruncated"
+    assert plan.planner_debug["truncated"] is True
+    assert plan.planner_debug["repair_attempted"] is False
+    assert plan.planner_debug["raw_output_preview"].startswith('{"semantic"')
+    assert plan.semantic_query_text == "合影"
+
+
+def test_truncated_repair_output_reports_the_attempt_and_falls_back() -> None:
+    with patch(
+        "app.services.search.query_planner.llm_query_planner.call_chat_completion",
+        side_effect=[
+            "{invalid",
+            QueryPlannerOutputTruncated(raw_text='{"a": [1, 1', max_tokens=512),
+        ],
+    ) as planner_call:
+        plan = resolve_query_plan_llm_first(
+            "去年1月iPhone拍的照片",
+            project_id=1,
+            settings=_planner_settings(),
+            understander=understand_query,
+        )
+
+    assert planner_call.call_count == 2
+    assert plan.planner_debug["used_fallback"] is True
+    assert plan.planner_debug["truncated"] is True
+    assert plan.planner_debug["repair_attempted"] is True
+    assert plan.planner_debug["fallback_reason"] == "planner_error:QueryPlannerOutputTruncated"
+    assert plan.metadata_filters["camera_make"] == "Apple"
+
+
+def test_qwen_v2_pure_metadata_query_stays_metadata_only_without_llm_facts() -> None:
+    # The planner often omits time/camera facts. The rule parser already found
+    # them, so the query must not degrade into a raw-text semantic search.
+    llm_json = """
+    {
+      "version": "2",
+      "lexical": {"required": ["iPhone"]},
+      "semantic": {"queries": ["去年1月"]},
+      "confidence": 0.8
+    }
+    """
+
+    with patch(
+        "app.services.search.query_planner.llm_query_planner.call_chat_completion",
+        return_value=llm_json,
+    ):
+        plan = resolve_query_plan_llm_first(
+            "去年1月 iPhone 拍的照片",
+            project_id=1,
+            settings=_planner_settings(),
+            understander=understand_query,
+            include_raw_output=True,
+        )
+
+    assert plan.planner_debug["used_fallback"] is False
+    assert plan.metadata_filters["metadata_only"] is True
+    assert plan.metadata_filters["year"] == date.today().year - 1
+    assert plan.metadata_filters["month"] == 1
+    assert plan.metadata_filters["camera_make"] == "Apple"
+    assert plan.semantic_query_text == ""
+    assert plan.lexical_plan == {"required": [], "preferred": [], "excluded": []}
+
+
+class _FakeResponse:
+    def __init__(self, payload: dict) -> None:
+        self.status_code = 200
+        self.text = json.dumps(payload)
+        self._payload = payload
+
+    def json(self) -> dict:
+        return self._payload
+
+    def raise_for_status(self) -> None:
+        return None
+
+
+def _client_kwargs() -> dict:
+    return {
+        "endpoint_url": "http://127.0.0.1:18084/v1",
+        "api_key": "",
+        "model_name": "qwen3-8b-query-planner",
+        "system_prompt": "system",
+        "user_prompt": "user",
+        "temperature": 0.0,
+        "top_p": 0.8,
+        "max_tokens": 512,
+        "timeout_seconds": 20,
+    }
+
+
+def test_chat_completion_raises_when_planner_output_is_cut_off() -> None:
+    fake_client = MagicMock()
+    fake_client.post.return_value = _FakeResponse(
+        {
+            "choices": [
+                {
+                    "message": {"content": '{"semantic": {"queries": ["合影"'},
+                    "finish_reason": "length",
+                }
+            ]
+        }
+    )
+
+    with patch(
+        "app.services.search.query_planner.llm_client._get_http_client",
+        return_value=fake_client,
+    ):
+        with pytest.raises(QueryPlannerOutputTruncated) as exc_info:
+            call_chat_completion(**_client_kwargs())
+
+    assert exc_info.value.raw_text.startswith('{"semantic"')
+
+
+def test_chat_completion_returns_complete_output() -> None:
+    fake_client = MagicMock()
+    fake_client.post.return_value = _FakeResponse(
+        {"choices": [{"message": {"content": "{}"}, "finish_reason": "stop"}]}
+    )
+
+    with patch(
+        "app.services.search.query_planner.llm_client._get_http_client",
+        return_value=fake_client,
+    ):
+        text = call_chat_completion(**_client_kwargs())
+
+    assert text == "{}"
+    body = fake_client.post.call_args.kwargs["json"]
+    assert body["response_format"] == {"type": "json_object"}
+
+
+def test_query_plan_v2_schema_bounds_list_sizes() -> None:
+    schema = QueryPlanV2.model_json_schema()
+
+    assert schema["$defs"]["SemanticPlan"]["properties"]["queries"]["maxItems"] == 6
+    assert schema["$defs"]["LexicalPlan"]["properties"]["preferred"]["maxItems"] == 8
+    assert schema["properties"]["filter_clauses"]["maxItems"] == 4
+
+    with pytest.raises(ValidationError):
+        QueryPlanV2.model_validate(
+            {"semantic": {"queries": [f"q{index}" for index in range(7)]}}
+        )
+
+
+def test_query_plan_v2_adapter_grounds_an_llm_only_location_instead_of_filtering() -> None:
+    # "生日蛋糕吹蜡烛" is not a place. Neither the rule parser nor an explicit
+    # location cue backs the model's "location", so it must not become an
+    # address filter that returns nothing.
+    output = QueryPlanV2.model_validate(
+        {
+            "intent": "photo_search",
+            "filters": {"locations": [{"name": "生日蛋糕吹蜡烛", "required": True}]},
+            "lexical": {"required": ["生日蛋糕吹蜡烛"]},
+            "semantic": {"queries": ["生日", "庆祝", "蜡烛"]},
+            "confidence": 0.9,
+        }
+    )
+    deterministic = understand_query(
+        "生日蛋糕吹蜡烛", place_term_has_evidence=lambda term: False
+    )
+
+    plan = planner_v2_output_to_query_plan(
+        query="生日蛋糕吹蜡烛",
+        output=output,
+        planner_debug={},
+        deterministic_plan=deterministic,
+    )
+
+    assert plan.metadata_filters["place_terms"] == []
+    assert plan.metadata_filters["metadata_only"] is False
+    assert plan.unresolved_entities["locations"] == []
+    assert plan.planner_debug["unresolved"]["locations"] == []
+    assert plan.exact_terms == ["生日蛋糕吹蜡烛"]
+    assert plan.planner_filters["locations"] == []
+    assert plan.planner_debug["unverified_locations"] == ["生日蛋糕吹蜡烛"]
+
+
+def test_query_plan_v2_adapter_keeps_an_llm_location_the_query_asks_for() -> None:
+    output = QueryPlanV2.model_validate(
+        {
+            "filters": {"locations": [{"name": "无名小镇", "required": True}]},
+            "lexical": {"required": ["无名小镇"]},
+            "semantic": {"queries": ["无名小镇"]},
+            "confidence": 0.8,
+        }
+    )
+    deterministic = understand_query("无名小镇", place_term_has_evidence=lambda term: False)
+
+    with patch(
+        "app.services.search.query_planner.mapper._has_location_query_cue",
+        return_value=True,
+    ):
+        plan = planner_v2_output_to_query_plan(
+            query="无名小镇",
+            output=output,
+            planner_debug={},
+            deterministic_plan=deterministic,
+        )
+
+    assert plan.metadata_filters["place_terms"] == ["无名小镇"]
+    assert plan.unresolved_entities["locations"] == []
+    assert "unverified_locations" not in plan.planner_debug
+

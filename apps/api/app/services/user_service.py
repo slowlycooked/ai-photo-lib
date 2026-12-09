@@ -23,6 +23,8 @@ from ..schemas.user import (
     UserCreate,
     UserUpdate,
 )
+from .project_query_planner_settings_service import QUERY_PLANNER_PROFILE_CAPABILITY
+from .search.result_cache import bump_all_project_search_cache_epochs
 
 _PASSWORD_ALGO = "pbkdf2_sha256"
 _PASSWORD_ITERATIONS = 260_000
@@ -400,7 +402,9 @@ class AIServiceProfileService:
                     timeout_seconds=int(candidate["timeout_seconds"]),
                     enabled=True,
                     visible_to_projects=True,
-                    is_default=True,
+                    # Importing must not steal the default (for the planner: the
+                    # active route) from a profile the admin chose instead.
+                    is_default=not self._capability_has_default(str(candidate["capability"])),
                 )
                 self.db.add(row)
                 self.db.flush()
@@ -411,7 +415,9 @@ class AIServiceProfileService:
                 row.timeout_seconds = int(candidate["timeout_seconds"])
                 row.enabled = True
                 row.visible_to_projects = True
-                row.is_default = True
+                row.is_default = row.is_default or not self._capability_has_default(
+                    str(candidate["capability"]), exclude_id=row.id
+                )
                 row.updated_at = datetime.now(timezone.utc)
             self._apply_default_constraint(row)
             imported.append(row)
@@ -432,9 +438,25 @@ class AIServiceProfileService:
             setattr(row, key, value)
         row.updated_at = datetime.now(timezone.utc)
         self._apply_default_constraint(row)
+        if row.capability == QUERY_PLANNER_PROFILE_CAPABILITY:
+            # Cached search results depend on which planner planned their query.
+            bump_all_project_search_cache_epochs(
+                self.db, reason="query_planner_profile_updated"
+            )
         self.db.commit()
         self.db.refresh(row)
         return self._to_response(row, admin=True)
+
+    def _capability_has_default(
+        self, capability: str, *, exclude_id: int | None = None
+    ) -> bool:
+        query = self.db.query(AIServiceProfile.id).filter(
+            AIServiceProfile.capability == capability,
+            AIServiceProfile.is_default.is_(True),
+        )
+        if exclude_id is not None:
+            query = query.filter(AIServiceProfile.id != exclude_id)
+        return query.first() is not None
 
     def _apply_default_constraint(self, row: AIServiceProfile) -> None:
         if not row.is_default:

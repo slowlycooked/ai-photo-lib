@@ -37,6 +37,8 @@ const SOURCE_LABELS: Record<string, string> = {
   project_embedding_settings: "Embedding 设置表",
   "project_search_settings.search_quality_settings": "搜索质量 JSON",
   project_query_planner_settings: "Query Planner 设置表",
+  ai_service_profiles: "系统 AI 服务",
+  system_planner_route: "系统 Planner 路由",
 };
 
 const EFFECTIVE_SOURCE_FIELDS = [

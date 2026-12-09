@@ -15,7 +15,6 @@ from .result_cache import (
     search_result_cache_get,
     search_result_cache_put,
 )
-from .settings_resolver import SearchSettingsResolver
 from .types import SearchMode
 
 
@@ -27,6 +26,7 @@ class SearchOrchestrator:
 
     def __init__(self, db: Session, deps: SearchPipelineDeps) -> None:
         self._db = db
+        self._deps = deps
         self._runner = SearchPipelineRunner(db, deps)
 
     @staticmethod
@@ -98,7 +98,7 @@ class SearchOrchestrator:
         ttl_seconds = 0
         cache_key: Optional[tuple[Any, ...]] = None
         if project_id is not None:
-            settings = SearchSettingsResolver.resolve(self._db, project_id)
+            settings = self._deps.settings_resolver_cls.resolve(self._db, project_id)
             ttl_seconds = max(0, int(settings.search_result_cache_ttl_seconds))
             if ttl_seconds > 0:
                 epoch = get_project_search_cache_epoch(self._db, project_id)

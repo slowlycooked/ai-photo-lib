@@ -11,6 +11,26 @@ class QueryPlannerClientError(RuntimeError):
     """Raised when query planner chat completion call fails."""
 
 
+class QueryPlannerOutputTruncated(QueryPlannerClientError):
+    """Raised when the planner hit max_tokens before finishing its JSON object."""
+
+    def __init__(self, raw_text: str, max_tokens: int) -> None:
+        super().__init__(
+            f"Query planner output truncated at {max_tokens} tokens (finish_reason=length)"
+        )
+        self.raw_text = raw_text
+
+
+class QueryPlannerUnreachable(QueryPlannerClientError):
+    """Raised when the call got no HTTP response at all.
+
+    The planner service is down, refused the connection or dropped it before
+    answering. A timeout is deliberately *not* "unreachable": the request did
+    reach a server that answered too slowly, so retrying it elsewhere would
+    only double the wait.
+    """
+
+
 _CLIENT_LOCK = threading.Lock()
 _CLIENTS_BY_TIMEOUT: dict[float, httpx.Client] = {}
 
@@ -65,7 +85,12 @@ def call_chat_completion(
     timeout_seconds: int,
     json_schema: Optional[dict[str, Any]] = None,
 ) -> str:
-    """Call OpenAI-compatible chat completions and return response text."""
+    """Call OpenAI-compatible chat completions and return response text.
+
+    A response that stopped at max_tokens raises
+    :class:`QueryPlannerOutputTruncated` because its JSON object is incomplete
+    by construction.
+    """
     url = normalize_chat_url(endpoint_url)
     if not url:
         raise QueryPlannerClientError("Missing query planner endpoint URL")
@@ -122,6 +147,10 @@ def call_chat_completion(
         raise QueryPlannerClientError(
             f"Query planner request timed out after {max(1, timeout_seconds)}s"
         ) from exc
+    except httpx.TransportError as exc:
+        raise QueryPlannerUnreachable(
+            f"Query planner endpoint unreachable: {exc}"
+        ) from exc
     except httpx.RequestError as exc:
         raise QueryPlannerClientError(f"Query planner request failed: {exc}") from exc
     try:
@@ -146,4 +175,6 @@ def call_chat_completion(
     text = extract_message_text(message)
     if not text.strip():
         raise QueryPlannerClientError("Query planner returned empty content")
+    if str(first.get("finish_reason") or "").strip().lower() in {"length", "max_tokens"}:
+        raise QueryPlannerOutputTruncated(raw_text=text, max_tokens=int(max_tokens))
     return text

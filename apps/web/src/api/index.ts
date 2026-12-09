@@ -132,6 +132,15 @@ export type {
   UserResponse,
   UserUpdate,
 } from "./admin";
+export type {
+  PlannerRouteCompareItem,
+  PlannerRouteCompareRequest,
+  PlannerRouteCompareResponse,
+  PlannerRouteCompareResult,
+  PlannerRouteOverlap,
+  PlannerRouteStatus,
+  PlannerRoutesResponse,
+} from "./plannerRoutes";
 export {
   DEFAULT_DEBUG_PRESETS,
   normaliseDebugMode,
@@ -152,6 +161,7 @@ export { projectSearchApi } from "./projectSearch";
 export { projectSettingsApi } from "./projectSettings";
 export { projectTasksApi } from "./projectTasks";
 export { photoQuarantineApi } from "./photoQuarantine";
+export { plannerRoutesApi } from "./plannerRoutes";
 export { settingsApi } from "./settings";
 export { adminApi } from "./admin";
 
@@ -169,6 +179,7 @@ import { projectSearchApi } from "./projectSearch";
 import { projectSettingsApi } from "./projectSettings";
 import { projectTasksApi } from "./projectTasks";
 import { photoQuarantineApi } from "./photoQuarantine";
+import { plannerRoutesApi } from "./plannerRoutes";
 import { settingsApi } from "./settings";
 
 /**
@@ -200,6 +211,7 @@ export const api = {
   projectSettings: projectSettingsApi,
   projectTasks: projectTasksApi,
   photoQuarantine: photoQuarantineApi,
+  plannerRoutes: plannerRoutesApi,
   folders: foldersApi,
   settings: settingsApi,
   admin: adminApi,

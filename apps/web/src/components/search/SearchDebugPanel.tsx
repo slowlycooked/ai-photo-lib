@@ -77,6 +77,18 @@ export function SearchDebugPanel({ payload }: SearchDebugPanelProps) {
           <div className="font-semibold text-[11px]">🧭 Query Planner</div>
           <div><span className="opacity-70">provider:</span> {String(planner.provider ?? "—")}</div>
           <div><span className="opacity-70">model:</span> {String(planner.model ?? "—")}</div>
+          {planner.route_profile ? (
+            <div><span className="opacity-70">route:</span> {String(planner.route_profile)}</div>
+          ) : null}
+          {planner.prompt_preset ? (
+            <div><span className="opacity-70">prompt_preset:</span> {String(planner.prompt_preset)}</div>
+          ) : null}
+          {planner.route_fallback ? (
+            <div>
+              <span className="opacity-70">route_fallback:</span>{" "}
+              {String((planner.route_fallback as Record<string, unknown>).to_model ?? "")}
+            </div>
+          ) : null}
           <div><span className="opacity-70">planner_version:</span> {String(planner.planner_version ?? "—")}</div>
           <div><span className="opacity-70">latency_ms:</span> {String(planner.latency_ms ?? "—")}</div>
           <div><span className="opacity-70">used_fallback:</span> {String(planner.used_fallback ?? false)}</div>

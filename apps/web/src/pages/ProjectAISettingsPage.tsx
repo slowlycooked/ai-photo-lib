@@ -24,6 +24,7 @@ function sourceLabel(source: string) {
     project_ai_settings: "项目视觉配置",
     project_embedding_settings: "项目 Embedding 配置",
     project_query_planner_settings: "项目 Planner 配置",
+    system_planner_route: "系统 Planner 路由",
     global_config: "全局环境配置",
   };
   return labels[source] ?? source;

@@ -146,6 +146,16 @@ class EffectiveSearchSettings:
     query_planner_prompt_template: str = ""
     query_planner_system_prompt: str = ""
     query_planner_fallback_mode: str = "rule_fallback"
+    # Planner route identity: which planner route produced the connection
+    # fields above, and which named prompt preset it asks for when the project
+    # does not override the prompts itself.
+    query_planner_prompt_preset: str = "full"
+    query_planner_route_profile_id: Optional[int] = None
+    query_planner_route_profile_name: str = ""
+    query_planner_route_source: str = ""
+    # Set by planner-route comparison runs so a measured planning call never
+    # reads from, or writes into, the in-process query plan cache.
+    query_planner_plan_cache_bypass: bool = False
 
 
 # ── Candidate / score dataclasses ─────────────────────────────────────────────

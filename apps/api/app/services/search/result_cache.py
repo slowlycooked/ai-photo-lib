@@ -169,6 +169,23 @@ def bump_project_search_cache_epoch(
     return next_epoch
 
 
+def bump_all_project_search_cache_epochs(db: Session, *, reason: str) -> int:
+    """Invalidate cached search results of every active project.
+
+    Used when something that changes search results for all projects changes,
+    such as the active query planner route. Returns the number of projects.
+    """
+    from ...models.project import Project  # local import keeps this module leaf-level
+
+    project_ids = [
+        int(project_id)
+        for (project_id,) in db.query(Project.id).filter(Project.deleted_at.is_(None)).all()
+    ]
+    for project_id in project_ids:
+        bump_project_search_cache_epoch(db, project_id, reason=reason)
+    return len(project_ids)
+
+
 def get_search_result_cache_stats(*, project_id: Optional[int] = None) -> dict:
     return _SEARCH_RESULT_CACHE.stats(project_id=project_id)
 

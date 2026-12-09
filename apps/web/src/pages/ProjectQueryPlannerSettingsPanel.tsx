@@ -25,6 +25,10 @@ export default function ProjectQueryPlannerSettingsPanel({ projectId }: Props) {
     queryFn: api.admin.listAIProfiles,
     staleTime: 30_000,
   });
+  const { data: effectiveSettings } = useQuery({
+    queryKey: ["project-effective-settings", projectId],
+    queryFn: () => api.projectSettings.effective(projectId),
+  });
   const plannerProfiles = (aiProfiles?.items ?? []).filter((profile) => profile.capability === "query_planner");
 
   const [form, setForm] = useState<Partial<ProjectQueryPlannerSettingsUpdate>>({});
@@ -34,11 +38,39 @@ export default function ProjectQueryPlannerSettingsPanel({ projectId }: Props) {
 
   const effective = { ...(settings ?? {}), ...form } as ProjectQueryPlannerSettings;
 
+  // What a search will actually use. It differs from the row above when the
+  // project follows the system planner route or is bound to an AI service.
+  const plannerEffective = effectiveSettings?.ai?.query_planner ?? {};
+  const routeValue = (key: string) => {
+    const setting = plannerEffective[key];
+    return setting ? String(setting.value ?? "") : "";
+  };
+  const routeProfileName = routeValue("profile_name");
+  const routeSource = routeValue("route_source");
+  const usesOwnConfig = settings?.ai_service_profile_id == null && routeSource === "project_custom";
+  const effectiveModelName = routeValue("model_name") || (effective.model_name ?? "");
+  const effectiveEndpointUrl = routeValue("endpoint_url") || (effective.endpoint_url ?? "");
+  const effectiveProvider = routeValue("provider") || (effective.provider ?? "");
+  const routeExplanation = (() => {
+    if (!effectiveSettings) return "";
+    switch (routeSource) {
+      case "system_route":
+        return `跟随系统路由「${routeProfileName || "未命名"}」。在 系统设置 → AI 服务 切换路由会立即影响本项目。`;
+      case "project_profile":
+        return `使用本项目指定的 AI 服务「${routeProfileName || "未命名"}」，不跟随系统路由。`;
+      case "project_custom":
+        return "本项目使用自己配置的 Planner，不跟随系统路由。点「重置」可回到系统路由。";
+      default:
+        return "未设置系统路由，使用全局默认 Planner。";
+    }
+  })();
+
   const updateMutation = useMutation({
     mutationFn: (body: ProjectQueryPlannerSettingsUpdate) =>
       api.projectSettings.updateQueryPlanner(projectId, body),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["project-query-planner-settings", projectId] });
+      queryClient.invalidateQueries({ queryKey: ["project-effective-settings", projectId] });
       setForm({});
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);
@@ -49,6 +81,7 @@ export default function ProjectQueryPlannerSettingsPanel({ projectId }: Props) {
     mutationFn: () => api.projectSettings.resetQueryPlanner(projectId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["project-query-planner-settings", projectId] });
+      queryClient.invalidateQueries({ queryKey: ["project-effective-settings", projectId] });
       setForm({});
     },
   });
@@ -142,7 +175,7 @@ export default function ProjectQueryPlannerSettingsPanel({ projectId }: Props) {
 
       <div className="grid grid-cols-1 md:grid-cols-4 gap-2">
         <div className="md:col-span-4 rounded border border-hairline bg-surface-soft px-3 py-2">
-          <p className="text-caption-sm text-mute mb-1">系统 AI 服务</p>
+          <p className="text-caption-sm text-mute mb-1">Planner 路由</p>
           <select
             value={effective.ai_service_profile_id ?? ""}
             onChange={(e) =>
@@ -150,13 +183,18 @@ export default function ProjectQueryPlannerSettingsPanel({ projectId }: Props) {
             }
             className="w-full rounded-md border border-hairline bg-surface-card px-3 py-1.5 text-body-sm"
           >
-            <option value="">不绑定，使用项目内 Planner 配置</option>
+            <option value="">
+              {usesOwnConfig
+                ? "使用项目内 Planner 配置（不跟随系统路由）"
+                : `跟随系统路由（当前：${routeProfileName || "未设置"}）`}
+            </option>
             {plannerProfiles.map((profile) => (
               <option key={profile.id} value={profile.id}>
-                {profile.name} · {profile.model_name}
+                固定使用 {profile.name} · {profile.model_name}
               </option>
             ))}
           </select>
+          {routeExplanation && <p className="mt-1.5 text-caption-sm text-mute">{routeExplanation}</p>}
         </div>
         <div className="rounded border border-hairline bg-surface-soft px-3 py-2">
           <p className="text-caption-sm text-mute">Enabled</p>
@@ -164,11 +202,11 @@ export default function ProjectQueryPlannerSettingsPanel({ projectId }: Props) {
         </div>
         <div className="rounded border border-hairline bg-surface-soft px-3 py-2">
           <p className="text-caption-sm text-mute">Provider</p>
-          <p className="text-body-sm text-ink break-all">{effective.provider ?? "-"}</p>
+          <p className="text-body-sm text-ink break-all">{effectiveProvider || "-"}</p>
         </div>
         <div className="rounded border border-hairline bg-surface-soft px-3 py-2">
           <p className="text-caption-sm text-mute">Model</p>
-          <p className="text-body-sm text-ink break-all">{effective.model_name ?? "-"}</p>
+          <p className="text-body-sm text-ink break-all">{effectiveModelName || "-"}</p>
         </div>
         <div className="rounded border border-hairline bg-surface-soft px-3 py-2">
           <p className="text-caption-sm text-mute">Fallback Mode</p>
@@ -188,6 +226,11 @@ export default function ProjectQueryPlannerSettingsPanel({ projectId }: Props) {
       </section>
 
       {effective.enabled && <section className="grid grid-cols-1 md:grid-cols-2 gap-3">
+        {!usesOwnConfig && (
+          <p className="md:col-span-2 rounded border border-hairline bg-surface-soft px-3 py-2 text-caption-sm text-mute">
+            下面的连接字段（Provider / Model / Endpoint）只在本项目使用自己的 Planner 配置时生效；修改并保存后，本项目不再跟随系统路由。
+          </p>
+        )}
         <label className="flex flex-col gap-1 text-xs">
           <span className="text-gray-600">Provider</span>
           <input
@@ -347,9 +390,9 @@ export default function ProjectQueryPlannerSettingsPanel({ projectId }: Props) {
             warningMessage={usedFallback ? `已触发 fallback${fallbackReason ? `：${fallbackReason}` : ""}` : null}
             copyPayload={{
               query: testResult.query,
-              provider: effective.provider,
-              endpoint_url: effective.endpoint_url,
-              model_name: effective.model_name,
+              provider: effectiveProvider,
+              endpoint_url: effectiveEndpointUrl,
+              model_name: effectiveModelName,
               planner_version: effective.planner_version,
               fallback_mode: effective.fallback_mode,
             }}
@@ -360,9 +403,9 @@ export default function ProjectQueryPlannerSettingsPanel({ projectId }: Props) {
             ]}
             requestPayload={{
               query: testResult.query,
-              provider: effective.provider,
-              endpoint_url: effective.endpoint_url,
-              model_name: effective.model_name,
+              provider: effectiveProvider,
+              endpoint_url: effectiveEndpointUrl,
+              model_name: effectiveModelName,
               planner_version: effective.planner_version,
               fallback_mode: effective.fallback_mode,
             }}

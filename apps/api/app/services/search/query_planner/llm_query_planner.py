@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import copy
+import dataclasses
 import hashlib
 import json
 import logging
@@ -16,8 +17,19 @@ from ....config import settings as global_settings
 from ...query_understanding_service import SearchQueryPlan
 from ..types import EffectiveSearchSettings
 from .fallback import build_fallback_plan, build_fallback_plan_v2
-from .llm_client import QueryPlannerClientError, call_chat_completion
+from .llm_client import (
+    QueryPlannerClientError,
+    QueryPlannerOutputTruncated,
+    QueryPlannerUnreachable,
+    call_chat_completion,
+    normalize_chat_url,
+)
 from .mapper import planner_output_to_query_plan, planner_v2_output_to_query_plan
+from .presets import (
+    DEFAULT_PLANNER_PROMPT_PRESET,
+    get_planner_prompt_preset,
+    normalise_planner_prompt_preset,
+)
 from .schema import LLMQueryPlannerOutput, QueryPlanV2
 
 logger = logging.getLogger(__name__)
@@ -143,10 +155,10 @@ project_id: {{project_id}}
 2. 人数、ISO 等可比较事实条件放入 filter_clauses，格式为 {field, operator, value}；例如“至少10人”输出 {"field":"people_count","operator":"gte","value":10}。
 3. filters.people 只允许可被人物库解析的具体人名、亲属称呼或人物别名；“班级、同学、多人、人群、集体”等群体概念属于 semantic/visual，不能放入 filters.people 或 unresolved.people。
 4. lexical 只表达 required、preferred、excluded，不输出检索权重。
-5. semantic 只放 concepts 和适合向量召回的 queries；不要重复时间、人物、地点、相机、人数等事实词。
+5. semantic 只放 concepts 和适合向量召回的 queries；不要重复时间、人物、地点、相机、人数等事实词；已写入 filters.locations 的地点词不得再出现在 lexical 或 semantic。
 6. visual 只放 objects、scenes、activities、attributes。
 7. 顶层 intent 只允许 photo_search 或 ocr_search。
-8. 不确定的具体人物或地点名称放入 unresolved；不要猜 entity ID。
+8. 用户明确提及的国家、地区、城市等地点名写入 filters.locations（required=true）；不能确定解析的具体人物或地点名称才放入 unresolved；不要猜 entity ID。
 9. 纯事实条件查询必须保持 semantic.queries 为空。
 10. 不要把抽象概念展开成猫、狗、鸟等子类词表。
 """
@@ -463,6 +475,101 @@ def _has_metadata_filters(metadata_filters: dict) -> bool:
     ) or bool(metadata_filters.get("place_terms"))
 
 
+def _resolve_planner_prompts(
+    settings: EffectiveSearchSettings,
+    *,
+    uses_v2_contract: bool,
+) -> tuple[str, str, str]:
+    """Return ``(system_prompt, user_prompt_template, prompt_preset)`` for a call.
+
+    The project's own prompts win; otherwise the prompts of the preset the
+    planner route asks for; otherwise the built-in default prompts.
+    """
+    prompt_preset = DEFAULT_PLANNER_PROMPT_PRESET
+    preset_prompts: dict[str, str] = {}
+    if uses_v2_contract:
+        prompt_preset = normalise_planner_prompt_preset(
+            getattr(settings, "query_planner_prompt_preset", "")
+        )
+        preset_prompts = get_planner_prompt_preset(prompt_preset) or {}
+        if not preset_prompts:
+            prompt_preset = DEFAULT_PLANNER_PROMPT_PRESET
+    system_prompt = (
+        str(getattr(settings, "query_planner_system_prompt", "") or "").strip()
+        or preset_prompts.get("system_prompt", "")
+    )
+    user_prompt_template = (
+        str(getattr(settings, "query_planner_prompt_template", "") or "").strip()
+        or preset_prompts.get("prompt_template", "")
+    )
+    system_prompt = system_prompt or (
+        _DEFAULT_V2_SYSTEM_PROMPT if uses_v2_contract else _DEFAULT_SYSTEM_PROMPT
+    )
+    user_prompt_template = user_prompt_template or (
+        _DEFAULT_V2_USER_PROMPT_TEMPLATE if uses_v2_contract else _DEFAULT_USER_PROMPT_TEMPLATE
+    )
+    return system_prompt, user_prompt_template, prompt_preset
+
+
+def _annotate_planner_route_debug(
+    planner_debug: dict,
+    settings: EffectiveSearchSettings,
+) -> None:
+    """Record which planner route and prompt preset this call is going to use."""
+    route_profile = str(getattr(settings, "query_planner_route_profile_name", "") or "")
+    route_source = str(getattr(settings, "query_planner_route_source", "") or "")
+    if route_profile:
+        planner_debug["route_profile"] = route_profile
+    if route_source:
+        planner_debug["route_source"] = route_source
+
+
+def _baseline_route_settings(
+    settings: EffectiveSearchSettings,
+) -> Optional[EffectiveSearchSettings]:
+    """Settings for the global .env planner when it is a different target.
+
+    Used when the selected route cannot be reached: the request is retried once
+    on the baseline planner, so a dead route degrades to the previous behaviour
+    instead of to rule-only planning. Returns None when the selected route *is*
+    the baseline.
+    """
+    baseline_url = str(global_settings.query_planner_base_url or "").strip()
+    baseline_model = str(global_settings.query_planner_alias or "").strip()
+    if not baseline_url or not baseline_model:
+        return None
+    is_baseline = (
+        normalize_chat_url(baseline_url) == normalize_chat_url(settings.query_planner_endpoint_url)
+        and baseline_model == settings.query_planner_model_name.strip()
+    )
+    if is_baseline:
+        return None
+    return dataclasses.replace(
+        settings,
+        query_planner_provider="llama-server",
+        query_planner_endpoint_url=baseline_url,
+        query_planner_api_key=str(global_settings.openai_api_key or settings.query_planner_api_key),
+        query_planner_model_name=baseline_model,
+        query_planner_prompt_preset=DEFAULT_PLANNER_PROMPT_PRESET,
+        query_planner_route_profile_id=None,
+        query_planner_route_profile_name="",
+        query_planner_route_source="baseline",
+    )
+
+
+def _merge_route_fallback_debug(
+    plan: SearchQueryPlan,
+    primary_debug: dict,
+) -> SearchQueryPlan:
+    """Show the selected route on a plan that another planner actually produced."""
+    merged = dict(plan.planner_debug or {})
+    for key in ("route_profile", "route_source", "route_fallback"):
+        if key in primary_debug:
+            merged[key] = primary_debug[key]
+    plan.planner_debug = merged
+    return plan
+
+
 def _should_use_rule_fast_path(query: str, fallback_plan: SearchQueryPlan) -> tuple[bool, str]:
     """Determine whether the rule planner result can be used without calling the LLM.
 
@@ -593,15 +700,15 @@ def resolve_query_plan_llm_first(
     local_now = datetime.now().astimezone()
     local_date = local_now.date().isoformat()
     timezone_name = str(local_now.tzinfo or local_now.tzname() or "")
-    system_prompt = settings.query_planner_system_prompt.strip() or (
-        _DEFAULT_V2_SYSTEM_PROMPT if uses_v2_contract else _DEFAULT_SYSTEM_PROMPT
+    system_prompt, user_prompt_template, prompt_preset = _resolve_planner_prompts(
+        settings, uses_v2_contract=uses_v2_contract
     )
-    user_prompt_template = settings.query_planner_prompt_template.strip() or (
-        _DEFAULT_V2_USER_PROMPT_TEMPLATE
-        if uses_v2_contract
-        else _DEFAULT_USER_PROMPT_TEMPLATE
-    )
+    planner_debug["prompt_preset"] = prompt_preset
+    _annotate_planner_route_debug(planner_debug, settings)
 
+    plan_cache_bypass = bool(
+        getattr(settings, "query_planner_plan_cache_bypass", False)
+    )
     cache_key: Optional[tuple] = None
     if not include_raw_output:
         use_rule_fast_path, fast_path_reason = _should_use_rule_fast_path(query, fallback_plan)
@@ -624,7 +731,7 @@ def resolve_query_plan_llm_first(
             system_prompt=system_prompt,
             user_prompt_template=user_prompt_template,
         )
-        cached_plan = _cache_get(cache_key)
+        cached_plan = None if plan_cache_bypass else _cache_get(cache_key)
         if cached_plan is not None:
             cached_debug = dict(cached_plan.planner_debug or {})
             cached_debug.update(
@@ -660,6 +767,81 @@ def resolve_query_plan_llm_first(
 
     started = time.monotonic()
     raw_text = ""
+
+    def handle_planner_failure(exc: Exception) -> SearchQueryPlan:
+        nonlocal raw_text
+        planner_debug["latency_ms"] = int((time.monotonic() - started) * 1000)
+        if isinstance(exc, QueryPlannerOutputTruncated):
+            # A cut-off object cannot be repaired by the same model within the
+            # same token budget; use the rule planner instead of another round trip.
+            raw_text = exc.raw_text or ""
+            planner_debug["raw_output_preview"] = _sanitize_preview(raw_text)
+            planner_debug["truncated"] = True
+            planner_debug.setdefault("repair_attempted", False)
+        planner_debug["used_fallback"] = True
+        is_timeout = isinstance(exc, QueryPlannerClientError) and "timed out" in str(exc).lower()
+        planner_debug["fallback_reason"] = (
+            "planner_timeout_fallback"
+            if is_timeout
+            else f"planner_error:{exc.__class__.__name__}"
+        )
+        planner_debug["planner_route"] = "fallback_after_error"
+        planner_debug["error"] = str(exc)
+
+        recovered_terms = (
+            _recover_location_terms_from_raw_output(raw_text)
+            if raw_text and not uses_v2_contract
+            else []
+        )
+        if recovered_terms and (_query_has_location_cue(query) or "location" in raw_text.lower()):
+            metadata_filters = dict(fallback_plan.metadata_filters or {})
+            existing_terms = list(metadata_filters.get("place_terms") or [])
+            merged_terms: list[str] = []
+            seen_terms: set[str] = set()
+            for term in existing_terms + recovered_terms:
+                value = str(term or "").strip()
+                if len(value) < 2:
+                    continue
+                key = value.lower()
+                if key in seen_terms:
+                    continue
+                seen_terms.add(key)
+                merged_terms.append(value)
+
+            if merged_terms:
+                metadata_filters["place_terms"] = merged_terms
+                matched_terms = list(metadata_filters.get("matched_metadata_terms") or [])
+                metadata_filters["matched_metadata_terms"] = list(dict.fromkeys(matched_terms + merged_terms))
+                if _query_has_location_cue(query):
+                    metadata_filters["metadata_only"] = bool(metadata_filters.get("metadata_only", True))
+
+                fallback_plan.metadata_filters = metadata_filters
+                fallback_plan.intent = "metadata_location_search"
+                if bool(metadata_filters.get("metadata_only")):
+                    fallback_plan.semantic_query_text = ""
+                    fallback_plan.exact_terms = list(merged_terms)
+                    fallback_plan.expanded_terms = []
+                    fallback_plan.support_terms = []
+                    fallback_plan.broad_terms = []
+
+                constraints = dict(fallback_plan.query_constraints or {})
+                constraints["requires_visual_evidence"] = False
+                constraints["allow_weak_only_match"] = False
+                constraints["requires_metadata_evidence"] = True
+                constraints["allow_vector_only_match"] = False
+                constraints["min_metadata_match"] = "exact_or_contains"
+                fallback_plan.query_constraints = constraints
+                planner_debug["recovered_location_terms"] = merged_terms
+                planner_debug["recovered_from_raw_output"] = True
+
+        apply_fallback_debug(fallback_plan)
+        logger.warning(
+            "LLM query planner failed; fallback to rule planner. project_id=%s error=%s",
+            project_id,
+            exc,
+        )
+        return fallback_plan
+
     try:
         planner_timeout_seconds = max(1, int(settings.query_planner_timeout_seconds))
 
@@ -732,71 +914,42 @@ def resolve_query_plan_llm_first(
                 planner_debug=planner_debug,
                 fallback_plan=fallback_plan,
             )
-        if cache_key is not None:
+        if cache_key is not None and not plan_cache_bypass:
             _cache_put(cache_key, query_plan)
         return query_plan
-    except (QueryPlannerClientError, ValueError, json.JSONDecodeError) as exc:
-        planner_debug["latency_ms"] = int((time.monotonic() - started) * 1000)
-        planner_debug["used_fallback"] = True
-        is_timeout = isinstance(exc, QueryPlannerClientError) and "timed out" in str(exc).lower()
-        planner_debug["fallback_reason"] = (
-            "planner_timeout_fallback"
-            if is_timeout
-            else f"planner_error:{exc.__class__.__name__}"
-        )
-        planner_debug["planner_route"] = "fallback_after_error"
-        planner_debug["error"] = str(exc)
-
-        recovered_terms = (
-            _recover_location_terms_from_raw_output(raw_text)
-            if raw_text and not uses_v2_contract
-            else []
-        )
-        if recovered_terms and (_query_has_location_cue(query) or "location" in raw_text.lower()):
-            metadata_filters = dict(fallback_plan.metadata_filters or {})
-            existing_terms = list(metadata_filters.get("place_terms") or [])
-            merged_terms: list[str] = []
-            seen_terms: set[str] = set()
-            for term in existing_terms + recovered_terms:
-                value = str(term or "").strip()
-                if len(value) < 2:
-                    continue
-                key = value.lower()
-                if key in seen_terms:
-                    continue
-                seen_terms.add(key)
-                merged_terms.append(value)
-
-            if merged_terms:
-                metadata_filters["place_terms"] = merged_terms
-                matched_terms = list(metadata_filters.get("matched_metadata_terms") or [])
-                metadata_filters["matched_metadata_terms"] = list(dict.fromkeys(matched_terms + merged_terms))
-                if _query_has_location_cue(query):
-                    metadata_filters["metadata_only"] = bool(metadata_filters.get("metadata_only", True))
-
-                fallback_plan.metadata_filters = metadata_filters
-                fallback_plan.intent = "metadata_location_search"
-                if bool(metadata_filters.get("metadata_only")):
-                    fallback_plan.semantic_query_text = ""
-                    fallback_plan.exact_terms = list(merged_terms)
-                    fallback_plan.expanded_terms = []
-                    fallback_plan.support_terms = []
-                    fallback_plan.broad_terms = []
-
-                constraints = dict(fallback_plan.query_constraints or {})
-                constraints["requires_visual_evidence"] = False
-                constraints["allow_weak_only_match"] = False
-                constraints["requires_metadata_evidence"] = True
-                constraints["allow_vector_only_match"] = False
-                constraints["min_metadata_match"] = "exact_or_contains"
-                fallback_plan.query_constraints = constraints
-                planner_debug["recovered_location_terms"] = merged_terms
-                planner_debug["recovered_from_raw_output"] = True
-
-        apply_fallback_debug(fallback_plan)
+    except QueryPlannerUnreachable as exc:
+        # The selected route is down. Retry once on the baseline (.env) planner
+        # so a dead route degrades to the previous behaviour, not to rules.
+        baseline_settings = _baseline_route_settings(settings)
+        planner_debug["route_fallback"] = {
+            "reason": "route_unreachable",
+            "from_model": settings.query_planner_model_name,
+            "to_model": (
+                baseline_settings.query_planner_model_name
+                if baseline_settings is not None
+                else ""
+            ),
+            "error": str(exc)[:300],
+        }
+        if baseline_settings is None:
+            return handle_planner_failure(exc)
         logger.warning(
-            "LLM query planner failed; fallback to rule planner. project_id=%s error=%s",
+            "Query planner route unreachable; retrying on the baseline planner. "
+            "project_id=%s route=%s model=%s error=%s",
             project_id,
+            settings.query_planner_route_profile_name,
+            settings.query_planner_model_name,
             exc,
         )
-        return fallback_plan
+        return _merge_route_fallback_debug(
+            resolve_query_plan_llm_first(
+                query,
+                project_id=project_id,
+                settings=baseline_settings,
+                understander=understander,
+                include_raw_output=include_raw_output,
+            ),
+            planner_debug,
+        )
+    except (QueryPlannerClientError, ValueError, json.JSONDecodeError) as exc:
+        return handle_planner_failure(exc)
