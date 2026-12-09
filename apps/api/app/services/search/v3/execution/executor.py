@@ -110,7 +110,7 @@ class V3Executor:
 
     # ── Public entry ────────────────────────────────────────────────────────
 
-    def run(self) -> ExecutionResult:
+    def run(self, deadline: Optional[float] = None) -> ExecutionResult:
         started = self._clock()
         latencies: Dict[str, int] = {}
         warnings: List[str] = []
@@ -233,6 +233,9 @@ class V3Executor:
 
         # 3. Evidence for every candidate.
         mark = self._clock()
+        if deadline is not None and mark > deadline:
+            warnings.append("execution time budget exhausted before evidence collection")
+            stats.deadline_exceeded = True
         evidence, rows, semantic_available = self._evidence(candidates, clauses, warnings, fact_only)
         latencies["evidence"] = _ms(mark, self._clock)
         latencies["execution"] = _ms(started, self._clock)

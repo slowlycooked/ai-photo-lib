@@ -43,6 +43,9 @@ class V3SearchSettings:
     partial_min_leaf_coverage: float = 0.0
     unknown_prior: float = 0.2
     reranker_mode: str = "none"
+    #: Experimental: let a confident text judgement count as a matched relation.
+    #: Off until it has been validated on a real annotated set.
+    reranker_allow_relation_match: bool = False
     reranker_top_k: int = 10
     reranker_max_concurrency: int = 1
     result_cache_ttl_seconds: int = 600
@@ -68,6 +71,7 @@ class V3SearchSettings:
             "unknown_prior",
             "reranker_mode",
             "reranker_top_k",
+            "reranker_allow_relation_match",
         )
         return ";".join(f"{key}={getattr(self, key)}" for key in keys) + f";weights={weights}"
 
@@ -127,7 +131,7 @@ def settings_from_mapping(mapping: Optional[Mapping[str, Any]]) -> Tuple[V3Searc
             clamped = _clamp(name, raw[name], notes)
             if clamped is not None:
                 values[name] = int(clamped) if name in _INT_FIELDS else clamped
-    unknown = sorted(set(raw) - set(_LIMITS) - {"weights"})
+    unknown = sorted(set(raw) - set(_LIMITS) - {"weights", "reranker_mode", "reranker_allow_relation_match"})
     if unknown:
         notes.append("ignored unknown keys: " + ", ".join(unknown))
     weights_raw = raw.get("weights")
@@ -145,10 +149,12 @@ def settings_from_mapping(mapping: Optional[Mapping[str, Any]]) -> Tuple[V3Searc
     if mode not in RERANKER_MODES:
         notes.append(f"reranker_mode: {mode!r} is not available, using 'none'")
         mode = "none"
+    allow_match = bool(raw.get("reranker_allow_relation_match", False))
     settings = V3SearchSettings(
         weights=RankingWeights(**weight_values) if weight_values else RankingWeights(),
         **{**{name: getattr(V3SearchSettings(), name) for name in _LIMITS}, **values, "reranker_mode": mode},
     )
+    settings = dataclasses.replace(settings, reranker_allow_relation_match=allow_match)
     if settings.uncertain_similarity >= settings.match_similarity:
         notes.append("uncertain_similarity must be below match_similarity, defaults kept")
         settings = dataclasses.replace(settings, uncertain_similarity=0.42, match_similarity=0.62)

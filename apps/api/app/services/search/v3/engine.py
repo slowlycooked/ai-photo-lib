@@ -190,8 +190,9 @@ class V3SearchEngine:
         ).ground(plan, now=now)
         latencies["grounding"] = _ms(mark, self._clock)
 
-        # 3. Execute and collect evidence.
+        # 3. Execute and collect evidence, inside one time budget.
         mark = self._clock()
+        deadline = started + float(self._settings.execution_timeout_seconds)
         execution = V3Executor(
             self._db,
             project_id=self._project_id,
@@ -202,13 +203,13 @@ class V3SearchEngine:
                 project_id=self._project_id,
                 embed_cfg=self._embed_cfg,
                 settings=self._settings,
-                embed_fn=self._embed_fn,
+                embed_fn=self._budgeted_embed_fn(deadline),
                 legacy_fallback=self._legacy_fallback,
             ),
             folder_subquery=self._folder_subquery(folder_id, folder_scope),
             session_factory=self._session_factory,
             clock=self._clock,
-        ).run()
+        ).run(deadline=deadline)
         latencies["execution"] = _ms(mark, self._clock)
         latencies["retrieval"] = int(execution.latencies_ms.get("retrieval", 0))
         latencies["scope_sql"] = int(execution.latencies_ms.get("scope_sql", 0))
@@ -223,22 +224,33 @@ class V3SearchEngine:
         evaluations = evaluate_candidates(plan, execution.evidence_by_photo, policy)
         latencies["evaluation"] = _ms(mark, self._clock)
 
-        # 5. Optional reranking of a few top candidates.
+        # 5. Optional reranking of the best few candidates (off by default).
+        ranker = Ranker(self._settings)
+        breakdowns = ranker.rank(plan, evaluations)
         reranking_info: Dict[str, Any] = {}
-        if self._reranker is not None and self._settings.reranker_mode != "none":
+        if (
+            self._reranker is not None
+            and self._settings.reranker_mode != "none"
+            and self._settings.reranker_top_k > 0
+        ):
             mark = self._clock()
-            evaluations, reranking_info = self._reranker.refine(
+            best_first, rest = order_groups(plan, evaluations, breakdowns, execution.rows)
+            top_ids = set((best_first + rest)[: self._settings.reranker_top_k])
+            reranked = self._reranker.refine(
                 plan=plan,
                 grounded=grounded,
-                evaluations=evaluations,
+                evaluations=[item for item in evaluations if item.photo_id in top_ids],
                 policy=policy,
-                top_k=self._settings.reranker_top_k,
+                texts_by_photo=self._texts_for(top_ids),
             )
+            refined = {item.photo_id: item for item in reranked.evaluations}
+            evaluations = [refined.get(item.photo_id, item) for item in evaluations]
+            reranking_info = dict(reranked.info)
+            breakdowns = ranker.rank(plan, evaluations)
             latencies["reranking"] = _ms(mark, self._clock)
 
         # 6. Rank inside the groups (eligibility never changes here).
         mark = self._clock()
-        breakdowns = Ranker(self._settings).rank(plan, evaluations)
         matched_ids, partial_ids = order_groups(plan, evaluations, breakdowns, execution.rows)
         latencies["ranking"] = _ms(mark, self._clock)
 
@@ -270,6 +282,53 @@ class V3SearchEngine:
         if folder_id is None:
             return None
         return build_folder_photo_ids_subquery(self._db, self._project_id, int(folder_id), folder_scope)
+
+    def _budgeted_embed_fn(self, deadline: float) -> Optional[Callable[..., Any]]:
+        """Wrap the embedding call so it never outlives the search's time budget."""
+        inner = self._embed_fn
+        if inner is None:
+            return None
+        clock = self._clock
+
+        def call(texts: List[str], **kwargs: Any) -> List[List[float]]:
+            remaining = deadline - clock()
+            if remaining <= 0:
+                raise TimeoutError("execution time budget exhausted before embedding")
+            requested = float(kwargs.get("timeout_seconds") or remaining)
+            kwargs["timeout_seconds"] = max(0.5, min(requested, remaining))
+            return inner(texts, **kwargs)
+
+        return call
+
+    def _texts_for(self, photo_ids: Any) -> Dict[int, str]:
+        """Stored text of a few photos for the reranker (one query)."""
+        from ....models.ai import PhotoAIAnalysis
+
+        ids = [int(value) for value in photo_ids]
+        if not ids:
+            return {}
+        rows = (
+            self._db.query(PhotoAIAnalysis)
+            .filter(
+                PhotoAIAnalysis.project_id == self._project_id,
+                PhotoAIAnalysis.photo_id.in_(ids),
+                PhotoAIAnalysis.analysis_status == "ready",
+            )
+            .all()
+        )
+        texts: Dict[int, str] = {}
+        for row in rows:
+            parts = [str(row.caption or "")]
+            for name in ("scene_tags", "object_tags", "activity_tags"):
+                tags = [str(item) for item in (getattr(row, name, None) or []) if str(item).strip()]
+                if tags:
+                    parts.append(f"{name.replace('_tags', '')}: {', '.join(tags)}")
+            if row.ocr_text:
+                parts.append(f"ocr: {str(row.ocr_text)[:400]}")
+            text = "\n".join(part for part in parts if part.strip())
+            if text:
+                texts[int(row.photo_id)] = text
+        return texts
 
 
 def _ms(started: float, clock: Callable[[], float]) -> int:

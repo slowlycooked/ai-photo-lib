@@ -311,17 +311,29 @@ def _run_v3(
     preset = effective.query_planner_prompt_preset if effective.query_planner_prompt_preset in PRESETS else "full"
     shared = runtime["planner"]
     planner = shared if shared.preset == preset else V3QueryPlanner(preset=preset)
+    planner_settings = planner_settings_of(effective)
+    reranker = None
+    if settings.reranker_mode == "llm_text_verifier":
+        from .v3.planner_transport import call_planner_endpoint
+        from .v3.reranking import LLMTextVerifier
+
+        reranker = LLMTextVerifier(
+            transport=call_planner_endpoint,
+            planner_settings=planner_settings,
+            allow_relation_match=settings.reranker_allow_relation_match,
+        )
     engine = V3SearchEngine(
         db,
         project_id=int(common["project_id"]),
         settings=settings,
         planner=planner,
-        planner_settings=planner_settings_of(effective),
+        planner_settings=planner_settings,
         embed_cfg=embed_cfg,
         self_person_resolver=self_person_resolver,
         embed_fn=runtime["embedding_cache"],
         legacy_fallback=True,
         session_factory=session_factory,
+        reranker=reranker,
     )
     outcome = engine.search(query, folder_id=common["folder_id"], folder_scope=common["folder_scope"])
     debug_payload = None

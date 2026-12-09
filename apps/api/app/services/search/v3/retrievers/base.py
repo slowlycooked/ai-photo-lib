@@ -37,6 +37,7 @@ class RetrievalStats:
     exact_evaluation: bool = False
     relaxed_candidates: int = 0
     relaxed_scopes: Dict[str, int] = field(default_factory=dict)
+    deadline_exceeded: bool = False
     embedding_model: Optional[str] = None
     embedding_version: Optional[str] = None
 
