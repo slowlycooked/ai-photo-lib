@@ -348,6 +348,31 @@ def test_non_time_metadata_is_a_deterministic_fact() -> None:
     assert result.status == GroundingStatus.NOT_APPLICABLE and result.reason == "deterministic_fact"
 
 
+def test_camera_reference_binds_to_the_column_that_stores_it() -> None:
+    """R7: "iPhone" stated as a make binds to camera_model, where the library keeps it."""
+    from app.models.photo import Photo
+
+    with _session() as db:
+        db.add(Photo(id=1, project_id=1, file_path="/p/1.jpg", file_name="1.jpg",
+                     camera_make="Apple", camera_model="iPhone 13 Pro"))
+        db.add(Photo(id=2, project_id=1, file_path="/p/2.jpg", file_name="2.jpg",
+                     camera_make="SONY", camera_model="ILCE-7M3"))
+        db.add(Photo(id=3, project_id=2, file_path="/p/3.jpg", file_name="3.jpg",
+                     camera_make="Apple", camera_model="iPhone 15"))
+        db.commit()
+        results = {
+            value: _ground(db, _plan([{"id": "c1", "kind": "metadata", "field": "camera_make",
+                                       "operator": "contains", "value": value}])).result_for("c1")
+            for value in ("iPhone", "ｉＰｈｏｎｅ", "apple", "Pixel")
+        }
+    for value in ("iPhone", "ｉＰｈｏｎｅ"):
+        assert results[value].status == GroundingStatus.RESOLVED
+        assert results[value].resolved_value["columns"] == ["camera_model"]
+        assert results[value].resolved_value["matched_photo_count"] == 1  # project 2 is not counted
+    assert results["apple"].resolved_value["columns"] == ["camera_make"]
+    assert results["Pixel"].status == GroundingStatus.UNVERIFIED  # no brand dictionary
+
+
 def test_camera_value_without_a_database_is_unknown_not_unverified() -> None:
     camera = {"id": "c1", "kind": "metadata", "field": "camera_make", "operator": "contains", "value": "iPhone"}
     result = _ground(None, _plan([camera])).result_for("c1")

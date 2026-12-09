@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import dataclasses
+import unicodedata
 from datetime import datetime
 from typing import Dict, Optional
 
@@ -192,7 +193,10 @@ class GroundingService:
         be absent from the library.
         """
         values = condition.value if isinstance(condition.value, (list, tuple)) else [condition.value]
-        references = [str(item).strip() for item in values if str(item or "").strip()]
+        # NFKC: a full-width "ｉＰｈｏｎｅ" is the same reference as "iPhone".
+        references = [
+            unicodedata.normalize("NFKC", str(item)).strip() for item in values if str(item or "").strip()
+        ]
         operator = str(condition.operator or "contains").strip().lower()
         if operator not in {"contains", "eq", "in"}:
             return GroundingResult(

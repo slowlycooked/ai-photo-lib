@@ -17,6 +17,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import date, datetime, time
 import itertools
+import unicodedata
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from sqlalchemy import and_, func, not_, or_, select
@@ -346,6 +347,7 @@ def _contains(column: Any, needle: str) -> Any:
     Without the coalesce ``NOT (… LIKE …)`` is NULL for a row without a
     value, and such a row silently drops out of a refuted-fact scope.
     """
+    needle = unicodedata.normalize("NFKC", str(needle)).strip()  # same normalisation as grounding
     return func.coalesce(column.ilike(f"%{escape_like(needle)}%", escape="\\"), False)
 
 
