@@ -23,7 +23,7 @@ import math
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
-from sqlalchemy import Float, and_, bindparam, cast, literal, text
+from sqlalchemy import Float, and_, bindparam, cast, func, literal, text
 from sqlalchemy.orm import Session
 from sqlalchemy.types import UserDefinedType
 
@@ -542,6 +542,53 @@ class SemanticEvidenceService:
             result.setdefault(int(photo_id), {}).setdefault(str(facet), []).append([float(value) for value in embedding])
         return result
 
+    def _sql_similarities(
+        self,
+        photo_ids: Sequence[int],
+        facets: Sequence[str],
+        clause_vectors: Sequence[Tuple[str, Sequence[float]]],
+    ) -> Dict[int, Dict[str, float]]:
+        """Best cosine similarity per (photo, facet), computed by pgvector.
+
+        One statement per condition; the vectors never leave the database.
+        """
+        if not photo_ids or not facets or not clause_vectors:
+            return {}
+        params: Dict[str, Any] = {}
+        terms = []
+        for index, (_text, vector) in enumerate(clause_vectors):
+            if len(vector) != self.identity.dimension:
+                raise VectorSpaceMismatchError(
+                    f"query vector has {len(vector)} dimensions, index expects {self.identity.dimension}"
+                )
+            name = f"query_vector_{index}"
+            params[name] = _vector_literal(vector)
+            terms.append(
+                literal(1.0, Float)
+                - PhotoSemanticEmbedding.embedding.op("<=>", return_type=Float)(cast(bindparam(name), PG_VECTOR))
+            )
+        best = terms[0] if len(terms) == 1 else func.greatest(*terms)
+        query = self._db.query(
+            PhotoSemanticEmbedding.photo_id,
+            PhotoSemanticEmbedding.facet,
+            func.max(best).label("similarity"),
+        ).filter(
+            PhotoSemanticEmbedding.project_id == self.project_id,
+            PhotoSemanticEmbedding.photo_id.in_([int(value) for value in photo_ids]),
+        )
+        rows = (
+            _ready_filter(query, self.identity)
+            .filter(PhotoSemanticEmbedding.facet.in_(list(facets)))
+            .group_by(PhotoSemanticEmbedding.photo_id, PhotoSemanticEmbedding.facet)
+            .params(**params)
+            .all()
+        )
+        result: Dict[int, Dict[str, float]] = {}
+        for photo_id, facet, similarity in rows:
+            if similarity is not None:
+                result.setdefault(int(photo_id), {})[str(facet)] = float(similarity)
+        return result
+
     def _legacy_similarity_map(
         self, field: str, vector: Sequence[float], photo_ids: Sequence[int]
     ) -> Dict[int, float]:
@@ -587,22 +634,37 @@ class SemanticEvidenceService:
         needed_facets: Set[str] = set()
         for clause in clauses.semantic:
             needed_facets.update(document_facets_for(clause.facet))
-        embeddings_by_photo = self._load_embeddings_by_photo(ids, sorted(needed_facets))
+        in_database = self._db.get_bind().dialect.name == "postgresql"
+        # PostgreSQL scores the candidates in SQL; other dialects (tests) load
+        # the vectors and score them in Python.
+        embeddings_by_photo = (
+            {} if in_database else self._load_embeddings_by_photo(ids, sorted(needed_facets))
+        )
 
         for clause in clauses.semantic:
             clause_vectors = self.query_vectors_for(clause)
             legacy_scores: Optional[Dict[int, float]] = None
             route = document_facets_for(clause.facet)
-            for photo_id in ids:
-                view = views.get(photo_id)
-                similarities: Dict[str, float] = {}
-                if view is not None and not view.is_stale:
-                    for facet, vectors in embeddings_by_photo.get(photo_id, {}).items():
-                        similarities[facet] = max(
+            if in_database:
+                clause_similarities = self._sql_similarities(ids, sorted(needed_facets), clause_vectors)
+            else:
+                clause_similarities = {
+                    photo_id: {
+                        facet: max(
                             cosine_similarity(query_vector, document_vector)
                             for _text, query_vector in clause_vectors
                             for document_vector in vectors
                         )
+                        for facet, vectors in by_facet.items()
+                    }
+                    for photo_id, by_facet in embeddings_by_photo.items()
+                    if clause_vectors
+                }
+            for photo_id in ids:
+                view = views.get(photo_id)
+                similarities: Dict[str, float] = {}
+                if view is not None and not view.is_stale:
+                    similarities = dict(clause_similarities.get(photo_id, {}))
                 structured = evaluate_structured(clause, view if view is not None and not view.is_stale else None, self.thresholds)
                 vector = evaluate_vector(clause, similarities, self.thresholds)
                 legacy_fallback = False

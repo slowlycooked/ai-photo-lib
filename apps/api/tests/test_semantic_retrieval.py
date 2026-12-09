@@ -528,3 +528,40 @@ def test_postgresql_branches_build_ranked_ann_sql(monkeypatch) -> None:
     # The ranking is bounded inside its own subquery, before the analysis join.
     assert semantic_sql.index("ORDER BY") < semantic_sql.index(") AS ranked_facets") < semantic_sql.index("JOIN photo_ai_analysis")
     assert "JOIN photo_ai_analysis" not in legacy_sql
+
+
+def test_postgresql_evidence_scores_candidates_in_one_grouped_statement(monkeypatch) -> None:
+    """R8: on PostgreSQL the candidate vectors are scored by pgvector, never shipped to Python.
+
+    Built for the PostgreSQL dialect and compiled without connecting."""
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import Query, Session as ORMSession
+
+    captured: List[object] = []
+    monkeypatch.setattr(Query, "all", lambda self: captured.append(self) or [])
+    engine = create_engine("postgresql+psycopg://user:pass@127.0.0.1:1/never")  # never connects
+    db = ORMSession(engine)
+    service = SemanticEvidenceService(db, project_id=1, embed_cfg=CFG, thresholds=EvidenceThresholds(), embed_fn=TokenEmbedder())
+    first = [0.0] * DIM
+    first[0] = 1.0
+    second = [0.0] * DIM
+    second[1] = 1.0
+    try:
+        assert service._sql_similarities([101, 102], ("global", "scene"), [("a", first), ("b", second)]) == {}
+        assert service._sql_similarities([], ("scene",), [("a", first)]) == {}
+        assert service._sql_similarities([101], ("scene",), []) == {}
+        with pytest.raises(VectorSpaceMismatchError):
+            service._sql_similarities([101], ("scene",), [("a", [1.0, 0.0])])
+    finally:
+        db.close()
+        engine.dispose()
+
+    assert len(captured) == 1  # one statement for both query texts; empty inputs issue none
+    compiled = captured[0].statement.compile(dialect=engine.dialect)
+    sql = " ".join(str(compiled).split())
+    assert sql.count("<=> CAST(") == 2 and "greatest(" in sql and "max(" in sql
+    assert "GROUP BY photo_semantic_embeddings.photo_id, photo_semantic_embeddings.facet" in sql
+    assert "ORDER BY" not in sql and "LIMIT" not in sql  # exact scores for the candidates, no ANN cut
+    assert "photo_semantic_embeddings.embedding," not in sql  # the raw vectors are not selected
+    literals = [value for value in compiled.params.values() if isinstance(value, str) and value.startswith("[")]
+    assert len(literals) == 2 and all(value.count(",") == DIM - 1 for value in literals)
