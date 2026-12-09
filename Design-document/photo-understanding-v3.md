@@ -191,7 +191,7 @@ Stage C 在项目仍是 `legacy` 时直接拒绝；不带 `--yes` 只是 dry-run
 ## 14. 已知限制与待办
 
 1. **未合并、未部署**：代码已提交在分支 `feat/photo-understanding-v3`，未 push、未合并到 `main`；没有对任何数据库执行迁移、回填或重新识别。
-2. **迁移链**：`046` 接在 `044` 之后；主工作树里尚未提交的 `045_add_project_tag_counts` 同样接在 `044` 之后。`045` 提交后需把 `046` 的 `down_revision` 改为 `045`（一行），并同步 `test_migration_is_the_single_head_chained_after_044`。
+2. **迁移链**：已收口（`51cdc2b`）：`044 → 045_add_project_tag_counts → 046_photo_understanding_v3`，单头；真实库 `alembic_version` 为 `046`，`045` 的两张表已存在（2026-12-10 只读核对）。
 3. **基线依赖**：`main` 提交 `e9c7761` 的 `metadata_recall.py` 依赖主工作树里**尚未提交**的 `tag_localization.expand_place_aliases`，否则 `app.main` 无法导入。本分支的提交**不包含**这个文件（它属于主工作树的改动）；单独检出本分支时需要一并带上它，否则 `app.main` 无法导入。
 4. **Search V3 未接线**：`/projects/{id}/search` 仍走旧链路；查询侧需要调用 `SemanticEvidenceService`（或 `evidence-preview` 同款逻辑）并自己做布尔求值与排序。
 5. **PostgreSQL 专有路径未实测**：`vector(1024)` 列、部分 HNSW 索引与 `<=>` 距离查询只有 SQL 生成层面的用例，真实库上的执行计划、建索引耗时与存储占用需要在部署时按运维手册验证。

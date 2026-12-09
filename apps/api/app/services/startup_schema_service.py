@@ -41,6 +41,8 @@ REQUIRED_TABLES: tuple[str, ...] = (
     "project_scan_schedule_settings",
     "project_scan_root_state",
     "project_scan_dir_fingerprints",
+    "project_tag_counts",
+    "project_tag_count_state",
     # Photo Understanding V3 (migration 046)
     "photo_semantic_documents",
     "photo_semantic_embeddings",
