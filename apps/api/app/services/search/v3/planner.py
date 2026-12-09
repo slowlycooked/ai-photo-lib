@@ -336,6 +336,10 @@ class V3QueryPlanner:
     def cache(self) -> PlanCache:
         return self._cache
 
+    @property
+    def preset(self) -> str:
+        return self._preset
+
     def plan(
         self,
         query: str,

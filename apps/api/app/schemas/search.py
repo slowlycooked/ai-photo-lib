@@ -50,6 +50,14 @@ class SearchResultItem(BaseModel):
     formatted_address: Optional[str] = None
     face_count: Optional[int] = None
     matched_people: Optional[List[Dict[str, Any]]] = None
+    # Search Engine V3 (absent on V2 responses)
+    search_version: Optional[str] = None
+    match_group: Optional[str] = None
+    conditions: Optional[Dict[str, Any]] = None
+    matched_conditions: Optional[List[Dict[str, Any]]] = None
+    evidence: Optional[Dict[str, Any]] = None
+    rank_breakdown: Optional[Dict[str, Any]] = None
+    evaluation_reason: Optional[str] = None
 
 
 class SearchResponse(BaseModel):
@@ -59,3 +67,13 @@ class SearchResponse(BaseModel):
     page_size: int
     items: List[SearchResultItem]
     debug: Optional[Dict[str, Any]] = None
+    # Search Engine V3 (absent on V2 responses)
+    search_version: Optional[str] = None
+    search_status: Optional[str] = None
+    matched_count: Optional[int] = None
+    partial_match_count: Optional[int] = None
+    counts_exact: Optional[bool] = None
+    partial_count_exact: Optional[bool] = None
+    partial_results: Optional[List[SearchResultItem]] = None
+    warnings: Optional[List[str]] = None
+    interpretation: Optional[Dict[str, Any]] = None

@@ -6,7 +6,7 @@ All search modules import their core dataclasses from here so that
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Dict, List, Literal, Optional
+from typing import Any, Dict, List, Literal, Optional
 
 from ...config import settings as global_settings
 
@@ -156,6 +156,10 @@ class EffectiveSearchSettings:
     # Set by planner-route comparison runs so a measured planning call never
     # reads from, or writes into, the in-process query plan cache.
     query_planner_plan_cache_bypass: bool = False
+    # Search engine selection (stored in search_quality_settings JSONB).
+    # "v2" keeps the existing pipeline; "v3" is the compositional engine.
+    search_engine_version: str = "v2"
+    search_v3_settings: Dict[str, Any] = field(default_factory=dict)
 
 
 # ── Candidate / score dataclasses ─────────────────────────────────────────────

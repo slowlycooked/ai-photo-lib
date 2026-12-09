@@ -15,6 +15,7 @@ from ..services.search.types import (
     DEFAULT_OCR_VECTOR_FIELD_WEIGHTS,
     DEFAULT_VECTOR_FIELD_WEIGHTS,
 )
+from ..services.search.v3.settings import validate_search_quality_settings
 
 logger = logging.getLogger(__name__)
 
@@ -96,6 +97,8 @@ def update_project_search_settings(
     for key, value in updates.items():
         if key not in allowed_fields:
             raise ValueError(f"Unknown search settings field: {key!r}")
+        if key == "search_quality_settings":
+            validate_search_quality_settings(value)
         setattr(row, key, value)
 
     bump_project_search_cache_epoch(

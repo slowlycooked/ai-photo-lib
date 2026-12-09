@@ -164,3 +164,24 @@ def resolve_search_engine_version(
         return override if override in SEARCH_ENGINE_VERSIONS else DEFAULT_SEARCH_ENGINE_VERSION
     stored = str((quality_settings or {}).get(SEARCH_ENGINE_VERSION_KEY) or "").strip().lower()
     return stored if stored in SEARCH_ENGINE_VERSIONS else DEFAULT_SEARCH_ENGINE_VERSION
+
+
+def validate_search_quality_settings(quality: Optional[Mapping[str, Any]]) -> None:
+    """Reject values at write time that no clamping could make meaningful.
+
+    Numeric V3 settings are clamped when they are read (and reported); only
+    the engine version and the reranker mode have to be exact.
+    """
+    if not isinstance(quality, Mapping):
+        return
+    version = quality.get(SEARCH_ENGINE_VERSION_KEY)
+    if version is not None and str(version).strip().lower() not in SEARCH_ENGINE_VERSIONS:
+        raise ValueError(
+            f"{SEARCH_ENGINE_VERSION_KEY} must be one of {list(SEARCH_ENGINE_VERSIONS)}, got {version!r}"
+        )
+    stored = quality.get(SEARCH_V3_SETTINGS_KEY)
+    if stored is not None and not isinstance(stored, Mapping):
+        raise ValueError(f"{SEARCH_V3_SETTINGS_KEY} must be an object")
+    mode = (stored or {}).get("reranker_mode") if isinstance(stored, Mapping) else None
+    if mode is not None and str(mode).strip().lower() not in RERANKER_MODES:
+        raise ValueError(f"{SEARCH_V3_SETTINGS_KEY}.reranker_mode must be one of {list(RERANKER_MODES)}, got {mode!r}")
