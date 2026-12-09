@@ -1,7 +1,7 @@
-# Search Engine V3 — 架构说明（Milestone 1–2）
+# Search Engine V3 — 架构说明（Milestone 1–4，及 5 / 6 / 8 的部分实现）
 
-> 范围：已实现的部分——QueryPlan V3 契约、校验、LLM planner、Grounding、Benchmark 基础。
-> 未实现：执行引擎、检索器、证据求值、排序、API / 前端 / 设置 / Debug 集成、迁移、旧代码收敛。
+> 范围：已实现的部分——QueryPlan V3 契约、校验、LLM planner、Grounding（第 3–5 节）；执行引擎、证据求值、排序、API / 前端 / 设置 / Debug 接入（第 10 节）；时间预算、Reranker 骨架、完整模式基准，以及真实库实测后的修正（第 11 节）。
+> 未实现：关系证据的真实数据来源（V3 分析 payload 与对象—人物绑定尚未 rollout）、视觉复核、真实照片质量指标（需要标注）、旧代码收敛。
 > 方案原文见 [search-engine-v3.md](search-engine-v3.md)；现状审计见 [search-engine-v3-audit.md](search-engine-v3-audit.md)；进度见 [search-engine-v3-status.md](search-engine-v3-status.md)。
 
 ## 1. 架构约束
@@ -12,7 +12,7 @@ LLM 负责理解  →  Grounder 负责绑定  →  Executor 负责执行  →  E
 
 - 代码位置：`apps/api/app/services/search/v3/`。该包**不 import** V2 的规则引擎、规则包、V2 planner 与 V2 流水线（由 `tests/test_search_v3_boundaries.py` 强制）。
 - 允许复用的只有真实数据层：ORM 模型、地点别名数据（`tag_localization.expand_place_aliases`）、现有的 planner 路由解析。
-- V2 代码零修改；V3 目前不接入生产搜索路径。
+- V2 流水线代码未修改。V3 通过项目设置 `search_engine_version`（默认 `v2`）接入同一个搜索路由，也可按请求覆盖；接入改动限于路由、响应 schema 与设置解析（`routers/project_search.py`、`schemas/search.py`、`search/types.py`），V3 自身的接入逻辑在 `services/search/v3_integration.py`。
 
 ## 2. 包结构
 
@@ -25,7 +25,20 @@ LLM 负责理解  →  Grounder 负责绑定  →  Executor 负责执行  →  E
 | `planner_transport.py` | OpenAI 兼容调用：返回 token 用量与耗时；`json_schema → json_object → 无 response_format` 兼容梯子；截断检测 |
 | `planner.py` | `V3QueryPlanner`：路由、计划缓存、一次修复、共享时间预算、显式降级计划、诊断信息 |
 | `grounding/` | `temporal`（日历计算）、`person`（人名 / self 绑定）、`geographic`（库内地点证据）、`service`（逐条件绑定） |
-| `benchmark/` | `metrics`（指标）、`compare`（条件召回与真值表逻辑等价）、`dataset`（夹具模型）、`runner`（运行与报告） |
+| `benchmark/` | `metrics`（指标）、`compare`（条件召回与真值表逻辑等价）、`dataset`（夹具模型）、`runner`（planner 模式的运行与报告）、`engine_runner` / `full_run`（完整模式：每条查询跑整个引擎，可带 V2 基线） |
+| `execution/` | `compiler`（计划 → 哪些条件下推 SQL、哪些走召回，以及原因）、`executor`（范围、候选、证据收集） |
+| `retrievers/` | 每条件独立召回的接口与统计（`base`）、文件名 / OCR 文本的词法召回（`lexical`）；向量召回复用 `photo_understanding.retrieval` |
+| `evidence/` | `facts`（时间、人物、地点、相机等事实证据，SQL 条数恒定）、`boolean_logic`（三值逻辑）、`evaluator`（逐张求值与完整 / 部分匹配分组） |
+| `ranking/` | `calibration`（相似度 → 证据强度，按可靠性校准）、`ranker`（AND / OR / NOT 的强度合成、偏好、排序键） |
+| `reranking/` | 可选的第二遍复核：`base`（默认 `none`）、`text_verifier`（LLM 文本验证器，只能把 unknown 关系升为 uncertain） |
+| `cache.py` | 查询向量缓存 |
+| `engine.py` | `V3SearchEngine`：plan → ground → execute → evaluate →（可选 rerank）→ rank，统一时间预算 |
+| `result_builder.py` | V2 兼容的结果形状 + `match_group`，`matched` 在前的稳定分页 |
+| `interpretation.py` | 查询解读：条件、绑定状态、未绑定实体 |
+| `debug.py` | Search Debug trace |
+| `settings.py` | 预算、阈值、权重、reranker 设置：默认值、合法范围、钳制与说明；结果指纹 |
+
+包外：`services/search/v3_integration.py` 负责进程级运行时（planner 与各类缓存）、引擎选择、请求覆盖、compare 模式与结果缓存。
 
 ## 3. QueryPlan V3 契约
 
@@ -122,7 +135,7 @@ planner 只说明“时间是什么意思”，`grounding/temporal.py` 负责日
 | 其他 metadata | `not_applicable` | 确定性事实，由执行器处理 |
 | semantic / text / relation | `not_applicable` | 由证据引擎求值 |
 
-多个必要人物是否出现在同一张照片，属于 Milestone 3 的执行与证据判断。
+多个必要人物是否出现在同一张照片，由执行与证据判断（第 10 节）：人物在场是事实证据，人物之间的关系需要关系证据；没有关系证据来源时判为 unknown，绝不从共现推断。
 
 ## 6. Benchmark
 
@@ -130,7 +143,7 @@ planner 只说明“时间是什么意思”，`grounding/temporal.py` 负责日
 - 指标：schema 有效率、条件召回、逻辑准确率、Precision@k、Recall@k、NDCG@k、MRR、候选召回、必要条件冲突率、零结果率、p50 / p95。
 - 计划比较基于归一化条件与**真值表逻辑等价**，不比较 JSON 文本。facet 写错不算漏条件；条件种类写错（人物变视觉词、场景变地点实体）算漏条件。多出的必要条件会破坏逻辑等价并被单独报告。
 - 报告中未测量的单元格输出 `NOT RUN`，不会填 0。
-- CLI：`apps/api/run_search_v3_benchmark.py --mode planner --endpoint-url … --model …`。端点不写死，可由参数或环境变量提供。
+- CLI：`apps/api/run_search_v3_benchmark.py --mode planner --endpoint-url … --model …`。端点不写死，可由参数或环境变量提供。`--mode full` 对真实项目运行整个引擎（只读会话），可同时测量 V2 作为基线，见第 11.4 节。
 
 ## 7. 与方案示例契约的差异
 
@@ -193,3 +206,70 @@ planner 只说明“时间是什么意思”，`grounding/temporal.py` 负责日
 - 8B 模型稳定漏建关系条件；
 - 保留集上“多出的必要条件”偏多（15 个 / 32 条）；
 - 偏好被当成必要条件、“很多”这类虚词被当成条件，提示词已写明但模型仍会犯。
+
+## 10. 执行、证据、排序与接入（Milestone 3–4）
+
+一次搜索：`V3SearchEngine.search()` 依次执行 plan → ground → execute → evaluate →（可选 rerank）→ rank。引擎不查设置、不持有缓存：planner（含计划缓存）、嵌入函数（含向量缓存）、并行检索用的 Session 工厂和 reranker 都由调用方注入。
+
+### 10.1 编译：哪些条件下推，哪些走召回
+
+`compile_plan` 把接地后的计划分类，并把每个条件**为什么**归入某一类写进 execution plan：
+
+- **下推为严格范围**：AND 之下、SQL 可判定的事实（时间、人物在场、地点、相机等）。范围直接查出照片 id，范围里的每张照片对这些事实都是完整匹配。
+- **召回**：语义条件（每个条件独立 top-k，不合并、不求交）与文本条件（文件名 / OCR 的词法召回）。未召回 ≠ 不匹配。
+- **不执行**：未绑定的实体。它保持 unknown，并出现在查询解读里。
+
+OR / NOT 之下的事实不会被当成全局过滤：一棵只含事实的树直接转成 SQL（对每个叶子的满足 / 反驳 / 未知三态枚举，使树为真的组合各成一个 AND 项）。
+
+### 10.2 候选
+
+完整匹配候选 = 严格范围；部分匹配候选 = 各路召回里范围之外的，以及放宽范围里的照片（缺恰好一个已下推的事实，例如没有拍摄时间）。合并后按 `candidate_budget` 截断并明确报告。范围超过 `scope_limit` 时：纯事实计划保留已读到的部分并把数量报告为下界（第 11.3 节）；其他计划不再用范围限定召回。
+
+### 10.3 证据与求值
+
+- 每个候选的每个条件有一条证据：状态（matched / uncertain / contradicted / unknown）、分数、来源、理由。
+- 事实证据用固定的几条 SQL 取回，条数不随候选数增长（有守护测试）。人物缺席不能由“没有人脸分配”证明；没有拍摄时间不反驳时间条件。
+- 语义证据按 facet 向量与校准阈值判定；嵌入服务不可用时显式降级为 unknown 并告警，事实证据保留。
+- 关系条件只有真实的关系证据才算数；没有来源时判为 unknown（有测试保证不从共现伪造）。
+- 三值逻辑对整棵树求值，与文档真值表逐项对拍。只有 unknown 的照片不会进入部分匹配；部分匹配需要正向证据。
+- NOT 翻转叶子，但不会把“缺少证据”变成匹配。
+
+### 10.4 排序与结果
+
+- 分组先于排序：`matched`（全部必要条件成立）在前，`partial_match` 在后；排序只决定组内顺序。
+- 强度合成：AND 取必要条件里最弱的，OR 取成立的分支，NOT 按被排除条件自身的证据，unknown 用一个小的先验。相似度经可靠性校准后进入强度，权重来自设置。
+- 偏好只调高分数，不决定是否入选。
+- 结果保持 V2 的条目形状，增加 `match_group`、逐条件状态与证据级别；`matched` 在前，分页稳定且不重不漏。
+- `counts_exact` / `partial_count_exact` 如实报告数量是否是全库精确值；部分匹配的数量永远是抽样。
+
+### 10.5 接入
+
+- `search_engine_version`（`v2` 默认 / `v3`）保存在项目的 `search_quality_settings`，可按请求覆盖（不写回设置）。显式的旧模式（如关键词）仍走 V2。
+- `compare` 模式同时给出另一个引擎的摘要，需要管理权限并开启 debug。
+- 缓存：计划缓存（跨日失效）、查询向量缓存、结果缓存（按项目 epoch 失效；降级结果不缓存）。
+- 设置：`search_v3` 下的数值设置都有默认值与合法范围，越界钳制并给出说明；未知键忽略并报告。
+
+## 11. 时间预算、Reranker 与真实库实测后的修正（2026-12-09）
+
+实测数字见状态文档的“真实库完整引擎实测”。本节记录规则，以及实测后做了哪些修正。
+
+### 11.1 一次搜索的时间预算
+
+- 预算 `execution_timeout_seconds`（默认 15 秒）从搜索开始算，planner 也在其中；planner 另有自己的超时（路由设置）。
+- 执行阶段始终至少有 `execution_min_seconds`（默认 5 秒，范围 1–30 秒，必须小于预算）。没有这个保底时，planner 一旦用完预算或超时，降级检索就没有任何时间，搜索返回空——设计 5.4 要求的降级检索形同虚设。
+- 预算约束的是嵌入调用：时间不够就不发起，发起时把超时压到剩余时间。SQL 与证据收集由范围上限和候选预算约束，不会被中途打断。单次搜索的最坏情况是 planner 超时加保底窗口。
+- 可选的 reranker 只用预算内的剩余时间：截止后不再发起模型调用，每次调用的超时不超过剩余时间。
+
+### 11.2 Reranker（骨架，默认关闭）
+
+- 文本验证器只看照片已存储的文本（描述、标签、OCR）与查询要求的关系，只处理证据仍为 unknown 的关系，只发给排名最前的若干候选。
+- 它只能把 unknown 关系升为 uncertain。升为 matched 的开关 `reranker_allow_relation_match` 默认关闭，需要在真实标注集上验证后才能打开。
+- 调用失败时关系保持 unknown；提示词不猜测人物身份；没有存储文本的照片不发送。视觉复核声明为未实现，不伪造结果。
+
+### 11.3 纯事实查询放不下时
+
+真实库里一个年份的照片常常超过候选预算（项目 4：2019 年 4252 张），有时超过范围上限（项目 3：2019 年 7023 张）。修正前：超过候选预算时结果只保留 2000 张，却把数量报成精确；超过范围上限时范围被整个丢弃，查询一张都返回不了。修正后：纯事实范围按最新优先读取，溢出时不丢弃，按候选预算截断，数量报告为非精确（下界），并说明有多少张未被评估。
+
+### 11.4 完整模式基准
+
+`run_search_v3_benchmark.py --mode full` 对一个真实项目运行整个引擎：每条查询一个全新的 planner（不复用计划）、只读数据库会话、取项目自己的 planner 路由与嵌入配置；可以在同一进程、同一数据库上测量 V2 作为基线（结果数、延迟、Top-10 重叠）。需要相关性标注的质量指标报告为 `NOT RUN`。保留集只在改动冻结后运行一次。
