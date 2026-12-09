@@ -141,4 +141,5 @@ def test_engine_query_run_keeps_only_the_top_of_each_group_in_its_dict():
     run = EngineQueryRun("Q01", "dev", "time", "q", matched_ids=list(range(50)), partial_ids=[99])
     data = run.to_dict()
     assert len(data["matched_top_ids"]) == 20 and data["partial_top_ids"] == [99]
+    assert (data["matched_count"], data["partial_count"]) == (50, 1)  # the real sizes survive without the lists
     assert "matched_ids" not in data

@@ -48,6 +48,9 @@ class EngineQueryRun:
 
     def to_dict(self) -> Dict[str, Any]:
         data = dict(self.__dict__)
+        # The full lists stay out of the report; the counts do not.
+        data["matched_count"] = len(self.matched_ids)
+        data["partial_count"] = len(self.partial_ids)
         data["matched_top_ids"] = self.matched_ids[:20]
         data["partial_top_ids"] = self.partial_ids[:20]
         del data["matched_ids"], data["partial_ids"]
