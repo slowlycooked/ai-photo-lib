@@ -468,14 +468,23 @@ def test_empty_candidate_set_short_circuits(world) -> None:
 
 
 def test_postgresql_branches_build_ranked_ann_sql(monkeypatch) -> None:
-    """Regression: ``text(...).label()`` raised NotImplementedError on the first
-    real pgvector call. The queries are built for the PostgreSQL dialect and
-    compiled without connecting."""
+    """Regression for two defects that only show on a real PostgreSQL server:
+
+    * ``text(...).label()`` raised NotImplementedError on the first pgvector
+      call (SQLite never enters these branches).
+    * With the analysis join inside the ranking statement the planner fell back
+      to an exact scan of every vector; the ranking must be bounded in a
+      subquery before the join.
+
+    The queries are built for the PostgreSQL dialect and compiled without
+    connecting."""
     from sqlalchemy import create_engine
     from sqlalchemy.orm import Query, Session as ORMSession
 
     captured: List[object] = []
+    executed: List[str] = []
     monkeypatch.setattr(Query, "all", lambda self: captured.append(self) or [])
+    monkeypatch.setattr(ORMSession, "execute", lambda self, statement, *args, **kwargs: executed.append(" ".join(str(statement).split())))
     engine = create_engine("postgresql+psycopg://user:pass@127.0.0.1:1/never")  # never connects
     db = ORMSession(engine)
     identity = build_embedding_identity(dict(CFG))  # the schema fixes 1024 dimensions
@@ -489,6 +498,7 @@ def test_postgresql_branches_build_ranked_ann_sql(monkeypatch) -> None:
             == []
         )
         semantic = captured[-1]
+        assert executed == ["SET LOCAL hnsw.iterative_scan = relaxed_order"]
         assert (
             legacy_composite_scores(
                 db, project_id=1, field="tag_embedding", identity=identity, query_vector=vector, limit=5
@@ -496,6 +506,7 @@ def test_postgresql_branches_build_ranked_ann_sql(monkeypatch) -> None:
             == {}
         )
         legacy = captured[-1]
+        assert len(executed) == 1  # the legacy ranking keeps the default scan mode
     finally:
         db.close()
         engine.dispose()
@@ -512,3 +523,6 @@ def test_postgresql_branches_build_ranked_ann_sql(monkeypatch) -> None:
     assert "photo_embeddings.tag_embedding" in legacy_sql
     assert 20 in semantic_compiled.params.values()  # 5 neighbours x over-fetch factor 4
     assert 20 in legacy_compiled.params.values()
+    # The ranking is bounded inside its own subquery, before the analysis join.
+    assert semantic_sql.index("ORDER BY") < semantic_sql.index(") AS ranked_facets") < semantic_sql.index("JOIN photo_ai_analysis")
+    assert "JOIN photo_ai_analysis" not in legacy_sql

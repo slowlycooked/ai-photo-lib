@@ -23,8 +23,9 @@ import math
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
-from sqlalchemy import and_, text
+from sqlalchemy import Float, and_, bindparam, cast, literal, text
 from sqlalchemy.orm import Session
+from sqlalchemy.types import UserDefinedType
 
 from ..models.ai import PhotoAIAnalysis
 from ..models.semantic_index import PhotoSemanticEmbedding
@@ -132,6 +133,16 @@ def _vector_literal(vector: Sequence[float]) -> str:
     return "[" + ",".join(f"{float(value):.8f}" for value in vector) + "]"
 
 
+class _PgVector(UserDefinedType):
+    """pgvector's ``vector`` type: only used for the query-side cast."""
+
+    def get_col_spec(self, **kwargs) -> str:
+        return "VECTOR"
+
+
+PG_VECTOR = _PgVector()
+
+
 def _ranked_ann_query(query, *, vector: Sequence[float], distance, fetch: int):
     """pgvector cosine ranking (PostgreSQL only).
 
@@ -150,6 +161,32 @@ def _ready_filter(query, identity: EmbeddingIdentity):
         PhotoSemanticEmbedding.embedding_version == identity.version,
         PhotoSemanticEmbedding.embedding_dimension == identity.dimension,
     )
+
+
+def _join_ready_analysis(query, *, project_id: int, photo_id_column):
+    """Keep only rows whose analysis is ``ready`` (stale analyses are retired)."""
+    return query.join(
+        PhotoAIAnalysis,
+        and_(
+            PhotoAIAnalysis.project_id == int(project_id),
+            PhotoAIAnalysis.photo_id == photo_id_column,
+            PhotoAIAnalysis.analysis_status == ANALYSIS_STATUS_READY,
+        ),
+    )
+
+
+def _relaxed_hnsw_scan(db: Session) -> None:
+    """Let a filtered HNSW scan continue past its first candidates (pgvector >= 0.8).
+
+    The per-facet indexes are shared by every project of the database, so part
+    of the candidates fetched for one project are discarded by its filters. With
+    the default (``hnsw.iterative_scan = off``) the scan stops after
+    ``hnsw.ef_search`` candidates and the statement can return fewer rows than
+    asked for. ``relaxed_order`` keeps scanning until the LIMIT is met (bounded
+    by ``hnsw.max_scan_tuples``); the caller sorts the rows itself. The setting
+    is transaction-scoped and a no-op placeholder on pgvector < 0.8.
+    """
+    db.execute(text("SET LOCAL hnsw.iterative_scan = relaxed_order"))
 
 
 def search_semantic_facets(
@@ -178,32 +215,46 @@ def search_semantic_facets(
         return []
     fetch = max(int(limit), min(int(limit) * ANN_OVERFETCH_FACTOR, ANN_OVERFETCH_CAP))
 
-    def _scope(query):
+    def _scope(query, *, join_analysis: bool = True):
         query = query.filter(PhotoSemanticEmbedding.project_id == int(project_id))
-        query = query.join(
-            PhotoAIAnalysis,
-            and_(
-                PhotoAIAnalysis.project_id == PhotoSemanticEmbedding.project_id,
-                PhotoAIAnalysis.photo_id == PhotoSemanticEmbedding.photo_id,
-                PhotoAIAnalysis.analysis_status == ANALYSIS_STATUS_READY,
-            ),
-        )
+        if join_analysis:
+            query = _join_ready_analysis(
+                query, project_id=project_id, photo_id_column=PhotoSemanticEmbedding.photo_id
+            )
         query = _ready_filter(query, identity).filter(PhotoSemanticEmbedding.facet.in_(list(facets)))
         if allowed_photo_ids is not None:
             query = query.filter(PhotoSemanticEmbedding.photo_id.in_([int(value) for value in allowed_photo_ids]))
         return query
 
     if db.get_bind().dialect.name == "postgresql":
-        similarity = text(
-            "1 - (photo_semantic_embeddings.embedding <=> CAST(:query_vector AS vector)) AS similarity"
+        # ``text()`` cannot carry a column label, so the similarity is built as
+        # an expression: ``1 - (embedding <=> CAST(:query_vector AS vector))``.
+        distance = PhotoSemanticEmbedding.embedding.op("<=>", return_type=Float)(
+            cast(bindparam("query_vector"), PG_VECTOR)
         )
-        distance = text("photo_semantic_embeddings.embedding <=> CAST(:query_vector AS vector)")
+        similarity = (literal(1.0, Float) - distance).label("similarity")
+        # Rank inside a bounded subquery and apply the analysis filter to those
+        # candidates afterwards. A subquery with LIMIT is planned on its own, so
+        # the ranking comes from the per-facet HNSW index. With the analysis
+        # join inside the ranking statement the planner underestimated that
+        # join (56 rows estimated for 18k real ones on the production database)
+        # and fell back to an exact scan of every vector of the facet: 0.6-2.5 s
+        # at 18k vectors, growing linearly.
+        _relaxed_hnsw_scan(db)
+        ranked = _ranked_ann_query(
+            _scope(
+                db.query(PhotoSemanticEmbedding.photo_id, PhotoSemanticEmbedding.facet, similarity),
+                join_analysis=False,
+            ),
+            vector=vector,
+            distance=distance,
+            fetch=fetch,
+        ).subquery("ranked_facets")
         rows = (
-            _ranked_ann_query(
-                _scope(db.query(PhotoSemanticEmbedding.photo_id, PhotoSemanticEmbedding.facet, similarity)),
-                vector=vector,
-                distance=distance,
-                fetch=fetch,
+            _join_ready_analysis(
+                db.query(ranked.c.photo_id, ranked.c.facet, ranked.c.similarity),
+                project_id=project_id,
+                photo_id_column=ranked.c.photo_id,
             )
             .all()
         )
