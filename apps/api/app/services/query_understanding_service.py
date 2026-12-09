@@ -39,7 +39,7 @@ import calendar
 import re
 from dataclasses import dataclass, field
 from datetime import date
-from typing import Any, Dict, Literal, Optional
+from typing import Any, Callable, Dict, Literal, Optional
 
 from .query_understanding_rule_packs import (
     DEFAULT_BASE_PACK_ID,
@@ -278,6 +278,79 @@ def _strip_non_place_affixes(term: str) -> str:
 def _has_location_query_cue(query: str) -> bool:
     return bool(_LOCATION_QUERY_CUE_RE.search(str(query or "")))
 
+
+_RESIDUAL_EDGE_PARTICLES_RE = re.compile(r"^[的在了是为于，,、\s]+|[的在了是，,、\s]+$")
+# "拍摄" and "拍的" are verbs without search meaning; "摄影" is kept because
+# it can be a topic of its own ("摄影展").
+_RESIDUAL_NOISE_VERBS_RE = re.compile(r"拍的|拍摄")
+
+
+def _is_semantically_empty(text: str) -> bool:
+    """Return True when *text* carries nothing but metadata noise."""
+    cleaned = _META_NOISE_RE.sub("", str(text or ""))
+    cleaned = re.sub(r"\s+", "", cleaned)
+    return len(cleaned) == 0
+
+
+def _clean_semantic_residual(text: str) -> str:
+    """Normalize the non-factual part of a query for semantic recall."""
+    cleaned = _clean_chinese_query(str(text or ""))
+    cleaned = _RESIDUAL_NOISE_VERBS_RE.sub(" ", cleaned)
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+    cleaned = _RESIDUAL_EDGE_PARTICLES_RE.sub("", cleaned).strip()
+    return cleaned
+
+
+def _longest_evidenced_place_prefix(term: str, has_evidence: Callable[[str], bool]) -> str:
+    """Return the longest leading part of *term* that exists as a location."""
+    if len(term) < 3 or not _CJK_CHAR_RE.search(term):
+        return ""
+    for end in range(len(term) - 1, 1, -1):
+        prefix = term[:end]
+        if has_evidence(prefix):
+            return prefix
+    return ""
+
+
+def _gate_place_terms_with_evidence(
+    place_terms: list[str],
+    *,
+    has_location_cue: bool,
+    has_evidence: Callable[[str], bool],
+) -> tuple[list[str], list[str]]:
+    """Split rule-derived place terms into usable filters and false positives.
+
+    The rule parser treats whatever follows a year or month as a place, so a
+    query like "2017年的合影" yields the place term "合影". A hard location
+    filter built from a term that no photo location contains always matches
+    zero photos, which turns a semantic query into an empty result.
+
+    - A term with library evidence stays a hard filter.
+    - An explicit place query ("2024年12月在日本拍的照片") keeps its filter even
+      without evidence: "no photos there" is the right answer. A glued term
+      with an explicit location cue ("在日本看樱花" → "日本看樱花") is split on
+      its longest evidenced prefix.
+    - A term inferred only because a year or month is present is dropped back
+      into the semantic residual.
+    """
+    kept: list[str] = []
+    demoted: list[str] = []
+    for term in place_terms:
+        if has_evidence(term):
+            kept.append(term)
+            continue
+        prefix = _longest_evidenced_place_prefix(term, has_evidence) if has_location_cue else ""
+        if prefix:
+            if prefix not in kept:
+                kept.append(prefix)
+            demoted.append(term)
+        elif has_location_cue:
+            kept.append(term)
+        else:
+            demoted.append(term)
+    return kept, demoted
+
+
 def _normalise_concept_taxonomy(
     raw: Optional[list[dict]],
     default_taxonomy: list[dict[str, object]],
@@ -445,7 +518,11 @@ def _build_semantic_query_text(
     )
 
 
-def _parse_metadata_filters(original_query: str) -> dict:
+def _parse_metadata_filters(
+    original_query: str,
+    *,
+    place_term_has_evidence: Optional[Callable[[str], bool]] = None,
+) -> dict:
     """Parse EXIF / Photo table metadata filters from a raw user query.
 
     Returns a dict with keys:
@@ -462,6 +539,12 @@ def _parse_metadata_filters(original_query: str) -> dict:
         place_terms          — list[str]
         metadata_only        — bool  (True if no semantic content remains after filters)
         matched_metadata_terms — list[str]  (human-readable matched terms)
+        semantic_residual    — str  (query text left after factual tokens and
+                               kept place terms are removed; "" when nothing
+                               semantic remains)
+        demoted_place_terms  — list[str]  (candidate place terms dropped because
+                               the library has no location evidence for them;
+                               only filled when place_term_has_evidence is given)
     """
     q = original_query
     today = date.today()
@@ -482,6 +565,8 @@ def _parse_metadata_filters(original_query: str) -> dict:
         "place_terms": [],
         "metadata_only": False,
         "matched_metadata_terms": [],
+        "semantic_residual": "",
+        "demoted_place_terms": [],
     }
     matched: list[str] = []
     remaining = q  # we strip matched terms from here for metadata_only detection
@@ -617,6 +702,12 @@ def _parse_metadata_filters(original_query: str) -> dict:
             semantic_tail = composite_match.group(2)
             if semantic_tail in _GENERIC_NON_PLACE_TERMS:
                 place_terms.append(maybe_place)
+    if place_terms and place_term_has_evidence is not None:
+        place_terms, result["demoted_place_terms"] = _gate_place_terms_with_evidence(
+            place_terms,
+            has_location_cue=_has_location_query_cue(q),
+            has_evidence=place_term_has_evidence,
+        )
     if place_terms:
         result["place_terms"] = place_terms
         matched.extend(place_terms)
@@ -636,9 +727,13 @@ def _parse_metadata_filters(original_query: str) -> dict:
         or result["place_terms"]
     )
     if has_any:
-        cleaned = _META_NOISE_RE.sub("", remaining).strip()
-        cleaned = re.sub(r"\s+", "", cleaned)
-        result["metadata_only"] = len(cleaned) == 0
+        result["metadata_only"] = _is_semantically_empty(remaining)
+
+    result["semantic_residual"] = (
+        ""
+        if result["metadata_only"] or _is_semantically_empty(remaining)
+        else _clean_semantic_residual(remaining)
+    )
 
     return result
 
@@ -751,7 +846,8 @@ _OCR_PATTERNS = re.compile(
 def _is_ocr_intent(query: str) -> bool:
     if _OCR_PATTERNS.search(query):
         return True
-    digit_count = sum(1 for ch in query if ch.isdigit())
+    # A four-digit year ("2017年") is a time filter, not an OCR target.
+    digit_count = sum(1 for ch in _YEAR_RE.sub("", query) if ch.isdigit())
     if digit_count >= 4:
         return True
     if digit_count >= 1 and re.search(r"[A-Za-z]\d|\d[A-Za-z]", query):
@@ -931,6 +1027,12 @@ class SearchQueryPlan:
     semantic_plan: dict = field(default_factory=dict)
     visual_plan: dict = field(default_factory=dict)
     unresolved_entities: dict = field(default_factory=dict)
+    # ── fact-free query text (rule parser) ────────────────────────────────────
+    # Query text left after factual metadata tokens and kept place terms are
+    # removed ("2017年的合影" → "合影"); "" for pure metadata queries.
+    semantic_residual: str = ""
+    # Candidate place terms the rule parser dropped for lack of library evidence.
+    demoted_place_terms: list[str] = field(default_factory=list)
 
     # ── convenience aliases ───────────────────────────────────────────────────
 
@@ -992,8 +1094,15 @@ def understand_query(
     concept_taxonomy: Optional[list[dict]] = None,
     rule_base_pack_id: Optional[str] = None,
     rule_extension_pack_ids: Optional[list[str]] = None,
+    place_term_has_evidence: Optional[Callable[[str], bool]] = None,
 ) -> SearchQueryPlan:
-    """Analyse a user search query and return a structured plan (rule engine)."""
+    """Analyse a user search query and return a structured plan (rule engine).
+
+    ``place_term_has_evidence`` lets the caller say whether a candidate place
+    term exists in the library's location data. Without it the parser keeps
+    every candidate term, including false positives such as "合影".
+    """
+
     original_query = query.strip()
     if not original_query:
         return SearchQueryPlan(original_query=original_query, normalized_query=original_query)
@@ -1283,7 +1392,16 @@ def understand_query(
     filters = _infer_filters(query, intent, runtime_rules)
     penalize_tags = _build_penalize_tags(intent, filters)
 
-    metadata_filters = _parse_metadata_filters(original_query)
+    metadata_filters = _parse_metadata_filters(
+        original_query,
+        place_term_has_evidence=place_term_has_evidence,
+    )
+    demoted_place_terms = list(metadata_filters.pop("demoted_place_terms", []) or [])
+    fact_free_residual = str(metadata_filters.pop("semantic_residual", "") or "")
+    if has_dynamic_controls:
+        # Control phrases ("人数大于10") are handled separately; the residual
+        # text would otherwise still contain them.
+        fact_free_residual = ""
     if intent in _METADATA_ONLY_BLOCKED_INTENTS:
         metadata_filters["metadata_only"] = False
 
@@ -1347,6 +1465,8 @@ def understand_query(
         core_facets=core_facets,
         core_facet_evidence=core_facet_evidence,
         metadata_filters=metadata_filters,
+        semantic_residual=fact_free_residual,
+        demoted_place_terms=demoted_place_terms,
     )
 
 

@@ -509,3 +509,122 @@ def test_query_understanding_animal_query_emits_generic_and_entity_hints():
     assert "动物" in plan.core_facet_evidence["animal"]["generic_terms"]
     assert "猫" in plan.core_facet_evidence["animal"]["entity_hints"]
     assert "动物园" in plan.core_facet_evidence["animal"]["weak_scene_terms"]
+
+
+# ── place terms need library evidence ────────────────────────────────────────
+
+
+def _no_location_evidence(term: str) -> bool:
+    return False
+
+
+def test_year_plus_semantic_query_does_not_turn_semantics_into_a_place():
+    plan = understand_query("2017年的合影", place_term_has_evidence=_no_location_evidence)
+
+    metadata = plan.metadata_filters
+    assert metadata["year"] == 2017
+    assert metadata["date_from"] == "2017-01-01"
+    assert metadata["place_terms"] == []
+    assert metadata["matched_metadata_terms"] == ["2017年"]
+    assert metadata["metadata_only"] is False
+    assert plan.semantic_residual == "合影"
+    assert plan.demoted_place_terms == ["合影"]
+    assert plan.intent == "group_photo_search"
+
+
+@pytest.mark.parametrize(
+    "query,residual",
+    [
+        ("2019年的婚礼", "婚礼"),
+        ("2017年爬山", "爬山"),
+        ("2020年的春节", "春节"),
+        ("去年合影", "合影"),
+    ],
+)
+def test_time_plus_semantic_queries_keep_their_semantic_residual(query, residual):
+    plan = understand_query(query, place_term_has_evidence=_no_location_evidence)
+
+    assert plan.metadata_filters["place_terms"] == []
+    assert plan.metadata_filters["metadata_only"] is False
+    assert plan.semantic_residual == residual
+
+
+def test_place_term_with_library_evidence_stays_a_hard_filter():
+    plan = understand_query(
+        "2024年5月 杭州",
+        place_term_has_evidence=lambda term: term == "杭州",
+    )
+
+    metadata = plan.metadata_filters
+    assert metadata["place_terms"] == ["杭州"]
+    assert metadata["metadata_only"] is True
+    assert metadata["matched_metadata_terms"] == ["2024年", "5月", "杭州"]
+    assert plan.semantic_residual == ""
+    assert plan.demoted_place_terms == []
+
+
+@pytest.mark.parametrize(
+    "query,place",
+    [
+        ("2024年12月在日本拍的照片", "日本"),
+        ("地址是上海的照片", "上海"),
+        ("上海拍的照片", "上海"),
+    ],
+)
+def test_explicit_place_query_keeps_its_filter_without_library_evidence(query, place):
+    # "No photos there" is the correct answer, so the filter must survive.
+    plan = understand_query(query, place_term_has_evidence=_no_location_evidence)
+
+    assert plan.metadata_filters["place_terms"] == [place]
+    assert plan.metadata_filters["metadata_only"] is True
+    assert plan.demoted_place_terms == []
+
+
+def test_glued_place_term_splits_on_its_evidenced_prefix():
+    plan = understand_query(
+        "2024年12月在日本看樱花的照片",
+        place_term_has_evidence=lambda term: term == "日本",
+    )
+
+    metadata = plan.metadata_filters
+    assert metadata["place_terms"] == ["日本"]
+    assert metadata["matched_metadata_terms"] == ["2024年", "12月", "日本"]
+    assert metadata["metadata_only"] is False
+    assert plan.semantic_residual == "看樱花"
+    assert plan.demoted_place_terms == ["日本看樱花"]
+
+
+def test_parser_without_evidence_oracle_keeps_candidate_place_terms():
+    # The pure parser still proposes the candidate; the caller decides with
+    # library evidence.
+    plan = understand_query("2017年的合影")
+
+    assert plan.metadata_filters["place_terms"] == ["合影"]
+    assert plan.demoted_place_terms == []
+
+
+def test_semantic_residual_excludes_factual_tokens():
+    camera_plan = understand_query("iPhone拍的猫")
+    assert camera_plan.semantic_residual == "猫"
+    assert camera_plan.metadata_filters["camera_make"] == "Apple"
+
+    control_plan = understand_query("人数大于10，时间倒序")
+    assert control_plan.semantic_residual == ""
+
+
+@pytest.mark.parametrize(
+    "query",
+    ["2017年的合影", "2024年12月", "去年1月 iPhone 拍的照片"],
+)
+def test_year_tokens_are_not_treated_as_ocr_text(query):
+    plan = understand_query(query)
+
+    assert plan.intent != "ocr_text_search"
+    assert plan.search_mode == "hybrid"
+
+
+def test_ocr_patterns_still_win_over_year_exemption():
+    plan = understand_query("2024年发票")
+
+    assert plan.intent == "ocr_text_search"
+    assert plan.search_mode == "keyword"

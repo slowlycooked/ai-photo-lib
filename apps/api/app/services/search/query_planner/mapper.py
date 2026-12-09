@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from ...query_understanding_service import SearchQueryPlan
+from ...query_understanding_service import SearchQueryPlan, _has_location_query_cue
 from .schema import LLMQueryPlannerOutput, QueryPlanV2
 
 _ALLOWED_INTENTS = {
@@ -401,6 +401,45 @@ def planner_output_to_query_plan(
     )
 
 
+def _split_llm_locations(
+    locations: list,
+    *,
+    query: str,
+    deterministic_place_terms: list[str],
+) -> tuple[list, list[str]]:
+    """Split LLM locations into facts and names only the model believes in.
+
+    A required location is a fact when the query asks for a location
+    explicitly or the rule parser read it as a place too. A name only the
+    model believes in - "生日蛋糕吹蜡烛" is not a place - is not: the search
+    plan builder keeps it only if the library's location data knows it,
+    instead of filtering the search to zero results. Non-required locations
+    were never facts and are ignored.
+    """
+    query_asks_for_location = _has_location_query_cue(query)
+    corroborating = [
+        str(term or "").strip().lower()
+        for term in (deterministic_place_terms or [])
+        if str(term or "").strip()
+    ]
+    facts: list = []
+    unverified: list[str] = []
+    for item in locations:
+        if not item.required:
+            continue
+        name = str(item.name or "").strip()
+        if not name:
+            continue
+        lowered = name.lower()
+        if query_asks_for_location or any(
+            lowered in term or term in lowered for term in corroborating
+        ):
+            facts.append(item)
+        elif name not in unverified:
+            unverified.append(name)
+    return facts, unverified
+
+
 def planner_v2_output_to_query_plan(
     *,
     query: str,
@@ -536,8 +575,43 @@ def planner_v2_output_to_query_plan(
                 "end": deterministic_date_to,
             }
         ]
-    required_locations = [item for item in output.filters.locations if item.required]
+    required_locations, unverified_locations = _split_llm_locations(
+        output.filters.locations,
+        query=query,
+        deterministic_place_terms=deterministic_metadata.get("place_terms", []),
+    )
     required_cameras = [item for item in output.filters.camera if item.required]
+    if unverified_locations:
+        # The search plan builder uses these only if the library's location
+        # data knows them; until then they are not facts.
+        planner_filters["locations"] = [item.model_dump() for item in required_locations]
+
+    # Required locations are facts. Strip them from the lexical/semantic/visual
+    # layers so a place word is never searched as visual content: a query like
+    # "台湾" then degrades to a metadata-only location search instead of a
+    # similarity search over "台湾"-looking captions.
+    required_location_names = {
+        str(item.name or "").strip().lower()
+        for item in required_locations
+        if str(item.name or "").strip()
+    }
+    if required_location_names:
+        def _drop_location_terms(values: list[str]) -> list[str]:
+            return [
+                value
+                for value in (values or [])
+                if str(value or "").strip().lower() not in required_location_names
+            ]
+
+        lexical_required = _drop_location_terms(lexical_required)
+        lexical_preferred = _drop_location_terms(lexical_preferred)
+        semantic_concepts = _drop_location_terms(semantic_concepts)
+        semantic_queries = _drop_location_terms(semantic_queries)
+        visual_objects = _drop_location_terms(visual_objects)
+        visual_scenes = _drop_location_terms(visual_scenes)
+        visual_activities = _drop_location_terms(visual_activities)
+        visual_attributes = _drop_location_terms(visual_attributes)
+        visual_terms = _drop_location_terms(visual_terms)
 
     metadata_seed: dict[str, Any] = {
         "place_terms": _dedupe_terms([item.name for item in required_locations]),
@@ -573,8 +647,12 @@ def planner_v2_output_to_query_plan(
         or output.filters.albums
         or filter_clauses
     )
+    # The rule parser is the authority for facts: when it reads the query as
+    # purely factual and the LLM contributed no semantics, stay metadata-only
+    # even if the LLM emitted no structured facts of its own.
     metadata_seed["metadata_only"] = bool(
-        has_factual_constraints and not has_semantic_residual
+        (has_factual_constraints or deterministic_metadata_only)
+        and not has_semantic_residual
     )
     metadata_filters = merge_metadata_filters(
         metadata_seed,
@@ -649,6 +727,10 @@ def planner_v2_output_to_query_plan(
             "unresolved": unresolved_entities,
         }
     )
+    if getattr(deterministic_plan, "demoted_place_terms", None):
+        debug["demoted_place_terms"] = list(deterministic_plan.demoted_place_terms)
+    if unverified_locations:
+        debug["unverified_locations"] = unverified_locations
 
     return SearchQueryPlan(
         original_query=query,
@@ -683,4 +765,5 @@ def planner_v2_output_to_query_plan(
         semantic_plan=effective_semantic_plan,
         visual_plan=effective_visual_plan,
         unresolved_entities=unresolved_entities,
+        demoted_place_terms=list(getattr(deterministic_plan, "demoted_place_terms", []) or []),
     )

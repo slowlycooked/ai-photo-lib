@@ -16,7 +16,9 @@ from app.services.query_understanding_service import understand_query
         ("订单号", "ocr_text_search", "keyword"),
         ("发票", "ocr_text_search", "keyword"),
         ("有GPS", "semantic_photo_search", "hybrid"),
-        ("2024年12月", "ocr_text_search", "keyword"),
+        # A year is a time filter, not OCR text (it used to be classified as OCR
+        # because "2024" has four digits).
+        ("2024年12月", "semantic_photo_search", "hybrid"),
         ("iPhone拍的", "semantic_photo_search", "hybrid"),
     ],
 )

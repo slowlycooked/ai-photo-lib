@@ -24,6 +24,8 @@ def build_fallback_plan(
         rule_extension_pack_ids=rule_extension_pack_ids,
     )
     plan.planner_debug = dict(planner_debug)
+    if plan.demoted_place_terms:
+        plan.planner_debug["demoted_place_terms"] = list(plan.demoted_place_terms)
     return plan
 
 
@@ -51,10 +53,13 @@ def build_fallback_plan_v2(
     filter_clauses = list(deterministic.filter_clauses or [])
     sort_specs = list(deterministic.sort or [])
     has_dynamic_controls = bool(filter_clauses or sort_specs)
+    # Factual tokens ("2017年", "iPhone") are already applied as hard filters;
+    # repeating them in the semantic text only dilutes keyword and vector recall.
+    fact_free_residual = str(getattr(deterministic, "semantic_residual", "") or "").strip()
     semantic_residual = (
         deterministic.semantic_query_text
         if has_dynamic_controls
-        else normalized_query
+        else (fact_free_residual or normalized_query)
     )
     metadata_only = bool(
         metadata_filters.get("metadata_only")
@@ -69,7 +74,7 @@ def build_fallback_plan_v2(
     preferred_terms = (
         list(deterministic.exact_terms or [])
         if has_dynamic_controls
-        else ([normalized_query] if normalized_query else [])
+        else ([semantic_residual] if semantic_residual else [])
     )
     debug = dict(planner_debug)
     debug.update(
@@ -83,6 +88,8 @@ def build_fallback_plan_v2(
             ),
         }
     )
+    if getattr(deterministic, "demoted_place_terms", None):
+        debug["demoted_place_terms"] = list(deterministic.demoted_place_terms)
 
     return SearchQueryPlan(
         original_query=query,
@@ -123,4 +130,6 @@ def build_fallback_plan_v2(
             "activities": [],
             "attributes": [],
         },
+        semantic_residual="" if metadata_only else fact_free_residual,
+        demoted_place_terms=list(getattr(deterministic, "demoted_place_terms", []) or []),
     )

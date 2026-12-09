@@ -208,6 +208,16 @@ class PlannerQueryConstraints(BaseModel):
     query_core_facets: list[str] = Field(default_factory=list)
 
 
+# List caps bound the plan size. llama-server turns maxItems into a grammar
+# rule that forces an array to close, so a small planner model cannot loop on
+# list items until max_tokens; providers that ignore the schema still get a
+# validation error instead of a runaway plan.
+_MAX_SEMANTIC_ITEMS = 6
+_MAX_LEXICAL_ITEMS = 8
+_MAX_VISUAL_ITEMS = 8
+_MAX_FACT_ITEMS = 4
+
+
 class TimeRange(BaseModel):
     """Half-open factual time range emitted by the V2 planner."""
 
@@ -261,37 +271,37 @@ class SearchFilters(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    time_ranges: list[TimeRange] = Field(default_factory=list)
-    locations: list[LocationConstraint] = Field(default_factory=list)
-    people: list[PeopleConstraint] = Field(default_factory=list)
-    camera: list[CameraConstraint] = Field(default_factory=list)
+    time_ranges: list[TimeRange] = Field(default_factory=list, max_length=_MAX_FACT_ITEMS)
+    locations: list[LocationConstraint] = Field(default_factory=list, max_length=_MAX_FACT_ITEMS)
+    people: list[PeopleConstraint] = Field(default_factory=list, max_length=_MAX_SEMANTIC_ITEMS)
+    camera: list[CameraConstraint] = Field(default_factory=list, max_length=3)
     has_gps: Optional[bool] = None
-    media_types: list[str] = Field(default_factory=list)
-    albums: list[str] = Field(default_factory=list)
+    media_types: list[str] = Field(default_factory=list, max_length=_MAX_LEXICAL_ITEMS)
+    albums: list[str] = Field(default_factory=list, max_length=_MAX_LEXICAL_ITEMS)
 
 
 class LexicalPlan(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    required: list[str] = Field(default_factory=list)
-    preferred: list[str] = Field(default_factory=list)
-    excluded: list[str] = Field(default_factory=list)
+    required: list[str] = Field(default_factory=list, max_length=_MAX_LEXICAL_ITEMS)
+    preferred: list[str] = Field(default_factory=list, max_length=_MAX_LEXICAL_ITEMS)
+    excluded: list[str] = Field(default_factory=list, max_length=_MAX_LEXICAL_ITEMS)
 
 
 class SemanticPlan(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    concepts: list[str] = Field(default_factory=list)
-    queries: list[str] = Field(default_factory=list)
+    concepts: list[str] = Field(default_factory=list, max_length=_MAX_SEMANTIC_ITEMS)
+    queries: list[str] = Field(default_factory=list, max_length=_MAX_SEMANTIC_ITEMS)
 
 
 class VisualPlan(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    objects: list[str] = Field(default_factory=list)
-    scenes: list[str] = Field(default_factory=list)
-    activities: list[str] = Field(default_factory=list)
-    attributes: list[str] = Field(default_factory=list)
+    objects: list[str] = Field(default_factory=list, max_length=_MAX_VISUAL_ITEMS)
+    scenes: list[str] = Field(default_factory=list, max_length=_MAX_VISUAL_ITEMS)
+    activities: list[str] = Field(default_factory=list, max_length=_MAX_VISUAL_ITEMS)
+    attributes: list[str] = Field(default_factory=list, max_length=_MAX_VISUAL_ITEMS)
 
 
 class RankingPlan(BaseModel):
@@ -299,14 +309,14 @@ class RankingPlan(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    sort: list[PlannerSortSpec] = Field(default_factory=list)
+    sort: list[PlannerSortSpec] = Field(default_factory=list, max_length=2)
 
 
 class UnresolvedEntities(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    people: list[str] = Field(default_factory=list)
-    locations: list[str] = Field(default_factory=list)
+    people: list[str] = Field(default_factory=list, max_length=_MAX_SEMANTIC_ITEMS)
+    locations: list[str] = Field(default_factory=list, max_length=_MAX_SEMANTIC_ITEMS)
 
 
 class QueryPlanV2(BaseModel):
@@ -317,7 +327,7 @@ class QueryPlanV2(BaseModel):
     version: Literal["2"] = "2"
     intent: Literal["photo_search", "ocr_search"] = "photo_search"
     filters: SearchFilters = Field(default_factory=SearchFilters)
-    filter_clauses: list[PlannerFilterClause] = Field(default_factory=list)
+    filter_clauses: list[PlannerFilterClause] = Field(default_factory=list, max_length=_MAX_FACT_ITEMS)
     lexical: LexicalPlan = Field(default_factory=LexicalPlan)
     semantic: SemanticPlan = Field(default_factory=SemanticPlan)
     visual: VisualPlan = Field(default_factory=VisualPlan)

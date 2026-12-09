@@ -19,6 +19,7 @@ from sqlalchemy.sql import Select
 from sqlalchemy.orm import Session
 
 from ...models.photo import Photo
+from ..tag_localization import expand_place_aliases
 from .types import SearchCandidate
 
 logger = logging.getLogger(__name__)
@@ -59,6 +60,32 @@ def _coerce_datetime_boundary(value: object) -> Optional[datetime]:
     except ValueError:
         return None
     return datetime.combine(parsed_date, time.min)
+
+
+def location_fields_contain(place_term: str):
+    """Return the SQL filter for *place_term* appearing in any location column.
+
+    The term is expanded across script/language variants (e.g. 台湾 →
+    臺灣/台灣/Taiwan) so a simplified-Chinese query still matches
+    reverse-geocoded values stored as traditional or English text.
+    """
+    terms = expand_place_aliases(place_term) or [str(place_term or "").strip()]
+    conditions = []
+    for term in terms:
+        like = f"%{term}%"
+        conditions.append(
+            or_(
+                Photo.country_name.ilike(like),
+                Photo.admin1.ilike(like),
+                Photo.admin2.ilike(like),
+                Photo.city.ilike(like),
+                Photo.district.ilike(like),
+                Photo.formatted_address.ilike(like),
+            )
+        )
+    if len(conditions) == 1:
+        return conditions[0]
+    return or_(*conditions)
 
 
 class MetadataRecallService:
@@ -116,6 +143,22 @@ class MetadataRecallService:
                 limit=limit,
             )
         )
+
+    def place_term_exists(self, place_term: str) -> bool:
+        """Return True when any project photo has *place_term* in its location fields."""
+        term = str(place_term or "").strip()
+        if not term:
+            return False
+        hit = (
+            self._db.query(Photo.id)
+            .filter(
+                Photo.project_id == self._project_id,
+                Photo.deleted_at.is_(None),
+                location_fields_contain(term),
+            )
+            .first()
+        )
+        return hit is not None
 
     # ── Internal ───────────────────────────────────────────────────────────────
 
@@ -201,18 +244,10 @@ class MetadataRecallService:
             q = q.filter(Photo.iso <= iso_max)
 
         # ── Place name filters ───────────────────────────────────────────────
+        # Each place term matches any of its script/language variants within
+        # the location columns; distinct place terms stay conjunctive.
         for place_term in place_terms:
-            like = f"%{place_term}%"
-            q = q.filter(
-                or_(
-                    Photo.country_name.ilike(like),
-                    Photo.admin1.ilike(like),
-                    Photo.admin2.ilike(like),
-                    Photo.city.ilike(like),
-                    Photo.district.ilike(like),
-                    Photo.formatted_address.ilike(like),
-                )
-            )
+            q = q.filter(location_fields_contain(place_term))
 
         # ── Folder scope ───────────────────────────────────────────────────────
         if folder_photo_subquery is not None:
