@@ -454,4 +454,4 @@ def test_cli_refuses_to_run_without_a_real_endpoint(tmp_path, capsys) -> None:
     assert "NOT RUN" in capsys.readouterr().out
     assert not out.exists()
     assert cli.build_parser().parse_args(["--split", "holdout"]).endpoint_url == ""
-    assert cli.SUPPORTED_MODES == ("planner",)
+    assert cli.SUPPORTED_MODES == ("planner", "full")
