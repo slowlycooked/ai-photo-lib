@@ -430,6 +430,14 @@ export interface SearchResultItem {
   formatted_address?: string | null;
   face_count?: number | null;
   matched_people?: Array<Record<string, unknown>>;
+  // Search Engine V3 (absent on V2 responses)
+  search_version?: string;
+  match_group?: SearchMatchGroup;
+  conditions?: { matched: string[]; unknown: string[]; conflict: string[] };
+  matched_conditions?: SearchV3MatchedCondition[];
+  evidence?: Record<string, unknown>;
+  rank_breakdown?: Record<string, unknown> | null;
+  evaluation_reason?: string;
 }
 
 export interface SearchTraceStep {
@@ -438,6 +446,8 @@ export interface SearchTraceStep {
 }
 
 export interface SearchDebugPayload {
+  /** "v3" when the trace describes the compositional engine. */
+  search_version?: string;
   query_plan?: {
     intent?: string;
     exact_terms?: string[];
@@ -528,6 +538,97 @@ export interface SearchResponse {
   page_size: number;
   items: SearchResultItem[];
   debug?: SearchDebugPayload | null;
+  // Search Engine V3 (absent on V2 responses)
+  search_version?: string;
+  search_status?: string;
+  matched_count?: number;
+  partial_match_count?: number;
+  counts_exact?: boolean;
+  partial_count_exact?: boolean;
+  partial_results?: SearchResultItem[];
+  warnings?: string[];
+  interpretation?: SearchV3Interpretation;
+}
+
+// ─── Search Engine V3 ────────────────────────────────────────────────────────
+
+/** `matched`: every necessary condition holds; `partial_match`: nothing is
+ * contradicted, some necessary condition is still unknown. */
+export type SearchMatchGroup = "matched" | "partial_match";
+
+export interface SearchV3MatchedCondition {
+  id: string;
+  text: string;
+  kind: string;
+  facet?: string;
+}
+
+export interface SearchV3Condition {
+  id: string;
+  /** metadata | entity | semantic | text | relation */
+  kind: string;
+  text: string;
+  source_text?: string;
+  /** resolved | ambiguous | unresolved | unverified | unknown | not_applicable */
+  grounding_status: string;
+  requirement: "required" | "excluded" | "preference" | "unused";
+  facet?: string;
+  entity_type?: string;
+  predicate?: string;
+  field?: string;
+  operator?: string;
+  /** Reason code when the condition could not be bound to library data. */
+  code?: string;
+}
+
+export interface SearchV3Interpretation {
+  conditions: SearchV3Condition[];
+  logic: string;
+  required_condition_ids: string[];
+  preference_ids: string[];
+  unbound: { condition_id: string; entity_type: string; reference: string; code: string }[];
+}
+
+export interface SearchV3EvidenceSample {
+  photo_id: number;
+  value: string;
+  group: SearchMatchGroup | "excluded";
+  positive: string[];
+  against: string[];
+  unknown: string[];
+  reason: string;
+  evidence: Record<string, { status: string; score: number; reason?: string }>;
+}
+
+export interface SearchV3DebugTrace {
+  search_version: "v3";
+  trace_id: string;
+  search_status: string;
+  planner: Record<string, unknown>;
+  query_plan: Record<string, unknown> & { expression_text?: string };
+  grounding: Record<string, unknown>[];
+  execution_plan: Record<string, unknown>;
+  retrieval: Record<string, unknown>;
+  evaluation: Record<string, unknown>;
+  latency_ms: Record<string, number>;
+  warnings: string[];
+  counts_exact: boolean;
+  evidence_sample?: SearchV3EvidenceSample[];
+  reranking?: Record<string, unknown>;
+  settings_notes?: string[];
+  compare?: {
+    selected: string;
+    overlap_at_10: number;
+    v2: { total: number; top_ids: number[]; top_scores?: (number | null)[] };
+    v3: {
+      total: number;
+      matched_count?: number | null;
+      partial_match_count?: number | null;
+      search_status?: string | null;
+      latency_ms?: Record<string, number>;
+      top_ids: number[];
+    };
+  };
 }
 
 // ─── Tags ─────────────────────────────────────────────────────────────────────

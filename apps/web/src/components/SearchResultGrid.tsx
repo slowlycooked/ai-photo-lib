@@ -4,6 +4,7 @@ import { useSearch } from "@/hooks/useSearch";
 import { useInfiniteScrollSentinel } from "@/hooks/useInfiniteScrollSentinel";
 import type { SearchDebugPayload, SearchMode, SearchResultItem, TagField } from "@/api/types";
 import { SearchDebugPanel } from "@/components/search/SearchDebugPanel";
+import { SearchV3Overview } from "@/components/search/SearchV3Overview";
 import { SearchPhotoLightbox } from "@/components/search/SearchPhotoLightbox";
 import { SearchResultMasonry } from "@/components/search/SearchResultMasonry";
 interface SearchResultGridProps {
@@ -169,6 +170,17 @@ export function SearchResultGrid({
     (data?.pages[0]?.total ?? 0) - (loadedItems.length - allItems.length),
   );
   const debugPayload = data?.pages[0]?.debug;
+  // V3 groups its results: complete matches first, then possible matches.
+  const firstPage = data?.pages[0];
+  const isV3 = firstPage?.search_version === "v3";
+  const matchedItems = useMemo(
+    () => (isV3 ? allItems.filter((item) => item.match_group !== "partial_match") : allItems),
+    [allItems, isV3],
+  );
+  const partialItems = useMemo(
+    () => (isV3 ? allItems.filter((item) => item.match_group === "partial_match") : []),
+    [allItems, isV3],
+  );
 
   function handleDeleted(photoId: number) {
     setDeletedResultKeys((current) => {
@@ -201,12 +213,15 @@ export function SearchResultGrid({
     return (
       <div className="space-y-4">
         {debug && debugPayload && <SearchDebugPanel payload={debugPayload} />}
+        <SearchV3Overview response={firstPage} />
         <div className="flex flex-col items-center justify-center py-24 gap-4 text-mute">
           <div className="w-20 h-20 rounded-full bg-secondary-bg flex items-center justify-center">
             <SearchX className="w-9 h-9 text-stone" />
           </div>
           <div className="text-center">
-            <p className="text-heading-md font-semibold text-ink">没有找到匹配的照片</p>
+            <p className="text-heading-md font-semibold text-ink">
+              {isV3 ? "没有找到与查询相关的照片" : "没有找到匹配的照片"}
+            </p>
             <p className="text-body-sm text-mute mt-1">
               试试其他关键词，或确认已完成 AI 分析
             </p>
@@ -225,8 +240,9 @@ export function SearchResultGrid({
   return (
     <div className="space-y-4">
       {debug && debugPayload && <SearchDebugPanel payload={debugPayload} />}
+      <SearchV3Overview response={firstPage} />
 
-      {debugPayload && buildParseChips(debugPayload).length > 0 && (
+      {!isV3 && debugPayload && buildParseChips(debugPayload).length > 0 && (
         <div className="flex flex-wrap items-center gap-2" aria-label="AI 查询解析">
           <span className="text-caption-md text-ash">AI 解析：</span>
           {buildParseChips(debugPayload).map((chip) => (
@@ -245,8 +261,29 @@ export function SearchResultGrid({
       <div className="flex items-center justify-between gap-3">
         <p className="text-body-sm text-mute">
           {query && <>「{query}」</>}
-          共找到{" "}
-          <span className="font-semibold text-ink tabular-nums">{total.toLocaleString()}</span> 张照片
+          {isV3 ? (
+            <>
+              最佳匹配{" "}
+              <span className="font-semibold text-ink tabular-nums" data-testid="v3-matched-count">
+                {(firstPage?.matched_count ?? 0).toLocaleString()}
+              </span>{" "}
+              张
+              {(firstPage?.partial_match_count ?? 0) > 0 && (
+                <>
+                  {" · "}可能相关{" "}
+                  <span className="font-semibold text-ink tabular-nums">
+                    {(firstPage?.partial_match_count ?? 0).toLocaleString()}
+                  </span>{" "}
+                  张
+                </>
+              )}
+            </>
+          ) : (
+            <>
+              共找到{" "}
+              <span className="font-semibold text-ink tabular-nums">{total.toLocaleString()}</span> 张照片
+            </>
+          )}
           {allItems.length < total && (
             <span className="text-caption-md text-ash">（已加载 {allItems.length} 张）</span>
           )}
@@ -263,11 +300,25 @@ export function SearchResultGrid({
         )}
       </div>
 
+      {isV3 && matchedItems.length > 0 && (
+        <h3 className="text-body-sm font-semibold text-ink" data-testid="v3-group-matched">最佳匹配</h3>
+      )}
       <SearchResultMasonry
-        items={allItems}
+        items={isV3 ? matchedItems : allItems}
         debug={debug}
         onPreview={setPreviewItem}
       />
+      {isV3 && partialItems.length > 0 && (
+        <>
+          <div className="flex items-center justify-between gap-3">
+            <h3 className="text-body-sm font-semibold text-ink" data-testid="v3-group-partial">
+              {matchedItems.length > 0 ? "其他可能相关的照片" : "可能相关的照片"}
+            </h3>
+            <span className="text-caption-md text-mute">部分条件无法确认</span>
+          </div>
+          <SearchResultMasonry items={partialItems} debug={debug} onPreview={setPreviewItem} />
+        </>
+      )}
 
       {previewItem && (
         <SearchPhotoLightbox

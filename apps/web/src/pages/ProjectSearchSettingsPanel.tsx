@@ -7,6 +7,7 @@ import {
   type ProjectSearchSettings,
   type ProjectSearchSettingsUpdate,
 } from "@/api";
+import { SearchEngineV3Settings } from "@/pages/SearchEngineV3Settings";
 
 interface Props {
   projectId: number;
@@ -48,6 +49,7 @@ const EFFECTIVE_SOURCE_FIELDS = [
   { key: "vector_strict_score", label: "向量严格阈值" },
   { key: "query_planner_enabled", label: "Planner 开关" },
   { key: "query_planner_model_name", label: "Planner 模型" },
+  { key: "search_engine_version", label: "搜索引擎" },
 ] as const;
 
 function SourceBadge({ source }: { source: string }) {
@@ -496,10 +498,21 @@ export default function ProjectSearchSettingsPanel({ projectId }: Props) {
         </div>
       </section>
 
+      {/* H. Search engine selection (V2 default, V3 opt-in) */}
+      <section>
+        <h4 className="text-sm font-semibold text-gray-700 mb-3 border-b pb-1">
+          H. 搜索引擎
+        </h4>
+        <SearchEngineV3Settings
+          quality={effective.search_quality_settings ?? {}}
+          onChange={(next) => setField("search_quality_settings", next)}
+        />
+      </section>
+
       <section>
         <div className="mb-3 flex items-center gap-2 border-b pb-1">
           <Info className="h-3.5 w-3.5 text-gray-500" />
-          <h4 className="text-sm font-semibold text-gray-700">H. Effective Settings 来源</h4>
+          <h4 className="text-sm font-semibold text-gray-700">I. Effective Settings 来源</h4>
         </div>
         <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
           {EFFECTIVE_SOURCE_FIELDS.map(({ key, label }) => {

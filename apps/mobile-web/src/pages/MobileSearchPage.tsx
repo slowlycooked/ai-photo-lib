@@ -3,6 +3,7 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { Search } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 import { api } from "@/api";
+import type { SearchResponse } from "@/api/types";
 import { EmptyState } from "@/components/EmptyState";
 import { LoadingState } from "@/components/LoadingState";
 import { PhotoThumbGrid } from "@/components/PhotoThumbGrid";
@@ -24,6 +25,26 @@ function readRecentSearches() {
 
 function writeRecentSearches(items: string[]) {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(items.slice(0, 8)));
+}
+
+/** Messages of a V3 search the mobile list cannot show per photo. */
+export function v3Notices(response: SearchResponse | undefined): string[] {
+  if (!response || response.search_version !== "v3") return [];
+  const notices: string[] = [];
+  if (response.search_status === "degraded") {
+    notices.push("查询未能完整理解，结果按关键词近似查找。");
+  }
+  for (const item of response.interpretation?.unbound ?? []) {
+    notices.push(
+      item.code === "self_person_not_configured"
+        ? "尚未配置“我”对应的人物身份。"
+        : `“${item.reference}”未能对应到图库里的数据。`,
+    );
+  }
+  if ((response.matched_count ?? 0) === 0 && (response.partial_match_count ?? 0) > 0) {
+    notices.push("未找到满足全部条件的照片，以下照片可能相关。");
+  }
+  return notices;
 }
 
 export function MobileSearchPage() {
@@ -68,6 +89,7 @@ export function MobileSearchPage() {
   );
 
   const photoIds = useMemo(() => photos.map((photo) => photo.id), [photos]);
+  const notices = useMemo(() => v3Notices(search.data?.pages[0]), [search.data]);
 
   const submitQuery = useCallback(
     (value: string) => {
@@ -148,6 +170,16 @@ export function MobileSearchPage() {
 
         {!search.isLoading && query && photos.length === 0 && (
           <EmptyState title="没有匹配结果" description="换个关键词再试试。" />
+        )}
+
+        {notices.length > 0 && photos.length > 0 && (
+          <div className="space-y-1 rounded-xl border border-mobileHairline bg-mobileCard px-3 py-2">
+            {notices.map((notice) => (
+              <p key={notice} role="status" className="text-xs text-mobileInk">
+                {notice}
+              </p>
+            ))}
+          </div>
         )}
 
         {currentProjectId != null && photos.length > 0 && (

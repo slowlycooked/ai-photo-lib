@@ -15,6 +15,8 @@ interface UseSearchOptions {
   faceCountMax?: number | null;
   hasReviewPending?: boolean | null;
   hasUnnamedPeople?: boolean | null;
+  /** One-request override of the project's search engine (A/B checks). */
+  engine?: "v2" | "v3";
 }
 
 export function useSearch(
@@ -33,6 +35,7 @@ export function useSearch(
     faceCountMax = null,
     hasReviewPending = null,
     hasUnnamedPeople = null,
+    engine = null,
   } = options;
 
   const isTagFilter = tagField != null && tagValue != null;
@@ -52,6 +55,7 @@ export function useSearch(
       faceCountMax,
       hasReviewPending,
       hasUnnamedPeople,
+      engine,
     ],
     queryFn: ({ pageParam = 1, signal }) =>
       api.projectSearch.search(
@@ -70,6 +74,7 @@ export function useSearch(
         hasReviewPending,
         hasUnnamedPeople,
         signal,
+        { engine: engine ?? undefined },
       ),
     initialPageParam: 1,
     enabled: (query.trim().length > 0 || isTagFilter) && projectId !== null,

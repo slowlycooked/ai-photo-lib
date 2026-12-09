@@ -99,7 +99,7 @@ describe("ProjectSearchSettingsPanel", () => {
 
     renderPanel();
 
-    const heading = await screen.findByText("H. Effective Settings 来源");
+    const heading = await screen.findByText("I. Effective Settings 来源");
     const section = heading.closest("section");
     expect(section).not.toBeNull();
     const scoped = within(section as HTMLElement);
