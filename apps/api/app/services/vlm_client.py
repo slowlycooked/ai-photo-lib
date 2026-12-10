@@ -31,7 +31,7 @@ _DEFAULT_SYSTEM_TEXT = (
 #: Request timeout of one vision call. It is fixed in code rather than
 #: configurable per project; the settings snapshot reports this value so the
 #: model page shows the timeout that is actually in effect.
-VLM_REQUEST_TIMEOUT_SECONDS = 180.0
+VLM_REQUEST_TIMEOUT_SECONDS = 600.0
 
 class VLMRequestError(RuntimeError):
     """Structured VLM request error with retryability information."""

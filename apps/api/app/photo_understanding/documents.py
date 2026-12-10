@@ -310,6 +310,41 @@ def build_documents_from_payload(payload: Any) -> List[SemanticDocument]:
             )
         )
 
+    # emotion — atmosphere concepts, deduplicated from global
+    if atmosphere:
+        emotion_parts = [
+            _with_description(_text(_get(item, "concept")), _text(_get(item, "description")))
+            for item in atmosphere
+            if _text(_get(item, "concept"))
+        ]
+        if emotion_parts:
+            docs.append(
+                SemanticDocument(
+                    facet="emotion",
+                    document_key="emotion",
+                    content="；".join(_unique(emotion_parts)),
+                    evidence_refs=tuple(
+                        {"type": "atmosphere", "index": index} for index in range(len(atmosphere))
+                    ),
+                    source_kind=SOURCE_KIND_V3,
+                )
+            )
+
+    # composition — shot type and framing description
+    comp = data.get("composition") or {}
+    comp_parts = _unique([_text(comp.get("shot_type")), _text(comp.get("description"))])
+    comp_text = "；".join(p for p in comp_parts if p)
+    if comp_text:
+        docs.append(
+            SemanticDocument(
+                facet="composition",
+                document_key="composition",
+                content=comp_text,
+                evidence_refs=({"type": "composition"},),
+                source_kind=SOURCE_KIND_V3,
+            )
+        )
+
     # ocr — text only; vector retrieval keeps using photo_embeddings.ocr_embedding
     ocr = data.get("ocr") or {}
     ocr_texts = _unique(

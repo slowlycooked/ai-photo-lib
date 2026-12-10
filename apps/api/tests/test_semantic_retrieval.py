@@ -261,7 +261,7 @@ def test_the_general_facet_supplements_when_the_facet_threshold_is_lower(world) 
 def test_unindexed_facet_falls_back_to_labelled_legacy_vectors(world) -> None:
     calls = []
 
-    def legacy_lookup(field, vector, limit):
+    def legacy_lookup(field, vector, limit, allowed_photo_ids=None):
         calls.append(field)
         return {101: 0.7, 108: 0.65}
 
@@ -398,8 +398,8 @@ def test_automatic_binding_caps_a_grounded_relation_at_uncertain(world) -> None:
 def test_evaluate_uses_labelled_legacy_vectors_only_without_structured_or_semantic_evidence(world) -> None:
     lookups = []
 
-    def legacy_lookup(field, vector, limit):
-        lookups.append((field, tuple(round(value, 3) for value in vector[:3])))
+    def legacy_lookup(field, vector, limit, allowed_photo_ids=None):
+        lookups.append((field, tuple(round(value, 3) for value in vector[:3]), limit, allowed_photo_ids))
         return {101: 0.99, 109: 0.7}
 
     clauses = clauses_from_plan({"conditions": [_PLAN["conditions"][3]]})  # activity 放风筝
@@ -411,6 +411,8 @@ def test_evaluate_uses_labelled_legacy_vectors_only_without_structured_or_semant
     assert (evidence[109]["c5"].status, evidence[109]["c5"].sources[0].type) == (MATCHED, "legacy_composite_embedding")
     assert "path, time and GPS" in evidence[109]["c5"].sources[0].detail["limitation"]
     assert lookups and lookups[0][0] == "tag_embedding"
+    # The fallback is computed for the candidates only, never the whole project.
+    assert [(limit, sorted(ids)) for _f, _v, limit, ids in lookups] == [(2, [101, 109])]
 
 
 def test_low_similarity_without_any_evidence_stays_unknown(world) -> None:
@@ -526,3 +528,80 @@ def test_postgresql_branches_build_ranked_ann_sql(monkeypatch) -> None:
     # The ranking is bounded inside its own subquery, before the analysis join.
     assert semantic_sql.index("ORDER BY") < semantic_sql.index(") AS ranked_facets") < semantic_sql.index("JOIN photo_ai_analysis")
     assert "JOIN photo_ai_analysis" not in legacy_sql
+
+
+def test_postgresql_evidence_scores_candidates_in_one_grouped_statement(monkeypatch) -> None:
+    """R8: on PostgreSQL the candidate vectors are scored by pgvector, never shipped to Python.
+
+    Built for the PostgreSQL dialect and compiled without connecting."""
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import Query, Session as ORMSession
+
+    captured: List[object] = []
+    monkeypatch.setattr(Query, "all", lambda self: captured.append(self) or [])
+    engine = create_engine("postgresql+psycopg://user:pass@127.0.0.1:1/never")  # never connects
+    db = ORMSession(engine)
+    service = SemanticEvidenceService(db, project_id=1, embed_cfg=CFG, thresholds=EvidenceThresholds(), embed_fn=TokenEmbedder())
+    first = [0.0] * DIM
+    first[0] = 1.0
+    second = [0.0] * DIM
+    second[1] = 1.0
+    try:
+        assert service._sql_similarities([101, 102], ("global", "scene"), [("a", first), ("b", second)]) == {}
+        assert service._sql_similarities([], ("scene",), [("a", first)]) == {}
+        assert service._sql_similarities([101], ("scene",), []) == {}
+        with pytest.raises(VectorSpaceMismatchError):
+            service._sql_similarities([101], ("scene",), [("a", [1.0, 0.0])])
+    finally:
+        db.close()
+        engine.dispose()
+
+    assert len(captured) == 1  # one statement for both query texts; empty inputs issue none
+    compiled = captured[0].statement.compile(dialect=engine.dialect)
+    sql = " ".join(str(compiled).split())
+    assert sql.count("<=> CAST(") == 2 and "greatest(" in sql and "max(" in sql
+    assert "GROUP BY photo_semantic_embeddings.photo_id, photo_semantic_embeddings.facet" in sql
+    assert "ORDER BY" not in sql and "LIMIT" not in sql  # exact scores for the candidates, no ANN cut
+    assert "photo_semantic_embeddings.embedding," not in sql  # the raw vectors are not selected
+    literals = [value for value in compiled.params.values() if isinstance(value, str) and value.startswith("[")]
+    assert len(literals) == 2 and all(value.count(",") == DIM - 1 for value in literals)
+
+
+def test_postgresql_recall_sends_every_facet_ranking_in_one_union_statement(monkeypatch) -> None:
+    # R10: one statement per condition; each (facet, query text) keeps its own
+    # ORDER BY ... LIMIT so the per-facet HNSW index still serves it.
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import Query, Session as ORMSession
+    from app.photo_understanding.retrieval import search_semantic_facets_batch
+
+    captured: List[object] = []
+    executed: List[str] = []
+    monkeypatch.setattr(Query, 'all', lambda self: captured.append(self) or [])
+    monkeypatch.setattr(ORMSession, 'execute', lambda self, statement, *args, **kwargs: executed.append(' '.join(str(statement).split())))
+    engine = create_engine("postgresql+psycopg://user:pass@127.0.0.1:1/never")  # never connects
+    db = ORMSession(engine)
+    identity = build_embedding_identity(dict(CFG))
+    first = [0.0] * DIM
+    first[0] = 1.0
+    second = [0.0] * DIM
+    second[1] = 1.0
+    queries = [('scene', first), ('scene', second), ('global', first)]
+    try:
+        assert search_semantic_facets_batch(db, project_id=1, queries=queries, identity=identity, limit=5) == []
+        assert search_semantic_facets_batch(db, project_id=1, queries=[], identity=identity, limit=5) == []
+        with pytest.raises(VectorSpaceMismatchError):
+            search_semantic_facets_batch(db, project_id=1, queries=[('scene', [1.0])], identity=identity, limit=5)
+    finally:
+        db.close()
+        engine.dispose()
+
+    assert len(captured) == 1  # three rankings, one round trip; empty / invalid input issues none
+    assert executed == ['SET LOCAL hnsw.iterative_scan = relaxed_order']
+    compiled = captured[0].statement.compile(dialect=engine.dialect)
+    sql = ' '.join(str(compiled).split())
+    assert sql.count('UNION ALL') == len(queries) - 1
+    assert sql.count('ORDER BY') == len(queries) and sql.count('LIMIT') == len(queries)
+    assert sql.count('<=> CAST(') >= len(queries)
+    assert sql.count('JOIN photo_ai_analysis') == 1
+    assert sql.rindex('LIMIT') < sql.index('JOIN photo_ai_analysis')  # bounded rankings first, join after
+    assert 20 in compiled.params.values()  # 5 neighbours x over-fetch factor 4

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import type { SearchDebugPayload } from "@/api/types";
 import { SearchTraceViewer } from "@/components/search/SearchTraceViewer";
+import { SearchV3DebugPanel } from "@/components/search/SearchV3DebugPanel";
 
 interface SearchDebugPanelProps {
   payload: SearchDebugPayload;
@@ -10,6 +11,11 @@ interface SearchDebugPanelProps {
 export function SearchDebugPanel({ payload }: SearchDebugPanelProps) {
   const [showSettings, setShowSettings] = useState(false);
   const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "error">("idle");
+  // The compositional engine has its own trace shape; it never reaches the
+  // V2 fields below.
+  if (payload.search_version === "v3") {
+    return <SearchV3DebugPanel payload={payload} />;
+  }
   const queryPlan = payload.query_plan ?? {};
   const planner = (payload.query_planner ?? queryPlan.query_planner ?? {}) as Record<string, unknown>;
 

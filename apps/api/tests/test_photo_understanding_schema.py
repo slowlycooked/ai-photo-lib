@@ -94,7 +94,8 @@ def test_migration_is_the_single_head_chained_after_045() -> None:
     config.set_main_option("script_location", str(_API_ROOT / "alembic"))
     script = ScriptDirectory.from_config(config)
 
-    assert script.get_heads() == ["046_photo_understanding_v3"]
+    assert script.get_heads() == ["047_project_self_persons"]
+    assert script.get_revision("047_project_self_persons").down_revision == "046_photo_understanding_v3"
     assert script.get_revision("046_photo_understanding_v3").down_revision == "045_add_project_tag_counts"
 
 

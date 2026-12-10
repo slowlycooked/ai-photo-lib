@@ -39,6 +39,8 @@ import logging
 import os
 import sys
 import time
+import threading
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Any, Dict, List, Optional
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -120,50 +122,64 @@ def cmd_predict(args: argparse.Namespace) -> int:
             calls["count"] += 1
             return analyze_image(*call_args, **call_kwargs)
 
-        for entry in photos:
+        lock = threading.Lock()
+        workers = max(1, int(getattr(args, "workers", 1) or 1))
+
+        def process_entry(entry):
             photo_id = int(entry["photo_id"])
-            photo = db.query(Photo).filter(
-                Photo.project_id == int(args.project_id), Photo.id == photo_id
-            ).first()
             image_path = entry.get("image_path")
             if not image_path:
-                result["errors"][str(photo_id)] = "no image_path"
-                continue
-            calls["count"] = 0
+                with lock:
+                    result["errors"][str(photo_id)] = "no image_path"
+                return
+            call_count = [0]
+
+            def counted_analyze_local(*a, **kw):
+                call_count[0] += 1
+                return analyze_image(*a, **kw)
+
             started = time.monotonic()
             try:
-                outcome = understand_photo(
-                    analyze_image_fn=counted_analyze,
-                    image_path=image_path,
-                    photo=photo,
-                    provider=ai_settings["provider"],
-                    endpoint_url=ai_settings["endpoint_url"],
-                    model_name=ai_settings["model_name"],
-                    system_text=system_text,
-                    user_text=user_text,
-                    temperature=ai_settings["temperature"],
-                    top_p=ai_settings["top_p"],
-                    max_tokens=max_tokens,
-                    variant=mode.variant,
-                )
-                result["predictions"][str(photo_id)] = outcome.payload.to_storage_payload()
-                result["latency_ms"][str(photo_id)] = outcome.duration_ms
-                result["output_chars"][str(photo_id)] = outcome.output_chars
-                result["parse_attempts"][str(photo_id)] = outcome.parse_attempts
-                result["prompt_version"] = outcome.prompt_version
-            # ``understand_photo`` reports every invalid payload as a
-            # VLMRequestError whose code starts with ``understanding_``.
+                with SessionLocal() as thread_db:
+                    photo = thread_db.query(Photo).filter(
+                        Photo.project_id == int(args.project_id), Photo.id == photo_id
+                    ).first()
+                    outcome = understand_photo(
+                        analyze_image_fn=counted_analyze_local,
+                        image_path=image_path,
+                        photo=photo,
+                        provider=ai_settings["provider"],
+                        endpoint_url=ai_settings["endpoint_url"],
+                        model_name=ai_settings["model_name"],
+                        system_text=system_text,
+                        user_text=user_text,
+                        temperature=ai_settings["temperature"],
+                        top_p=ai_settings["top_p"],
+                        max_tokens=max_tokens,
+                        variant=mode.variant,
+                    )
+                with lock:
+                    result["predictions"][str(photo_id)] = outcome.payload.to_storage_payload()
+                    result["latency_ms"][str(photo_id)] = outcome.duration_ms
+                    result["output_chars"][str(photo_id)] = outcome.output_chars
+                    result["parse_attempts"][str(photo_id)] = outcome.parse_attempts
+                    result["prompt_version"] = outcome.prompt_version
             except VLMRequestError as exc:
                 code = str(exc.code or "vlm_error")
-                if str(code).startswith("understanding_"):
-                    result["rejected"][str(photo_id)] = code[len("understanding_") :]
-                    # A rejected output still cost model calls: count them.
-                    result["parse_attempts"][str(photo_id)] = calls["count"]
-                    result["latency_ms"][str(photo_id)] = int((time.monotonic() - started) * 1000)
-                else:
-                    result["errors"][str(photo_id)] = code
+                with lock:
+                    if str(code).startswith("understanding_"):
+                        result["rejected"][str(photo_id)] = code[len("understanding_"):]
+                        result["parse_attempts"][str(photo_id)] = call_count[0]
+                        result["latency_ms"][str(photo_id)] = int((time.monotonic() - started) * 1000)
+                    else:
+                        result["errors"][str(photo_id)] = code
             except FileNotFoundError as exc:
-                result["errors"][str(photo_id)] = f"missing image: {exc}"
+                with lock:
+                    result["errors"][str(photo_id)] = f"missing image: {exc}"
+
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            list(pool.map(process_entry, photos))
+
     if not result["predictions"] and not result["rejected"]:
         result["status"] = "NOT RUN"
     _dump(args.out, result)
@@ -257,6 +273,7 @@ def build_parser() -> argparse.ArgumentParser:
     predict.add_argument("--project-id", type=int, required=True)
     predict.add_argument("--out", default=None)
     predict.add_argument("--limit", type=int, default=None)
+    predict.add_argument("--workers", type=int, default=1, help="parallel VLM requests (matches OLLAMA_NUM_PARALLEL)")
     predict.set_defaults(func=cmd_predict)
 
     evaluate = sub.add_parser("evaluate", help="score predictions and run the C/D/E index ablation")

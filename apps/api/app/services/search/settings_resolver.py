@@ -229,6 +229,8 @@ class SearchSettingsResolver:
                 query_planner_route_profile_id=query_planner_settings["route_profile_id"],
                 query_planner_route_profile_name=str(query_planner_settings["route_profile_name"]),
                 query_planner_route_source=str(query_planner_settings["route_source"]),
+                search_engine_version=str(_q.get("search_engine_version") or "v2"),
+                search_v3_settings=dict(_q.get("search_v3") or {}),
             )
 
         # 2. project_embedding_settings (partial fallback — vector weights only)

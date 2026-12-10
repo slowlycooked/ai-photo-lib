@@ -47,6 +47,8 @@ REQUIRED_TABLES: tuple[str, ...] = (
     "photo_semantic_documents",
     "photo_semantic_embeddings",
     "photo_object_person_bindings",
+    # Search V3 "self" binding (migration 047)
+    "project_self_persons",
 )
 
 REQUIRED_COLUMNS: dict[str, tuple[str, ...]] = {

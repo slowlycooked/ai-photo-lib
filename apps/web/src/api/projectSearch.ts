@@ -24,6 +24,7 @@ export const projectSearchApi = {
     hasReviewPending?: boolean | null,
     hasUnnamedPeople?: boolean | null,
     signal?: AbortSignal,
+    overrides: { engine?: "v2" | "v3"; compare?: boolean } = {},
   ) =>
     request<SearchResponse>(
       `/projects/${projectId}/search${qs({
@@ -41,6 +42,8 @@ export const projectSearchApi = {
         face_count_max: faceCountMax ?? undefined,
         has_review_pending: hasReviewPending ?? undefined,
         has_unnamed_people: hasUnnamedPeople ?? undefined,
+        engine: overrides.engine ?? undefined,
+        compare: overrides.compare ? true : undefined,
       })}`,
       { signal },
     ),

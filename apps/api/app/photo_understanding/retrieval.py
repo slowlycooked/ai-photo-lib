@@ -23,7 +23,7 @@ import math
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
-from sqlalchemy import Float, and_, bindparam, cast, literal, text
+from sqlalchemy import Float, Integer, and_, bindparam, cast, func, literal, select, text, union_all
 from sqlalchemy.orm import Session
 from sqlalchemy.types import UserDefinedType
 
@@ -53,10 +53,11 @@ from .grounding import PersonObject, resolve_person_objects
 
 logger = logging.getLogger(__name__)
 
-#: ``(field, query_vector, limit) -> {photo_id: similarity}`` over the legacy
-#: composite ``photo_embeddings`` vectors. Injected so the fallback can be
-#: disabled per call and replaced in tests.
-LegacyVectorLookup = Callable[[str, List[float], int], Dict[int, float]]
+#: ``(field, query_vector, limit, allowed_photo_ids) -> {photo_id: similarity}``
+#: over the legacy composite ``photo_embeddings`` vectors. ``allowed_photo_ids``
+#: (``None`` = whole project) keeps the evidence fallback on the candidate set.
+#: Injected so the fallback can be disabled per call and replaced in tests.
+LegacyVectorLookup = Callable[[str, List[float], int, Optional[Sequence[int]]], Dict[int, float]]
 
 #: Over-fetch factor: the facet predicate is applied together with the ANN
 #: ordering, so more neighbours than requested are fetched and then trimmed.
@@ -280,6 +281,85 @@ def search_semantic_facets(
     return scored[: int(limit)]
 
 
+def search_semantic_facets_batch(
+    db: Session,
+    *,
+    project_id: int,
+    queries: Sequence[Tuple[str, Sequence[float]]],
+    identity: EmbeddingIdentity,
+    limit: int,
+    allowed_photo_ids: Optional[Sequence[int]] = None,
+) -> List[Tuple[int, str, int, float]]:
+    """Several ``(facet, query_vector)`` rankings → ``[(photo_id, facet, query_index, similarity)]``.
+
+    Each pair is ranked on its own exactly like :func:`search_semantic_facets`
+    (one facet, one distance, its own ``ORDER BY … LIMIT``, so the per-facet
+    HNSW index still serves it). On PostgreSQL the rankings travel as one
+    ``UNION ALL`` statement with one analysis join, instead of one round trip
+    per pair; the index work itself is unchanged. Rows come back grouped by
+    ``query_index`` in input order, best first, at most *limit* per pair.
+    """
+    if not queries or limit <= 0:
+        return []
+    vectors = []
+    for _facet, query_vector in queries:
+        vector = [float(value) for value in query_vector]
+        if len(vector) != identity.dimension:
+            raise VectorSpaceMismatchError(
+                f"query vector has {len(vector)} dimensions, index expects {identity.dimension}"
+            )
+        vectors.append(vector)
+
+    if db.get_bind().dialect.name != "postgresql":
+        return [
+            (photo_id, facet, index, similarity)
+            for index, ((query_facet, _v), vector) in enumerate(zip(queries, vectors))
+            for photo_id, facet, similarity in search_semantic_facets(
+                db,
+                project_id=project_id,
+                facets=(query_facet,),
+                identity=identity,
+                query_vector=vector,
+                limit=limit,
+                allowed_photo_ids=allowed_photo_ids,
+            )
+        ]
+
+    fetch = max(int(limit), min(int(limit) * ANN_OVERFETCH_FACTOR, ANN_OVERFETCH_CAP))
+    branches = []
+    for index, ((facet, _v), vector) in enumerate(zip(queries, vectors)):
+        distance = PhotoSemanticEmbedding.embedding.op("<=>", return_type=Float)(
+            cast(bindparam(f"query_vector_{index}", value=_vector_literal(vector)), PG_VECTOR)
+        )
+        query = db.query(
+            PhotoSemanticEmbedding.photo_id,
+            PhotoSemanticEmbedding.facet,
+            literal(index, Integer).label("query_index"),
+            (literal(1.0, Float) - distance).label("similarity"),
+        ).filter(PhotoSemanticEmbedding.project_id == int(project_id))
+        query = _ready_filter(query, identity).filter(PhotoSemanticEmbedding.facet.in_([facet]))
+        if allowed_photo_ids is not None:
+            query = query.filter(PhotoSemanticEmbedding.photo_id.in_([int(value) for value in allowed_photo_ids]))
+        ranked = query.order_by(distance).limit(fetch).subquery(f"ranked_{index}")
+        branches.append(select(ranked.c.photo_id, ranked.c.facet, ranked.c.query_index, ranked.c.similarity))
+    # Same reason as search_semantic_facets: bounded rankings first, analysis join after.
+    _relaxed_hnsw_scan(db)
+    combined = union_all(*branches).subquery("ranked_facets")
+    rows = _join_ready_analysis(
+        db.query(combined.c.photo_id, combined.c.facet, combined.c.query_index, combined.c.similarity),
+        project_id=project_id,
+        photo_id_column=combined.c.photo_id,
+    ).all()
+    grouped: Dict[int, List[Tuple[int, str, float]]] = {}
+    for photo_id, facet, index, similarity in rows:
+        grouped.setdefault(int(index), []).append((int(photo_id), str(facet), float(similarity)))
+    result: List[Tuple[int, str, int, float]] = []
+    for index in sorted(grouped):
+        for photo_id, facet, similarity in sorted(grouped[index], key=lambda item: -item[2])[: int(limit)]:
+            result.append((photo_id, facet, index, similarity))
+    return result
+
+
 def legacy_composite_scores(
     db: Session,
     *,
@@ -424,20 +504,20 @@ class SemanticEvidenceService:
             # facet → photo → (best similarity, query text)
             per_facet: Dict[str, Dict[int, Tuple[float, str]]] = {}
             clause_hits: List[RetrievalHit] = []
-            for facet in route:
-                for query_text, vector in clause_vectors:
-                    for photo_id, hit_facet, similarity in search_semantic_facets(
-                        self._db,
-                        project_id=self.project_id,
-                        facets=(facet,),
-                        identity=self.identity,
-                        query_vector=vector,
-                        limit=limit_per_condition,
-                        allowed_photo_ids=allowed_photo_ids,
-                    ):
-                        current = per_facet.setdefault(hit_facet, {}).get(photo_id)
-                        if current is None or similarity > current[0]:
-                            per_facet[hit_facet][photo_id] = (similarity, query_text)
+            # One (facet, query text) ranking per pair, sent as one statement.
+            pairs = [(facet, query_text, vector) for facet in route for query_text, vector in clause_vectors]
+            for photo_id, hit_facet, index, similarity in search_semantic_facets_batch(
+                self._db,
+                project_id=self.project_id,
+                queries=[(facet, vector) for facet, _text, vector in pairs],
+                identity=self.identity,
+                limit=limit_per_condition,
+                allowed_photo_ids=allowed_photo_ids,
+            ):
+                query_text = pairs[index][1]
+                current = per_facet.setdefault(hit_facet, {}).get(photo_id)
+                if current is None or similarity > current[0]:
+                    per_facet[hit_facet][photo_id] = (similarity, query_text)
             chosen: List[Tuple[int, str, float, str]] = []
             for photo_id in sorted({pid for facet_hits in per_facet.values() for pid in facet_hits}):
                 # The primary facet has priority per photo; other facets only
@@ -472,7 +552,7 @@ class SemanticEvidenceService:
                 # No semantic vector for this condition (facet not indexed yet):
                 # fall back to the legacy composite vector, clearly labelled.
                 field = LEGACY_COMPOSITE_FIELDS.get(clause.facet, DEFAULT_LEGACY_COMPOSITE_FIELD)
-                scores = self._legacy_lookup(field, clause_vectors[0][1], limit_per_condition)
+                scores = self._legacy_lookup(field, clause_vectors[0][1], limit_per_condition, allowed_photo_ids)
                 ordered = sorted(scores.items(), key=lambda item: -item[1])[:limit_per_condition]
                 for rank, (photo_id, similarity) in enumerate(ordered, start=1):
                     legacy_hits += 1
@@ -541,10 +621,61 @@ class SemanticEvidenceService:
             result.setdefault(int(photo_id), {}).setdefault(str(facet), []).append([float(value) for value in embedding])
         return result
 
-    def _legacy_similarity_map(self, field: str, vector: Sequence[float]) -> Dict[int, float]:
-        if self._legacy_lookup is None:
+    def _sql_similarities(
+        self,
+        photo_ids: Sequence[int],
+        facets: Sequence[str],
+        clause_vectors: Sequence[Tuple[str, Sequence[float]]],
+    ) -> Dict[int, Dict[str, float]]:
+        """Best cosine similarity per (photo, facet), computed by pgvector.
+
+        One statement per condition; the vectors never leave the database.
+        """
+        if not photo_ids or not facets or not clause_vectors:
             return {}
-        return self._legacy_lookup(field, list(vector), 10**6)
+        params: Dict[str, Any] = {}
+        terms = []
+        for index, (_text, vector) in enumerate(clause_vectors):
+            if len(vector) != self.identity.dimension:
+                raise VectorSpaceMismatchError(
+                    f"query vector has {len(vector)} dimensions, index expects {self.identity.dimension}"
+                )
+            name = f"query_vector_{index}"
+            params[name] = _vector_literal(vector)
+            terms.append(
+                literal(1.0, Float)
+                - PhotoSemanticEmbedding.embedding.op("<=>", return_type=Float)(cast(bindparam(name), PG_VECTOR))
+            )
+        best = terms[0] if len(terms) == 1 else func.greatest(*terms)
+        query = self._db.query(
+            PhotoSemanticEmbedding.photo_id,
+            PhotoSemanticEmbedding.facet,
+            func.max(best).label("similarity"),
+        ).filter(
+            PhotoSemanticEmbedding.project_id == self.project_id,
+            PhotoSemanticEmbedding.photo_id.in_([int(value) for value in photo_ids]),
+        )
+        rows = (
+            _ready_filter(query, self.identity)
+            .filter(PhotoSemanticEmbedding.facet.in_(list(facets)))
+            .group_by(PhotoSemanticEmbedding.photo_id, PhotoSemanticEmbedding.facet)
+            .params(**params)
+            .all()
+        )
+        result: Dict[int, Dict[str, float]] = {}
+        for photo_id, facet, similarity in rows:
+            if similarity is not None:
+                result.setdefault(int(photo_id), {})[str(facet)] = float(similarity)
+        return result
+
+    def _legacy_similarity_map(
+        self, field: str, vector: Sequence[float], photo_ids: Sequence[int]
+    ) -> Dict[int, float]:
+        """Legacy similarity for exactly *photo_ids* (never the whole project)."""
+        if self._legacy_lookup is None or not photo_ids:
+            return {}
+        ids = [int(value) for value in photo_ids]
+        return self._legacy_lookup(field, list(vector), len(ids), ids)
 
     def evaluate(
         self,
@@ -582,29 +713,44 @@ class SemanticEvidenceService:
         needed_facets: Set[str] = set()
         for clause in clauses.semantic:
             needed_facets.update(document_facets_for(clause.facet))
-        embeddings_by_photo = self._load_embeddings_by_photo(ids, sorted(needed_facets))
+        in_database = self._db.get_bind().dialect.name == "postgresql"
+        # PostgreSQL scores the candidates in SQL; other dialects (tests) load
+        # the vectors and score them in Python.
+        embeddings_by_photo = (
+            {} if in_database else self._load_embeddings_by_photo(ids, sorted(needed_facets))
+        )
 
         for clause in clauses.semantic:
             clause_vectors = self.query_vectors_for(clause)
             legacy_scores: Optional[Dict[int, float]] = None
             route = document_facets_for(clause.facet)
-            for photo_id in ids:
-                view = views.get(photo_id)
-                similarities: Dict[str, float] = {}
-                if view is not None and not view.is_stale:
-                    for facet, vectors in embeddings_by_photo.get(photo_id, {}).items():
-                        similarities[facet] = max(
+            if in_database:
+                clause_similarities = self._sql_similarities(ids, sorted(needed_facets), clause_vectors)
+            else:
+                clause_similarities = {
+                    photo_id: {
+                        facet: max(
                             cosine_similarity(query_vector, document_vector)
                             for _text, query_vector in clause_vectors
                             for document_vector in vectors
                         )
+                        for facet, vectors in by_facet.items()
+                    }
+                    for photo_id, by_facet in embeddings_by_photo.items()
+                    if clause_vectors
+                }
+            for photo_id in ids:
+                view = views.get(photo_id)
+                similarities: Dict[str, float] = {}
+                if view is not None and not view.is_stale:
+                    similarities = dict(clause_similarities.get(photo_id, {}))
                 structured = evaluate_structured(clause, view if view is not None and not view.is_stale else None, self.thresholds)
                 vector = evaluate_vector(clause, similarities, self.thresholds)
                 legacy_fallback = False
                 if structured is None and vector is None and view is not None and clause_vectors:
                     field = LEGACY_COMPOSITE_FIELDS.get(clause.facet, DEFAULT_LEGACY_COMPOSITE_FIELD)
                     if legacy_scores is None:
-                        legacy_scores = self._legacy_similarity_map(field, clause_vectors[0][1])
+                        legacy_scores = self._legacy_similarity_map(field, clause_vectors[0][1], ids)
                     similarity = legacy_scores.get(photo_id)
                     if similarity is not None:
                         vector = evaluate_vector(clause, {route[0]: float(similarity)}, self.thresholds)

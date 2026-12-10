@@ -78,6 +78,8 @@ export interface SearchResultItem {
   caption: string | null;
   matched_tags: string[];
   score: number;
+  /** Search Engine V3: complete match or possible match (absent on V2). */
+  match_group?: "matched" | "partial_match";
 }
 
 export interface SearchResponse {
@@ -86,4 +88,12 @@ export interface SearchResponse {
   page: number;
   page_size: number;
   items: SearchResultItem[];
+  // Search Engine V3 (absent on V2 responses)
+  search_version?: string;
+  search_status?: string;
+  matched_count?: number;
+  partial_match_count?: number;
+  interpretation?: {
+    unbound?: { condition_id: string; entity_type: string; reference: string; code: string }[];
+  };
 }

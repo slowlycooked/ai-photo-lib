@@ -84,7 +84,7 @@ class SemanticDocumentBuilderV3Test(unittest.TestCase):
         by_facet = _by_facet(docs)
 
         self.assertEqual(
-            sorted(by_facet), ["activity", "attribute", "global", "object", "relation", "scene"]
+            sorted(by_facet), ["activity", "attribute", "composition", "emotion", "global", "object", "relation", "scene"]
         )
         self.assertTrue(all(doc.source_kind == SOURCE_KIND_V3 for doc in docs))
         self.assertTrue(all(doc.evidence_refs for doc in docs))
@@ -103,6 +103,21 @@ class SemanticDocumentBuilderV3Test(unittest.TestCase):
         self.assertEqual(by_facet["scene"].content, "海边（开阔的沙滩与海岸线，背景可见海水）")
         self.assertTrue(by_facet["global"].content.startswith("两个人站在开阔的海边沙滩上"))
         self.assertIn("氛围：轻松休闲", by_facet["global"].content)
+
+    def test_emotion_and_composition_documents(self) -> None:
+        by_facet = _by_facet(build_documents_from_payload(_kite_payload()))
+
+        self.assertEqual(by_facet["emotion"].content, "轻松休闲")
+        self.assertEqual(by_facet["emotion"].document_key, "emotion")
+        self.assertEqual(by_facet["composition"].content, "户外远景")
+        self.assertEqual(by_facet["composition"].evidence_refs, ({"type": "composition"},))
+
+        # No atmosphere / no composition data → no documents.
+        payload = _kite_payload()
+        payload["atmosphere"] = []
+        payload["composition"] = {"description": "", "shot_type": None}
+        self.assertNotIn("emotion", _by_facet(build_documents_from_payload(payload)))
+        self.assertNotIn("composition", _by_facet(build_documents_from_payload(payload)))
 
     def test_attribute_is_bound_to_its_object(self) -> None:
         by_facet = _by_facet(build_documents_from_payload(_kite_payload()))
@@ -214,7 +229,7 @@ class SemanticDocumentBuilderLegacyTest(unittest.TestCase):
 
         self.assertEqual(sorted(doc.facet for doc in docs), ["global", "scene"])
         # object_tags was empty too, so the object facet is unknown as well.
-        self.assertEqual(missing_facets(docs), ["activity", "object", "attribute", "relation", "ocr"])
+        self.assertEqual(missing_facets(docs), ["activity", "object", "attribute", "relation", "emotion", "composition", "ocr"])
 
     def test_legacy_projection_ignores_non_visual_and_merged_keyword_columns(self) -> None:
         docs = build_documents_from_legacy_analysis(
@@ -267,9 +282,9 @@ class SemanticDocumentBuilderLegacyTest(unittest.TestCase):
         self.assertEqual([doc.content for doc in build_documents_for_analysis(unversioned)], ["unversioned"])
 
     def test_facet_vocabulary_is_closed_and_small(self) -> None:
-        self.assertEqual(len(EMBEDDED_FACETS), 6)
+        self.assertEqual(len(EMBEDDED_FACETS), 8)
         self.assertEqual(TEXT_ONLY_FACETS, ("ocr",))
-        self.assertEqual(len(ALL_DOCUMENT_FACETS), 7)
+        self.assertEqual(len(ALL_DOCUMENT_FACETS), 9)
         document = SemanticDocument(facet="scene", document_key="k", content="海边")
         self.assertEqual(len(document.content_hash), 64)
 
