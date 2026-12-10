@@ -23,6 +23,7 @@ from app.models import derivative  # noqa: F401, E402
 from app.models import project_task  # noqa: F401, E402
 from app.models import user  # noqa: F401, E402
 from app.models import tag_counts  # noqa: F401, E402
+from app.models import self_person  # noqa: F401, E402
 
 config = context.config
 

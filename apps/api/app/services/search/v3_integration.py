@@ -286,11 +286,21 @@ def _run_v3(
     except Exception:  # noqa: BLE001 - unconfigured embedding is reported by the engine
         embed_cfg = None
 
+    # "Me" differs per user: resolve it once and key the cached result by it.
+    self_person_id: Optional[int] = None
+    if self_person_resolver is not None:
+        try:
+            self_person_id = self_person_resolver(int(common["project_id"]))
+        except Exception:  # noqa: BLE001 - an unresolved self is reported by grounding
+            self_person_id = None
+    resolved_self = (lambda _project_id: self_person_id) if self_person_resolver is not None else None
+
     epoch = get_project_search_cache_epoch(db, int(common["project_id"]))
     cache_key = (
         "v3",
         int(common["project_id"]),
         epoch,
+        self_person_id,
         query,
         int(common["page"]),
         int(common["page_size"]),
@@ -329,7 +339,7 @@ def _run_v3(
         planner=planner,
         planner_settings=planner_settings,
         embed_cfg=embed_cfg,
-        self_person_resolver=self_person_resolver,
+        self_person_resolver=resolved_self,
         embed_fn=runtime["embedding_cache"],
         legacy_fallback=True,
         session_factory=session_factory,

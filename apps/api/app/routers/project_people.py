@@ -6,7 +6,9 @@ from typing import Optional
 from fastapi import APIRouter, Depends, Header, Query, Request
 from sqlalchemy.orm import Session
 
-from ..api.deps import get_db, require_project
+from pydantic import BaseModel
+
+from ..api.deps import get_current_user, get_db, require_project
 from ..logging_config import request_id_ctx
 from ..models.project import Project
 from ..schemas.face import (
@@ -35,9 +37,52 @@ from ..services.people_audit_service import PeopleAuditService
 from ..services.people_batch_review_service import PeopleBatchReviewService
 from ..services.people_lifecycle_mutation_service import PeopleLifecycleMutationService
 from ..services.people_query_service import PeopleQueryService
+from ..services.self_person_service import clear_self_person, get_self_person_id, set_self_person
 
 router = APIRouter(prefix="/projects", tags=["project-people"])
 logger = logging.getLogger(__name__)
+
+
+class SelfPersonBody(BaseModel):
+    person_id: int
+
+
+class SelfPersonResponse(BaseModel):
+    person_id: Optional[int] = None
+
+
+# "Which person is me" belongs to the caller, so every project member may set
+# their own; it never changes anyone else's binding.
+@router.get("/{project_id}/self-person", response_model=SelfPersonResponse)
+def get_my_person(
+    project_id: int,
+    project: Project = Depends(require_project),
+    db: Session = Depends(get_db),
+    current_user=Depends(get_current_user),
+) -> SelfPersonResponse:
+    return SelfPersonResponse(person_id=get_self_person_id(db, project_id, current_user.username))
+
+
+@router.put("/{project_id}/self-person", response_model=SelfPersonResponse)
+def put_my_person(
+    project_id: int,
+    body: SelfPersonBody,
+    project: Project = Depends(require_project),
+    db: Session = Depends(get_db),
+    current_user=Depends(get_current_user),
+) -> SelfPersonResponse:
+    return SelfPersonResponse(person_id=set_self_person(db, project_id, current_user.username, body.person_id))
+
+
+@router.delete("/{project_id}/self-person", response_model=SelfPersonResponse)
+def delete_my_person(
+    project_id: int,
+    project: Project = Depends(require_project),
+    db: Session = Depends(get_db),
+    current_user=Depends(get_current_user),
+) -> SelfPersonResponse:
+    clear_self_person(db, project_id, current_user.username)
+    return SelfPersonResponse(person_id=None)
 
 
 @router.get("/{project_id}/people/review", response_model=PersonReviewListResponse)

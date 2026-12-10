@@ -15,6 +15,7 @@ from ..services.search.result_cache import (
 )
 from ..services.search.tag_filter import ALLOWED_TAG_FIELDS, tag_filter_photos
 from ..services.search.v3_integration import search_with_engine
+from ..services.self_person_service import self_person_resolver
 
 logger = logging.getLogger(__name__)
 
@@ -74,6 +75,7 @@ def project_search(
     project: Project = Depends(require_project),
     manager: Optional[Project] = Depends(_manager_or_none),
     db: Session = Depends(get_db),
+    current_user=Depends(get_current_user),
 ):
     """Search photos within a specific project.
 
@@ -137,6 +139,7 @@ def project_search(
         face_count_max=face_count_max,
         has_review_pending=has_review_pending,
         has_unnamed_people=has_unnamed_people,
+        self_person_resolver=self_person_resolver(db, current_user.username),
     )
     return SearchResponse(
         query=q,
