@@ -6,6 +6,8 @@ import { InfoRow } from "./InfoRow";
 interface PhotoMetadataSectionProps {
   photo: Photo;
   detail?: PhotoDetail;
+  /** `overview` hides EXIF, `exif` hides the basic info; `all` keeps the old layout. */
+  section?: "all" | "overview" | "exif";
 }
 
 function formatSize(bytes: number | null): string {
@@ -37,34 +39,49 @@ function formatExifDecimal(value: string | null, maximumFractionDigits = 2): str
   });
 }
 
-export function PhotoMetadataSection({ photo, detail }: PhotoMetadataSectionProps) {
+export function PhotoMetadataSection({
+  photo,
+  detail,
+  section = "all",
+}: PhotoMetadataSectionProps) {
   const locationSummary = formatLocationSummary(detail, { short: true });
   const locationAddress = formatLocationAddress(detail);
   const isVideo = photo.mime_type?.startsWith("video/") ?? false;
+  const hasExif = Boolean(
+    detail &&
+      (detail.gps_latitude != null ||
+        detail.camera_make ||
+        detail.camera_model ||
+        detail.lens_model ||
+        detail.aperture ||
+        detail.exposure_time ||
+        detail.iso ||
+        detail.focal_length),
+  );
 
   return (
     <div className="space-y-3">
-      <h3 className="text-caption-sm font-semibold uppercase tracking-wide text-mute">
-        {isVideo ? "视频信息" : "照片信息"}
-      </h3>
-      <div className="grid grid-cols-2 gap-x-4 gap-y-2 text-body-sm">
-        <InfoRow icon={<Calendar className="w-3.5 h-3.5" />} label="拍摄时间" value={formatDate(photo.taken_at)} />
-        <InfoRow
-          icon={<Ruler className="w-3.5 h-3.5" />}
-          label="尺寸"
-          value={photo.width && photo.height ? `${photo.width} × ${photo.height}` : "—"}
-        />
-        <InfoRow icon={<Tag className="w-3.5 h-3.5" />} label="文件大小" value={formatSize(photo.file_size)} />
-        <InfoRow
-          icon={<ImageIcon className="w-3.5 h-3.5" />}
-          label="格式"
-          value={photo.mime_type?.replace(/^(image|video)\//, "").toUpperCase() ?? "—"}
-        />
-      </div>
+      {section !== "exif" && (
+        <>
+          <h3 className="text-caption-sm font-semibold uppercase tracking-wide text-mute">
+            {isVideo ? "视频信息" : "照片信息"}
+          </h3>
+          <div className="grid grid-cols-2 gap-x-4 gap-y-2 text-body-sm">
+            <InfoRow icon={<Calendar className="w-3.5 h-3.5" />} label="拍摄时间" value={formatDate(photo.taken_at)} />
+            <InfoRow
+              icon={<Ruler className="w-3.5 h-3.5" />}
+              label="尺寸"
+              value={photo.width && photo.height ? `${photo.width} × ${photo.height}` : "—"}
+            />
+            <InfoRow icon={<Tag className="w-3.5 h-3.5" />} label="文件大小" value={formatSize(photo.file_size)} />
+            <InfoRow
+              icon={<ImageIcon className="w-3.5 h-3.5" />}
+              label="格式"
+              value={photo.mime_type?.replace(/^(image|video)\//, "").toUpperCase() ?? "—"}
+            />
+          </div>
 
-      {detail && (locationSummary || detail.gps_latitude != null || detail.camera_make || detail.aperture) && (
-        <div className="space-y-3 pt-1 border-t border-hairline">
-          {locationSummary && (
+          {detail && locationSummary && (
             <div className="rounded-md border border-success/30 bg-success/10 p-3">
               <div className="flex items-start gap-2">
                 <span className="mt-0.5 text-success">
@@ -80,10 +97,13 @@ export function PhotoMetadataSection({ photo, detail }: PhotoMetadataSectionProp
               </div>
             </div>
           )}
+        </>
+      )}
 
-          <div className="space-y-2">
-            <h3 className="text-caption-sm font-semibold uppercase tracking-wide text-mute">EXIF 信息</h3>
-            <div className="grid grid-cols-2 gap-x-4 gap-y-2 text-body-sm">
+      {section !== "overview" && detail && hasExif && (
+        <div className={section === "all" ? "space-y-2 border-t border-hairline pt-1" : "space-y-2"}>
+          <h3 className="text-caption-sm font-semibold uppercase tracking-wide text-mute">EXIF 信息</h3>
+          <div className="grid grid-cols-2 gap-x-4 gap-y-2 text-body-sm">
             {detail.gps_latitude != null && detail.gps_longitude != null && (
               <InfoRow
                 icon={<MapPin className="w-3.5 h-3.5" />}
@@ -127,7 +147,6 @@ export function PhotoMetadataSection({ photo, detail }: PhotoMetadataSectionProp
                 ].filter(Boolean).join("  ")}
               />
             )}
-            </div>
           </div>
         </div>
       )}

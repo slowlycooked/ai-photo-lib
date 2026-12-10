@@ -155,6 +155,13 @@ export function TimelineGrid({
   });
 
   const selectedCount = selectedPhotoIds.length;
+  const currentMonthKey = activeKey ?? [...groups.keys()][0] ?? null;
+  const currentMonthPhotoIds = currentMonthKey
+    ? (groups.get(currentMonthKey) ?? []).map((photo) => photo.id)
+    : [];
+  const currentMonthSelected =
+    currentMonthPhotoIds.length > 0 &&
+    currentMonthPhotoIds.every((photoId) => selectedIds.has(photoId));
   const detailIndex = detailPhoto ? allPhotos.findIndex((photo) => photo.id === detailPhoto.id) : -1;
   const hasPrevPhoto = detailIndex > 0;
   const hasNextPhoto = detailIndex >= 0 && detailIndex < allPhotos.length - 1;
@@ -323,6 +330,7 @@ export function TimelineGrid({
         <div className="flex flex-wrap items-center gap-3">
           <p className="text-body-sm text-mute">
             可浏览 <span className="font-semibold text-ink">{total.toLocaleString()}</span> 张
+            {allPhotos.length < total ? ` · 已加载 ${allPhotos.length.toLocaleString()} 张` : ""}
           </p>
           {canDeletePhoto && (
             <button
@@ -354,36 +362,34 @@ export function TimelineGrid({
               × 清除月份筛选
             </button>
           )}
-          <div className="ml-auto flex items-center gap-0.5" role="group" aria-label="网格密度">
+          <div className="ml-auto flex items-center rounded-sm border border-hairline p-0.5" role="group" aria-label="网格密度">
             <button
               type="button"
               onClick={() => setDensity("comfortable")}
               aria-pressed={density === "comfortable"}
-              aria-label="大图网格"
-              title="大图网格"
               className={[
-                "flex h-8 w-8 items-center justify-center rounded-sm transition-colors",
+                "inline-flex h-7 items-center gap-1 rounded-sm px-2 text-caption-sm transition-colors",
                 density === "comfortable"
                   ? "bg-secondary-bg text-ink"
                   : "text-mute hover:bg-secondary-bg/60 hover:text-ink",
               ].join(" ")}
             >
               <LayoutGrid className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+              大图
             </button>
             <button
               type="button"
               onClick={() => setDensity("compact")}
               aria-pressed={density === "compact"}
-              aria-label="紧凑网格"
-              title="紧凑网格"
               className={[
-                "flex h-8 w-8 items-center justify-center rounded-sm transition-colors",
+                "inline-flex h-7 items-center gap-1 rounded-sm px-2 text-caption-sm transition-colors",
                 density === "compact"
                   ? "bg-secondary-bg text-ink"
                   : "text-mute hover:bg-secondary-bg/60 hover:text-ink",
               ].join(" ")}
             >
               <Grid3X3 className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+              紧凑
             </button>
           </div>
         </div>
@@ -392,6 +398,15 @@ export function TimelineGrid({
           <div className="fixed left-4 right-4 lg:left-[244px] lg:right-auto top-16 z-30 rounded-md border border-hairline bg-canvas p-3 shadow-lg lg:w-[min(28rem,calc(100vw-2rem))]">
             <div className="flex flex-wrap items-center gap-3">
               <span className="text-body-sm text-ink">已选 {selectedCount} 张</span>
+              {currentMonthPhotoIds.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => toggleSelectByPhotoIds(currentMonthPhotoIds)}
+                  className="text-caption-sm text-mute hover:text-ink"
+                >
+                  {currentMonthSelected ? "取消当前月" : "选择当前月"}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={clearSelected}

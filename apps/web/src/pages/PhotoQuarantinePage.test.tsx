@@ -695,7 +695,8 @@ describe("PhotoQuarantinePage", () => {
     });
     renderPage();
 
-    expect(await screen.findByText("42 / 300")).toBeInTheDocument();
+    expect((await screen.findByText("已标注")).nextElementSibling).toHaveTextContent("42");
+    expect(screen.getByText("标注门槛").nextElementSibling).toHaveTextContent("300");
     expect(screen.getByText("误删风险项").nextElementSibling).toHaveTextContent("1");
     expect(screen.queryByRole("button", { name: "仅标记应保留" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "仅标记垃圾" })).not.toBeInTheDocument();

@@ -17,6 +17,7 @@ import {
 import { api } from "@/api";
 import { queryKeys } from "@/api/queryKeys";
 import { ProjectTaskFailureDetails } from "@/components/tasks/ProjectTaskFailureDetails";
+import { formatTaskTime } from "@/lib/taskTime";
 
 type TaskFilter = "all" | "active" | "attention" | "completed";
 
@@ -480,14 +481,3 @@ function isNotFoundError(error: Error): boolean {
   return error.message.toLowerCase().includes("not found") || error.message.includes("404");
 }
 
-function formatTaskTime(value: string | null): string {
-  if (!value) return "-";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleString(undefined, {
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}

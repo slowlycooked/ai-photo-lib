@@ -601,7 +601,11 @@ export function PhotoQuarantinePage() {
             <span className="grid h-9 w-9 shrink-0 place-items-center rounded-md bg-primary/5 text-link"><BarChart3 className="h-4 w-4" aria-hidden="true" /></span>
             <span className="min-w-0">
               <span className="block text-body-sm font-semibold text-ink">校准报告</span>
-              <span className="block truncate text-caption-sm text-mute">{calibration ? `已标注 ${calibration.labeled_total}/${calibration.target_sample_size} · 误删风险 ${calibration.false_positive}` : "人工标注质量与自动移动门槛"}</span>
+              <span className="block truncate text-caption-sm text-mute">
+                {calibration
+                  ? `已标注 ${calibration.labeled_total}（门槛 ${calibration.target_sample_size}） · 误删风险 ${calibration.false_positive}`
+                  : "人工标注质量与自动移动门槛"}
+              </span>
             </span>
           </span>
           <ChevronDown className="h-4 w-4 shrink-0 text-mute transition-transform duration-200 group-open:rotate-180 motion-reduce:transition-none" aria-hidden="true" />
@@ -622,8 +626,9 @@ export function PhotoQuarantinePage() {
           <div className="text-body-sm text-danger">校准报告加载失败。</div>
         ) : (
           <>
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-              <MetricCard label="已标注" value={`${calibration.labeled_total} / ${calibration.target_sample_size}`} />
+            <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+              <MetricCard label="已标注" value={calibration.labeled_total.toLocaleString()} />
+              <MetricCard label="标注门槛" value={calibration.target_sample_size.toLocaleString()} />
               <MetricCard label="误删风险项" value={String(calibration.false_positive)} danger={calibration.false_positive > 0} />
               <MetricCard label="垃圾判定精确率" value={formatPercent(calibration.precision)} />
               <MetricCard label="垃圾召回率" value={formatPercent(calibration.recall)} />

@@ -14,6 +14,8 @@ interface SearchCardProps {
 
 export function SearchCard({ item, debug, onPreview, showMatchState = false }: SearchCardProps) {
   const [loaded, setLoaded] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [retryNonce, setRetryNonce] = useState(0);
   const locationSummary = formatLocationSummary(item, { short: true });
   const locationAddress = formatLocationAddress(item);
   const takenAtLabel = item.taken_at
@@ -46,13 +48,30 @@ export function SearchCard({ item, debug, onPreview, showMatchState = false }: S
               <ImageIcon className="w-8 h-8 text-stone" />
             </div>
           )}
-          <img
-            src={item.thumbnail_url}
-            alt={item.file_name}
-            className="block w-full h-full object-cover"
-            style={{ opacity: loaded ? 1 : 0, transition: "opacity 0.2s" }}
-            onLoad={() => setLoaded(true)}
-          />
+          {failed ? (
+            <button
+              type="button"
+              onClick={(event) => {
+                event.stopPropagation();
+                setLoaded(false);
+                setFailed(false);
+                setRetryNonce(Date.now());
+              }}
+              className="absolute inset-0 flex flex-col items-center justify-center gap-1 text-caption-sm text-stone"
+            >
+              <ImageIcon className="h-6 w-6" aria-hidden="true" />
+              无法加载，点击重试
+            </button>
+          ) : (
+            <img
+              src={retryNonce ? `${item.thumbnail_url}${item.thumbnail_url.includes("?") ? "&" : "?"}retry=${retryNonce}` : item.thumbnail_url}
+              alt={item.file_name}
+              className="block w-full h-full object-cover"
+              style={{ opacity: loaded ? 1 : 0, transition: "opacity 0.2s" }}
+              onLoad={() => setLoaded(true)}
+              onError={() => setFailed(true)}
+            />
+          )}
           <div className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-colors flex items-center justify-center">
             <ZoomIn className="w-6 h-6 text-white opacity-0 group-hover:opacity-100 transition-opacity drop-shadow" />
           </div>

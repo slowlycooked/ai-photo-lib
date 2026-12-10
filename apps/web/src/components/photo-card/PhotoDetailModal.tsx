@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { Photo } from "@/api";
 import { useAuth } from "@/contexts/AuthContext";
 import { usePhotoDetailModalData } from "@/hooks/usePhotoDetailModalData";
@@ -34,6 +34,7 @@ export function PhotoDetailModal({
   const auth = useAuth();
   const canDeletePhoto = canManageProjects(auth.session);
   const isVideo = photo.mime_type?.startsWith("video/") ?? false;
+  const [tab, setTab] = useState<"overview" | "ai" | "exif">("overview");
   const {
     aiData,
     aiLoading,
@@ -72,6 +73,21 @@ export function PhotoDetailModal({
     };
   }, [onClose]);
 
+  useEffect(() => {
+    if (!onPrev && !onNext) return;
+    const handleArrowKey = (event: KeyboardEvent) => {
+      if (event.key === "ArrowLeft" && onPrev) {
+        event.preventDefault();
+        onPrev();
+      } else if (event.key === "ArrowRight" && onNext) {
+        event.preventDefault();
+        onNext();
+      }
+    };
+    window.addEventListener("keydown", handleArrowKey);
+    return () => window.removeEventListener("keydown", handleArrowKey);
+  }, [onNext, onPrev]);
+
   return (
     <div
       className="fixed inset-0 z-50 flex justify-end bg-black/70"
@@ -93,61 +109,95 @@ export function PhotoDetailModal({
         <div className="space-y-3 p-4">
           <h2 className="text-heading-md font-semibold text-ink truncate">{photo.file_name}</h2>
 
-          {/* Context of where the photo was opened from (e.g. why a search
-              matched it) comes first, before the generic metadata. */}
-          {extraSection ? (
-            <div className="border-b border-hairline pb-3">{extraSection}</div>
-          ) : null}
- 
-          <PhotoMetadataSection photo={photo} detail={detail} />
-
-          <div className="flex items-center gap-2 pt-1">
-            <span
-              className={[
-                "px-3 py-1 rounded-full text-caption-md font-semibold",
-                photo.status === "ai_indexed"
-                  ? "bg-accent-tint text-accent"
-                  : photo.status === "indexed"
-                    ? "bg-success/10 text-success"
-                    : photo.status === "pending"
-                      ? "bg-secondary-bg text-mute"
-                      : "bg-warning/10 text-warning",
-              ].join(" ")}
-            >
-              {photo.status === "ai_indexed"
-                ? "AI 已分析"
-                : photo.status === "indexed"
-                  ? "已索引"
-                  : photo.status === "pending"
-                    ? "待分析"
-                    : photo.status}
-            </span>
+          <div className="flex gap-1 border-b border-hairline" role="tablist" aria-label="照片详情分组">
+            {([
+              ["overview", "概览"],
+              ["ai", "AI 分析"],
+              ["exif", "文件与 EXIF"],
+            ] as const).map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                role="tab"
+                aria-selected={tab === value}
+                onClick={() => setTab(value)}
+                className={[
+                  "min-h-9 border-b-2 px-2.5 text-caption-md font-medium transition-colors",
+                  tab === value
+                    ? "border-accent text-ink"
+                    : "border-transparent text-mute hover:text-ink",
+                ].join(" ")}
+              >
+                {label}
+              </button>
+            ))}
           </div>
 
-          <PhotoAiSection aiData={aiData} isLoading={aiLoading} />
+          {tab === "overview" && (
+            <>
+              {/* Context of where the photo was opened from (e.g. why a search matched it). */}
+              {extraSection ? (
+                <div className="border-b border-hairline pb-3">{extraSection}</div>
+              ) : null}
 
+              <PhotoMetadataSection photo={photo} detail={detail} section="overview" />
 
-          <div className="pt-2 border-t border-hairline">
-            {canDeletePhoto && (
+              <div className="flex items-center gap-2 pt-1">
+                <span
+                  className={[
+                    "px-3 py-1 rounded-full text-caption-md font-semibold",
+                    photo.status === "ai_indexed"
+                      ? "bg-accent-tint text-accent"
+                      : photo.status === "indexed"
+                        ? "bg-success/10 text-success"
+                        : photo.status === "pending"
+                          ? "bg-secondary-bg text-mute"
+                          : "bg-warning/10 text-warning",
+                  ].join(" ")}
+                >
+                  {photo.status === "ai_indexed"
+                    ? "AI 已分析"
+                    : photo.status === "indexed"
+                      ? "已索引"
+                      : photo.status === "pending"
+                        ? "待分析"
+                        : photo.status}
+                </span>
+              </div>
+            </>
+          )}
+
+          {tab === "ai" && (
+            <>
+              <PhotoAiSection aiData={aiData} isLoading={aiLoading} />
+              {!isVideo && (
+                <PhotoFacesSection
+                  projectId={projectId}
+                  photoId={photo.id}
+                  facesData={facesData}
+                  facesLoading={facesLoading}
+                  facesError={facesError}
+                  faceMessage={faceMessage}
+                  faceScanMutation={faceScanMutation}
+                  refreshFaces={refreshFaces}
+                />
+              )}
+            </>
+          )}
+
+          {tab === "exif" && (
+            <PhotoMetadataSection photo={photo} detail={detail} section="exif" />
+          )}
+
+          {canDeletePhoto && (
+            <div className="pt-2 border-t border-hairline">
               <PhotoDeletePanel
                 deleteMessage={deleteMessage}
                 deletePhotoMutation={deletePhotoMutation}
                 onDeleteRecord={handleDeleteRecord}
               />
-            )}
-            {!isVideo && (
-              <PhotoFacesSection
-                projectId={projectId}
-                photoId={photo.id}
-                facesData={facesData}
-                facesLoading={facesLoading}
-                facesError={facesError}
-                faceMessage={faceMessage}
-                faceScanMutation={faceScanMutation}
-                refreshFaces={refreshFaces}
-              />
-            )}
-          </div>
+            </div>
+          )}
         </div>
       </div>
     </div>

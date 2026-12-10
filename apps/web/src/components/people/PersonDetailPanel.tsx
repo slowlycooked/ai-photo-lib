@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
   CheckCircle2,
@@ -147,9 +147,20 @@ export function PersonDetailPanel({
   const [batchMoveTargetId, setBatchMoveTargetId] = useState<number | null>(null);
   const [splitFaceIds, setSplitFaceIds] = useState<number[]>([]);
   const [splitName, setSplitName] = useState("");
+  const [personView, setPersonView] = useState<"samples" | "photos">("samples");
   const [previewTarget, setPreviewTarget] = useState<{ photoId: number; faceId: number } | null>(
     null,
   );
+
+  const personPhotos = useMemo(() => {
+    const byPhoto = new Map<number, PersonDetail["assignments"][number]>();
+    for (const assignment of detail?.assignments ?? []) {
+      if (!byPhoto.has(assignment.face_detection.photo_id)) {
+        byPhoto.set(assignment.face_detection.photo_id, assignment);
+      }
+    }
+    return Array.from(byPhoto.values());
+  }, [detail?.assignments]);
 
   useEffect(() => {
     setRenameValue(detail?.display_name ?? "");
@@ -610,17 +621,79 @@ export function PersonDetailPanel({
           </aside>
         )}
 
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <h3 className="text-body-sm font-semibold text-ink">关联人脸</h3>
-            <p className="mt-1 text-caption-sm text-mute">确认归属，整理这个人物的人脸样本。</p>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <div>
+              <h3 className="text-body-sm font-semibold text-ink">关联内容</h3>
+              <p className="mt-1 text-caption-sm text-mute">
+                {personView === "photos"
+                  ? "含该人物人脸的照片。"
+                  : "确认归属，整理这个人物的人脸样本。"}
+              </p>
+            </div>
+            <div className="flex gap-1" role="tablist" aria-label="人物详情视图">
+              {([
+                ["samples", "人脸样本"],
+                ["photos", "照片"],
+              ] as const).map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  role="tab"
+                  aria-selected={personView === value}
+                  onClick={() => setPersonView(value)}
+                  className={[
+                    "min-h-8 rounded-sm px-2.5 text-caption-md font-medium transition-colors",
+                    personView === value
+                      ? "bg-secondary-bg text-ink"
+                      : "text-mute hover:bg-secondary-bg/60 hover:text-ink",
+                  ].join(" ")}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
           </div>
           <span className="text-caption-sm text-mute">
-            已加载 {loadedAssignmentCount} / {totalAssignmentCount} 条
+            {personView === "photos"
+              ? `共 ${personPhotos.length.toLocaleString()} 张照片`
+              : `已加载 ${loadedAssignmentCount} / ${totalAssignmentCount} 条`}
           </span>
         </div>
 
-        {detail.assignments.length === 0 ? (
+        {personView === "photos" ? (
+          personPhotos.length === 0 ? (
+            <div className="rounded-lg border border-dashed border-hairline p-6 text-center text-mute">
+              这个人物还没有可显示的照片
+            </div>
+          ) : (
+            <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+              {personPhotos.map((assignment) => {
+                const photoId = assignment.face_detection.photo_id;
+                return (
+                  <Link
+                    key={photoId}
+                    to={`/photos?photo_id=${photoId}`}
+                    className="block overflow-hidden rounded-md border border-hairline bg-surface-card"
+                    aria-label={`查看照片 ${photoId}`}
+                  >
+                    <img
+                      src={api.projectPhotos.thumbnailUrl(
+                        projectId,
+                        photoId,
+                        assignment.face_detection.updated_at,
+                      )}
+                      alt={`照片 ${photoId}`}
+                      loading="lazy"
+                      decoding="async"
+                      className="aspect-square w-full object-cover"
+                    />
+                  </Link>
+                );
+              })}
+            </div>
+          )
+        ) : detail.assignments.length === 0 ? (
           <div className="rounded-lg border border-dashed border-hairline p-6 text-center text-mute">
             这个人物还没有关联的人脸样本
           </div>

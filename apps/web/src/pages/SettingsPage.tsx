@@ -1135,9 +1135,9 @@ function UsersManagementCard() {
             onChange={(e) => setForm((x) => ({ ...x, role: e.target.value as SystemRole }))}
             className="min-w-0 px-3 py-2 text-body-sm bg-surface-card border border-hairline rounded-md"
           >
-            <option value="viewer">viewer</option>
-            <option value="project_manager">project_manager</option>
-            <option value="admin">admin</option>
+            <option value="viewer">只读用户</option>
+            <option value="project_manager">项目管理员</option>
+            <option value="admin">系统管理员</option>
           </select>
           <button
             onClick={() => createMutation.mutate()}
@@ -1184,12 +1184,12 @@ function UsersManagementCard() {
                         }
                         className="px-2 py-1 rounded-md border border-hairline bg-surface-card"
                       >
-                        <option value="viewer">viewer</option>
-                        <option value="project_manager">project_manager</option>
-                        <option value="admin">admin</option>
+                        <option value="viewer">只读用户</option>
+                        <option value="project_manager">项目管理员</option>
+                        <option value="admin">系统管理员</option>
                       </select>
                     </td>
-                    <td className="px-3 py-2 text-mute">{user.status}</td>
+                    <td className="px-3 py-2 text-mute">{USER_STATUS_LABELS[user.status] ?? user.status}</td>
                     <td className="px-3 py-2">
                       <div className="flex items-center gap-2">
                         <button
@@ -1231,7 +1231,7 @@ function UsersManagementCard() {
           </div>
         )}
 
-        <SettingsCard title="项目权限配置">
+        <SettingsCard title="按用户配置项目权限">
           <div className="py-4 space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-[1fr_auto] gap-2 items-end">
               <div>
@@ -1244,7 +1244,7 @@ function UsersManagementCard() {
                   <option value="">请选择一个用户</option>
                   {(data?.items ?? []).map((user) => (
                     <option key={user.id} value={user.id}>
-                      {user.username} ({user.role})
+                      {user.username}（{SYSTEM_ROLE_LABELS[user.role] ?? user.role}）
                     </option>
                   ))}
                 </select>
@@ -1269,7 +1269,7 @@ function UsersManagementCard() {
                       </div>
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="text-caption-sm text-mute rounded border border-hairline px-2 py-1">
-                          {access ? `当前：${access.project_role}` : "未授权"}
+                          {access ? `当前：${PROJECT_ROLE_LABELS[access.project_role] ?? access.project_role}` : "未授权"}
                         </span>
                         <button
                           onClick={() => projectAccessMutation.mutate({ projectId: project.id, projectRole: "viewer" })}
@@ -1306,6 +1306,22 @@ function UsersManagementCard() {
   );
 }
 
+const SYSTEM_ROLE_LABELS: Record<SystemRole, string> = {
+  viewer: "只读用户",
+  project_manager: "项目管理员",
+  admin: "系统管理员",
+};
+
+const PROJECT_ROLE_LABELS: Record<"viewer" | "manager", string> = {
+  viewer: "只读",
+  manager: "管理员",
+};
+
+const USER_STATUS_LABELS: Record<string, string> = {
+  active: "正常",
+  disabled: "已禁用",
+};
+
 function ProjectMembersCard({ projectId }: { projectId: number | null }) {
   const queryClient = useQueryClient();
   const { data: usersData } = useQuery({
@@ -1338,14 +1354,14 @@ function ProjectMembersCard({ projectId }: { projectId: number | null }) {
 
   if (projectId == null) {
     return (
-      <SettingsCard title="项目授权">
+      <SettingsCard title="按项目配置成员">
         <div className="py-4 text-body-sm text-mute">请选择一个项目后配置成员授权。</div>
       </SettingsCard>
     );
   }
 
   return (
-    <SettingsCard title="项目授权">
+    <SettingsCard title="按项目配置成员">
       <div className="py-4 space-y-4">
         <div className="grid grid-cols-1 md:grid-cols-[1fr_180px_auto] gap-2">
           <select
@@ -1356,7 +1372,7 @@ function ProjectMembersCard({ projectId }: { projectId: number | null }) {
             <option value="">选择用户</option>
             {(usersData?.items ?? []).map((user) => (
               <option key={user.id} value={user.id}>
-                {user.username} ({user.role})
+              {user.username}（{SYSTEM_ROLE_LABELS[user.role] ?? user.role}）
               </option>
             ))}
           </select>
@@ -1365,8 +1381,8 @@ function ProjectMembersCard({ projectId }: { projectId: number | null }) {
             onChange={(e) => setProjectRole(e.target.value as "manager" | "viewer")}
             className="px-3 py-2 text-body-sm bg-surface-card border border-hairline rounded-md"
           >
-            <option value="viewer">viewer</option>
-            <option value="manager">manager</option>
+            <option value="viewer">只读</option>
+            <option value="manager">管理员</option>
           </select>
           <button
             onClick={() => upsertMutation.mutate()}
@@ -1386,7 +1402,9 @@ function ProjectMembersCard({ projectId }: { projectId: number | null }) {
               <div key={member.id} className="flex items-center justify-between gap-3 px-3 py-2 border-b border-hairline last:border-0">
                 <div>
                   <div className="text-body-sm font-medium text-ink">{member.username}</div>
-                  <div className="text-caption-sm text-mute">{member.display_name || "-"} · {member.project_role}</div>
+                  <div className="text-caption-sm text-mute">
+                    {member.display_name || "-"} · {PROJECT_ROLE_LABELS[member.project_role] ?? member.project_role}
+                  </div>
                 </div>
                 <button
                   onClick={() => deleteMutation.mutate(member.user_id)}

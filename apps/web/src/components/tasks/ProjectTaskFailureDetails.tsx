@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import { api } from "@/api";
 import { queryKeys } from "@/api/queryKeys";
+import { formatTaskTime } from "@/lib/taskTime";
 
 export function ProjectTaskFailureDetails({
   projectId,
@@ -102,9 +103,3 @@ function formatTaskJson(value: unknown): string {
   }
 }
 
-function formatTaskTime(value: string | null): string {
-  if (!value) return "-";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleString();
-}
