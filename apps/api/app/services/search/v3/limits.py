@@ -108,6 +108,10 @@ METADATA_FIELDS: Dict[str, MetadataFieldSpec] = {
     "people_count": MetadataFieldSpec(
         column="face_detections", operators=_NUMBER_OPS, value_type="number"
     ),
+    # face_count: SQL face_detections column; always pushable unlike people_count (V3 only)
+    "face_count": MetadataFieldSpec(
+        column="face_detections", operators=_NUMBER_OPS, value_type="number"
+    ),
 }
 
 MEDIA_TYPES: Tuple[str, ...] = ("image", "video")

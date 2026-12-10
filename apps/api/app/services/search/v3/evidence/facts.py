@@ -184,7 +184,7 @@ class FactEvaluator:
                         "face_detection_id": int(face_id),
                     }
                 )
-        if self._entities or any(item.field == "people_count" for item in self._metadata):
+        if self._entities or any(item.field in ("people_count", "face_count") for item in self._metadata):
             rows.face_counts = {
                 int(photo_id): int(count)
                 for photo_id, count in (

@@ -19,7 +19,7 @@ SOURCE_KINDS: Tuple[str, ...] = (SOURCE_KIND_V3, SOURCE_KIND_LEGACY)
 DOCUMENT_VERSION = "semantic_doc_v1"
 
 #: Facets that get their own versioned embedding (Stage B index).
-EMBEDDED_FACETS: Tuple[str, ...] = ("global", "scene", "activity", "object", "attribute", "relation")
+EMBEDDED_FACETS: Tuple[str, ...] = ("global", "scene", "activity", "object", "attribute", "relation", "emotion", "composition")
 #: Evidence kept as searchable text only; OCR keeps using the existing
 #: photo_embeddings.ocr_embedding retrieval path.
 TEXT_ONLY_FACETS: Tuple[str, ...] = ("ocr",)
