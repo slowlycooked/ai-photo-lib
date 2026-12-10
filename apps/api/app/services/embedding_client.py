@@ -118,10 +118,15 @@ def embed_texts(
         "Authorization": f"Bearer {used_api_key}",
         "Content-Type": "application/json",
     }
-    payload = {
+    dim = expected_dim or settings.embedding_dimension
+    payload: dict[str, Any] = {
         "model": used_model,
         "input": clean_texts,
     }
+    if dim:
+        # OpenAI-compatible truncation; backends without the param are
+        # retried below without it.
+        payload["dimensions"] = dim
 
     client = _get_http_client(url, used_timeout, used_api_key)
     response = None
@@ -133,6 +138,9 @@ def embed_texts(
                 break
             except httpx.HTTPStatusError as exc:
                 status = exc.response.status_code
+                if status == 400 and "dimensions" in payload and "dimensions" in exc.response.text.lower():
+                    payload.pop("dimensions")
+                    continue
                 retryable = status >= 500 or status == 429
                 if retryable and attempt < 2:
                     time.sleep(0.2 * (attempt + 1))
@@ -182,7 +190,6 @@ def embed_texts(
             code="count_mismatch",
         )
 
-    dim = expected_dim or settings.embedding_dimension
     for emb in embeddings:
         if len(emb) != dim:
             raise EmbeddingRequestError(
