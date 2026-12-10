@@ -5,7 +5,7 @@
 
 ## 当前状态（2026-12-09）
 
-- 分支：`feat/search-optimization-v3`（worktree `.openclaw/tmp/wt-search-v3`），基线 `e9c7761`，已合入 `main`（`78f9205`）。分支上的提交均已推送到 `origin`。
+- 分支：`feat/search-optimization-v3`（worktree `.openclaw/tmp/wt-search-v3`），基线 `e9c7761`。合并方向是 `main` → 分支（`78f9205`、`86bdc3c`），分支**没有**合入 `main`。`origin` 上停在 `da6fafa`，之后的提交（R5 / R7–R10 等）只在本地。
 - 已提交：**Milestone 1–4 全部**；**Milestone 5** 的时间预算部分；**Milestone 6** 的完整模式运行器与真实库对比；**Milestone 8** 的文本 reranker 骨架（默认关闭）；在真实库上实测后做的修正（预算保底窗口、放不下的范围、未绑定的人物）。
 - 未完成：**Milestone 7** 的数据侧（真实库的分析结果仍是旧契约，没有对象—人物绑定，关系条件没有证据来源）；**Milestone 6** 的质量指标（需要标注）与保留集的引擎层实测（等改动冻结后只跑一次）；**Milestone 9** 旧代码收敛。
 - **线上没有变化**：运行中的 API 与前端使用主检出，主检出里没有 V3 代码；分支代码未部署，没有重启任何服务。合并之后 V3 仍是选用的：`search_engine_version` 默认 `v2`。
