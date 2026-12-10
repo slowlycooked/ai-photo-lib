@@ -456,6 +456,49 @@ export function LibraryForm({
 
 // ─── Single library row ───────────────────────────────────────────────────────
 
+function LibraryReadinessBadge({ projectId }: { projectId: number }) {
+  const { data, isLoading, dataUpdatedAt } = useQuery({
+    queryKey: ["project-readiness", projectId],
+    queryFn: () => api.projectCore.readiness(projectId),
+    staleTime: 60_000,
+  });
+  const state = isLoading ? "loading" : data?.ready ? "ready" : "attention";
+  const label = isLoading ? "检查中" : data?.ready ? "可用" : "需处理";
+  const lastCheck = dataUpdatedAt
+    ? new Date(dataUpdatedAt).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" })
+    : "";
+  const failing = (data?.checks ?? [])
+    .filter((check) => !check.ready)
+    .map((check) => check.name);
+
+  return (
+    <span
+      className={[
+        "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-caption-sm",
+        state === "ready"
+          ? "border-success/30 bg-success/10 text-success"
+          : state === "attention"
+            ? "border-warning/30 bg-warning/10 text-warning"
+            : "border-hairline text-mute",
+      ].join(" ")}
+      title={
+        isLoading
+          ? "正在检查…"
+          : `${label} · 最近检查 ${lastCheck}${failing.length > 0 ? ` · ${failing.join("、")}` : ""}`
+      }
+    >
+      <span
+        className={[
+          "h-1.5 w-1.5 rounded-full",
+          state === "ready" ? "bg-success" : state === "attention" ? "bg-warning" : "bg-stone",
+        ].join(" ")}
+        aria-hidden="true"
+      />
+      {label}
+    </span>
+  );
+}
+
 function LibraryRow({
   project,
   hostPrefix,
@@ -488,6 +531,7 @@ function LibraryRow({
               默认
             </span>
           )}
+          <LibraryReadinessBadge projectId={project.id} />
           {fullPaths.length > 1 && (
             <span className="rounded-full bg-secondary-bg px-2 py-0.5 text-caption-sm font-medium text-mute">
               {fullPaths.length} 个路径

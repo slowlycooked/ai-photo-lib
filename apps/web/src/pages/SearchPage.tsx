@@ -1,5 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Bookmark, X } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
+import {
+  deleteSavedSearch,
+  listSavedSearches,
+  saveCurrentSearch,
+} from "@/lib/savedSearches";
 import { SearchResultGrid } from "@/components/SearchResultGrid";
 import { SearchInput } from "@/components/search/SearchInput";
 import { SearchScopeChips, type ScopeChip } from "@/components/search/SearchScopeChips";
@@ -76,6 +82,58 @@ export function SearchPage() {
   const [debug, setDebug] = useState(false);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const hasResults = query.length > 0 || isTagFilter;
+  const [savedTick, setSavedTick] = useState(0);
+  const [savedNotice, setSavedNotice] = useState<string | null>(null);
+  const savedList = useMemo(
+    () => listSavedSearches(currentProjectId),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [currentProjectId, savedTick],
+  );
+
+  function handleSaveSearch() {
+    const name = (
+      isTagFilter
+        ? `${TAG_FIELD_LABELS[tagField as string] ?? tagField}：${tagValue}`
+        : query
+    ).slice(0, 24);
+    const next = saveCurrentSearch(currentProjectId, name || "未命名", searchParams.toString());
+    setSavedNotice(`已保存「${next[0]?.name ?? name}」`);
+    setSavedTick((tick) => tick + 1);
+  }
+
+  function handleDeleteSaved(id: string) {
+    deleteSavedSearch(id);
+    setSavedTick((tick) => tick + 1);
+  }
+
+  function renderSavedSearches() {
+    return (
+      <>
+        {savedList.map((item) => (
+          <span
+            key={item.id}
+            className="inline-flex items-center gap-1 rounded-full border border-hairline bg-canvas py-1 pl-3 pr-1.5 text-caption-md text-ink"
+          >
+            <button
+              type="button"
+              onClick={() => setSearchParams(new URLSearchParams(item.search))}
+              className="max-w-[12rem] truncate hover:text-link"
+            >
+              {item.name}
+            </button>
+            <button
+              type="button"
+              onClick={() => handleDeleteSaved(item.id)}
+              aria-label={`删除智能相册 ${item.name}`}
+              className="flex h-5 w-5 items-center justify-center rounded-full text-ash hover:bg-secondary-bg hover:text-danger"
+            >
+              <X className="h-3 w-3" strokeWidth={1.5} />
+            </button>
+          </span>
+        ))}
+      </>
+    );
+  }
 
   // The URL is the source of truth: arriving, going back or following a link
   // puts its query into the box.
@@ -200,28 +258,52 @@ export function SearchPage() {
             可以输入一句完整的话，例如：{EXAMPLE_QUERY}
           </p>
         ) : null}
+        {!hasResults && savedList.length > 0 ? (
+          <div className="space-y-2 text-left">
+            <p className="text-caption-md font-medium text-ink">智能相册</p>
+            <div className="flex flex-wrap gap-2">{renderSavedSearches()}</div>
+          </div>
+        ) : null}
       </div>
 
       {hasResults ? (
-        <SearchResultGrid
-          query={isTagFilter ? "" : query}
-          projectId={currentProjectId}
-          mode={mode}
-          debug={debug}
-          canDebug={canManageProjects(session)}
-          onDebugChange={setDebug}
-          onModeChange={changeMode}
-          scope={<SearchScopeChips chips={chips} />}
-          onEditQuery={focusSearch}
-          tagField={isTagFilter ? tagField : undefined}
-          tagValue={isTagFilter ? tagValue : undefined}
-          folderId={folderId}
-          folderScope={folderScope}
-          faceCountMin={faceCountMin}
-          faceCountMax={faceCountMax}
-          hasReviewPending={hasReviewPending}
-          hasUnnamedPeople={hasUnnamedPeople}
-        />
+        <>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleSaveSearch}
+              className="inline-flex h-8 items-center gap-1.5 rounded-sm border border-hairline px-2.5 text-caption-md font-medium text-ink hover:bg-secondary-bg"
+            >
+              <Bookmark className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
+              保存当前搜索
+            </button>
+            {renderSavedSearches()}
+            {savedNotice ? (
+              <span className="text-caption-md text-success" role="status">
+                {savedNotice}
+              </span>
+            ) : null}
+          </div>
+          <SearchResultGrid
+            query={isTagFilter ? "" : query}
+            projectId={currentProjectId}
+            mode={mode}
+            debug={debug}
+            canDebug={canManageProjects(session)}
+            onDebugChange={setDebug}
+            onModeChange={changeMode}
+            scope={<SearchScopeChips chips={chips} />}
+            onEditQuery={focusSearch}
+            tagField={isTagFilter ? tagField : undefined}
+            tagValue={isTagFilter ? tagValue : undefined}
+            folderId={folderId}
+            folderScope={folderScope}
+            faceCountMin={faceCountMin}
+            faceCountMax={faceCountMax}
+            hasReviewPending={hasReviewPending}
+            hasUnnamedPeople={hasUnnamedPeople}
+          />
+        </>
       ) : null}
     </main>
   );
