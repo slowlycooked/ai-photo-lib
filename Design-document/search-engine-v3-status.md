@@ -3,9 +3,9 @@
 > 唯一进度事实源。每一轮实施结束更新本文件。
 > 方案：[search-engine-v3.md](search-engine-v3.md) ｜ 架构：[search-engine-v3-architecture.md](search-engine-v3-architecture.md) ｜ 审计：[search-engine-v3-audit.md](search-engine-v3-audit.md)
 
-## 当前状态（2026-12-09）
+## 当前状态（2026-12-10）
 
-- 分支：`feat/search-optimization-v3`（worktree `.openclaw/tmp/wt-search-v3`），基线 `e9c7761`。合并方向是 `main` → 分支（`78f9205`、`86bdc3c`），分支**没有**合入 `main`。`origin` 上停在 `da6fafa`，之后的提交（R5 / R7–R10 等）只在本地。
+- 分支：`feat/search-optimization-v3`（worktree `.openclaw/tmp/wt-search-v3`），基线 `e9c7761`。合并方向是 `main` → 分支（`78f9205`、`86bdc3c`），分支**没有**合入 `main`。`origin` 上停在 `da6fafa`，之后的提交（R3 / R4 / R5 / R7–R12 等）只在本地。
 - 已提交：**Milestone 1–4 全部**；**Milestone 5** 的时间预算部分；**Milestone 6** 的完整模式运行器与真实库对比；**Milestone 8** 的文本 reranker 骨架（默认关闭）；在真实库上实测后做的修正（预算保底窗口、放不下的范围、未绑定的人物）。
 - 未完成：**Milestone 7** 的数据侧（真实库的分析结果仍是旧契约，没有对象—人物绑定，关系条件没有证据来源）；**Milestone 6** 的质量指标（需要标注）与保留集的引擎层实测（等改动冻结后只跑一次）；**Milestone 9** 旧代码收敛。
 - **线上没有变化**：运行中的 API 与前端使用主检出，主检出里没有 V3 代码；分支代码未部署，没有重启任何服务。合并之后 V3 仍是选用的：`search_engine_version` 默认 `v2`。
@@ -248,6 +248,12 @@
 | 准确率和性能发布门槛 | 未达到：延迟取决于 planner 路由，质量没有标注无法测 |
 | 版本切换及回滚能力 | 已实现（默认 `v2`；单次请求可覆盖；显式旧模式走 V2） |
 | 旧代码收敛 | 未开始 |
+
+## R3 / R4 实施记录（2026-12-10，`f94ccbc`）
+
+- **R3（facet 对齐）**：`EMBEDDED_FACETS` 从 6 个扩展为 8 个，新增 `emotion`、`composition`。`documents.py` 为二者生成专属文档（emotion 来自 atmosphere 条目，composition 来自 `composition.description` + `shot_type`）。`FACET_ROUTES` 已有正确路由，无需改动。D5（关系向量是否继续嵌入）未决，未改 relation 路由。新 facet 生效需要重建语义索引（重跑 Stage B 嵌入）。
+- **R4（people_count vs face_count）**：新增 `face_count` 元数据字段（column=`face_detections`，始终可下推 SQL）；`people_count` 保留 V3 感知语义（不下推、用 observed visible_count 与 SQL 检出数取最大值、V3 报 0 时可 CONTRADICTED）。planner prompt 已加入 face_count 及二者选择指引。D2（people_count 缺失证据是否算无人）未决，未实现 absence 规则。
+- 测试：1267 通过，2 个既有环境相关失败不变。`facet` 列是自由 Text，无需迁移。
 
 ## 待决事项（需要 Martin 决定）
 
