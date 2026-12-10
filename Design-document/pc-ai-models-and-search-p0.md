@@ -1,6 +1,6 @@
 # PC 端 AI 模型页与搜索页（2026-12-10 首批）
 
-状态：在分支 `feat/pc-ai-models-search-p0` 实现，尚未合并到 `main`，尚未部署。
+状态：已合并到 `main`（2026-12-10，提交 `33c4634` 和 `779a066`），尚未部署：运行中的服务要重启后才会使用这批代码。
 依据：Martin 的《2026-12-10 AI Photo Lib PC 端优化需求》。范围是现有 `apps/web`。
 
 ## 1. 首批交付了什么
@@ -96,3 +96,4 @@
 - API：`apps/api` 全量 pytest 通过（含新增的快照、权限、凭证用例）。
 - Web：`npm test`、`npm run typecheck`、`npm run build` 通过；`scripts/release-preflight.sh` 第 2 步的前端用例列表已换成新页面的测试。
 - 浏览器：用 worktree 的构建产物加本地假数据，在无头 Chrome 里按 1280 / 1440 / 1920 宽度截图，页面无横向溢出、无运行时错误。假数据只用于布局检查，不代表真实项目。
+- 合并后在 `main` 工作区（含未提交的本地前端改动）复验：`npm run typecheck` 通过，vitest 247 通过，构建成功。这次构建输出到临时目录，没有改线上正在使用的 `dist`。
