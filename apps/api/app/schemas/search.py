@@ -31,6 +31,8 @@ class SearchResultItem(BaseModel):
     term_level_hits: Optional[Dict[str, Any]] = None
     negative_hits: Optional[List[str]] = None
     core_facet_passed: Optional[bool] = None
+    # V3 tristate bucket (matched | unknown | None when V3 not active)
+    plan_tristate: Optional[str] = None
     score_breakdown: Optional[Dict[str, Any]] = None
     # EXIF / Photo metadata fields
     camera_make: Optional[str] = None
@@ -59,3 +61,8 @@ class SearchResponse(BaseModel):
     page_size: int
     items: List[SearchResultItem]
     debug: Optional[Dict[str, Any]] = None
+    # V3 tristate response fields (None when V3 not active)
+    search_version: Optional[str] = None
+    matched_count: Optional[int] = None
+    partial_match_count: Optional[int] = None
+    partial_results: Optional[List[SearchResultItem]] = None

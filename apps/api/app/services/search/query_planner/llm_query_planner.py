@@ -24,7 +24,8 @@ from .llm_client import (
     call_chat_completion,
     normalize_chat_url,
 )
-from .mapper import planner_output_to_query_plan, planner_v2_output_to_query_plan
+from .mapper import planner_output_to_query_plan, planner_v2_output_to_query_plan, planner_v3_plan_to_query_plan
+from .plan_v3 import QueryPlanV3
 from .presets import (
     DEFAULT_PLANNER_PROMPT_PRESET,
     get_planner_prompt_preset,
@@ -68,6 +69,43 @@ _DEFAULT_V2_SYSTEM_PROMPT = (
     "相对日期必须根据运行时 current_date 转成绝对的半开日期区间。"
     "只输出符合 QueryPlan V2 schema 的 JSON，不输出解释或 Markdown。"
 )
+
+_DEFAULT_V3_SYSTEM_PROMPT = (
+    "你是照片搜索 Query Planner V3。"
+    "把用户自然语言转换成 QueryPlanV3 JSON。"
+    "每个语义概念、文本线索、实体、元数据条件各为一个独立 condition，"
+    "通过 required/preferred LogicNode 树组合。"
+    "confidence < 0.6 时 conditions 保持简短（≤4），只输出最核心的条件。"
+    "时间、地点、相机等事实约束使用 metadata condition；视觉语义用 semantic condition；"
+    "OCR/文件名用 text condition；人物用 entity condition（entity_type=person）。"
+    "只输出符合 QueryPlanV3 schema 的 JSON，不输出解释或 Markdown。"
+)
+
+_DEFAULT_V3_USER_PROMPT_TEMPLATE = """请为以下照片搜索请求生成 QueryPlanV3 JSON 搜索计划。
+
+用户 query: {{query}}
+当前日期: {{today}}
+项目 ID: {{project_id}}
+
+分析步骤（必须按顺序执行）：
+1. 识别 metadata 条件：时间（年/月/日期范围）、地点、相机型号。每个独立条件对应一个 metadata condition。
+2. 识别人物实体（entity_type=person）。
+3. 识别核心视觉语义，每个概念对应一个 semantic condition，填 facet（scene/object/activity/attribute/general），
+   retrieval_queries 给出 2-4 个用于向量检索的描述性短语（中英文均可）。
+4. 识别 OCR/文件名线索，使用 text condition。
+5. 把必须满足的条件放入 required LogicNode 树（AND/OR/NOT）；仅用于排序的条件放入 preferred。
+6. 若单个条件即可，required 直接用 ref 节点，不要用只含一个子节点的 and_/or_。
+7. 给每个 condition 分配简短稳定的 id（c1, c2 …）。
+
+输出格式（严格 JSON，不含解释）：
+{{
+  "version": "3",
+  "conditions": [ ... ],
+  "required": {{"ref": "c1"}} 或 {{"and_": [...]}},
+  "preferred": null 或 LogicNode,
+  "confidence": 0.0-1.0,
+  "debug_note": ""
+}}"""
 
 _REPAIR_SYSTEM_PROMPT = (
     "你是 JSON 修复器。"
@@ -315,6 +353,15 @@ def _uses_v2_contract(planner_version: str) -> bool:
     }
 
 
+def _uses_v3_contract(planner_version: str) -> bool:
+    return str(planner_version or "").strip().lower() in {
+        "3",
+        "v3",
+        "query_plan_v3",
+        "llm_query_planner_v3",
+    }
+
+
 def _extract_quoted_strings(raw: str) -> list[str]:
     values = re.findall(r'"([^"\\]*(?:\\.[^"\\]*)*)"', raw)
     cleaned: list[str] = []
@@ -479,6 +526,7 @@ def _resolve_planner_prompts(
     settings: EffectiveSearchSettings,
     *,
     uses_v2_contract: bool,
+    uses_v3_contract: bool = False,
 ) -> tuple[str, str, str]:
     """Return ``(system_prompt, user_prompt_template, prompt_preset)`` for a call.
 
@@ -502,12 +550,16 @@ def _resolve_planner_prompts(
         str(getattr(settings, "query_planner_prompt_template", "") or "").strip()
         or preset_prompts.get("prompt_template", "")
     )
-    system_prompt = system_prompt or (
-        _DEFAULT_V2_SYSTEM_PROMPT if uses_v2_contract else _DEFAULT_SYSTEM_PROMPT
-    )
-    user_prompt_template = user_prompt_template or (
-        _DEFAULT_V2_USER_PROMPT_TEMPLATE if uses_v2_contract else _DEFAULT_USER_PROMPT_TEMPLATE
-    )
+    if uses_v3_contract:
+        system_prompt = system_prompt or _DEFAULT_V3_SYSTEM_PROMPT
+        user_prompt_template = user_prompt_template or _DEFAULT_V3_USER_PROMPT_TEMPLATE
+    else:
+        system_prompt = system_prompt or (
+            _DEFAULT_V2_SYSTEM_PROMPT if uses_v2_contract else _DEFAULT_SYSTEM_PROMPT
+        )
+        user_prompt_template = user_prompt_template or (
+            _DEFAULT_V2_USER_PROMPT_TEMPLATE if uses_v2_contract else _DEFAULT_USER_PROMPT_TEMPLATE
+        )
     return system_prompt, user_prompt_template, prompt_preset
 
 
@@ -649,6 +701,11 @@ def resolve_query_plan_llm_first(
     uses_v2_contract = _uses_v2_contract(
         settings.query_planner_planner_version
     )
+    uses_v3_contract = _uses_v3_contract(
+        settings.query_planner_planner_version
+    )
+    if uses_v3_contract:
+        uses_v2_contract = False  # V3 is a separate path
     planner_debug: dict = {
         "provider": settings.query_planner_provider,
         "model": settings.query_planner_model_name,
@@ -660,7 +717,7 @@ def resolve_query_plan_llm_first(
         "parsed": False,
         "confidence": 0.0,
         "enabled": settings.query_planner_enabled,
-        "planner_contract_version": "2" if uses_v2_contract else "1",
+        "planner_contract_version": "3" if uses_v3_contract else ("2" if uses_v2_contract else "1"),
     }
 
     def build_runtime_fallback() -> SearchQueryPlan:
@@ -701,7 +758,7 @@ def resolve_query_plan_llm_first(
     local_date = local_now.date().isoformat()
     timezone_name = str(local_now.tzinfo or local_now.tzname() or "")
     system_prompt, user_prompt_template, prompt_preset = _resolve_planner_prompts(
-        settings, uses_v2_contract=uses_v2_contract
+        settings, uses_v2_contract=uses_v2_contract, uses_v3_contract=uses_v3_contract
     )
     planner_debug["prompt_preset"] = prompt_preset
     _annotate_planner_route_debug(planner_debug, settings)
@@ -712,7 +769,7 @@ def resolve_query_plan_llm_first(
     cache_key: Optional[tuple] = None
     if not include_raw_output:
         use_rule_fast_path, fast_path_reason = _should_use_rule_fast_path(query, fallback_plan)
-        if uses_v2_contract and query.strip():
+        if (uses_v2_contract or uses_v3_contract) and query.strip():
             use_rule_fast_path = False
             fast_path_reason = ""
         if use_rule_fast_path:
@@ -855,7 +912,10 @@ def resolve_query_plan_llm_first(
             top_p=settings.query_planner_top_p,
             max_tokens=settings.query_planner_max_tokens,
             timeout_seconds=planner_timeout_seconds,
-            json_schema=(QueryPlanV2.model_json_schema() if uses_v2_contract else None),
+            json_schema=(
+                (QueryPlanV3.model_json_schema() if uses_v3_contract else None)
+                or (QueryPlanV2.model_json_schema() if uses_v2_contract else None)
+            ),
         )
         planner_debug["latency_ms"] = int((time.monotonic() - started) * 1000)
         planner_debug["raw_output_preview"] = _sanitize_preview(raw_text)
@@ -865,7 +925,9 @@ def resolve_query_plan_llm_first(
         planner_debug["repair_attempted"] = False
         try:
             raw_json = _extract_json_object(raw_text)
-            if uses_v2_contract:
+            if uses_v3_contract:
+                parsed = QueryPlanV3.model_validate(raw_json)
+            elif uses_v2_contract:
                 raw_json = _normalize_v2_planner_output(
                     raw_json,
                     deterministic_plan=fallback_plan,
@@ -880,10 +942,15 @@ def resolve_query_plan_llm_first(
             repaired_text = _repair_planner_json_text(
                 raw_text=raw_text,
                 settings=settings,
-                json_schema=(QueryPlanV2.model_json_schema() if uses_v2_contract else None),
+                json_schema=(
+                (QueryPlanV3.model_json_schema() if uses_v3_contract else None)
+                or (QueryPlanV2.model_json_schema() if uses_v2_contract else None)
+            ),
             )
             raw_json = _extract_json_object(repaired_text)
-            if uses_v2_contract:
+            if uses_v3_contract:
+                parsed = QueryPlanV3.model_validate(raw_json)
+            elif uses_v2_contract:
                 raw_json = _normalize_v2_planner_output(
                     raw_json,
                     deterministic_plan=fallback_plan,
@@ -900,7 +967,14 @@ def resolve_query_plan_llm_first(
         planner_debug["fallback_reason"] = ""
         planner_debug["planner_route"] = "llm"
 
-        if uses_v2_contract:
+        if uses_v3_contract:
+            query_plan = planner_v3_plan_to_query_plan(
+                query=query,
+                plan=parsed,
+                planner_debug=planner_debug,
+                deterministic_plan=fallback_plan,
+            )
+        elif uses_v2_contract:
             query_plan = planner_v2_output_to_query_plan(
                 query=query,
                 output=parsed,

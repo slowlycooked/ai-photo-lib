@@ -136,6 +136,8 @@ def build_result_items(
             # P2: evidence level always present (frontend uses for fold/filter UI)
             "evidence_level": candidate.evidence_level or "E",
             "matched_people": list(candidate.people_explain.get("matched_people", [])),
+            # V3 tristate
+            "plan_tristate": candidate.plan_tristate,
         }
 
         if debug and should_include_search_debug_payload():
