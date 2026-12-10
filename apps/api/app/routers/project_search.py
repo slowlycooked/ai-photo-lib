@@ -141,23 +141,6 @@ def project_search(
         has_unnamed_people=has_unnamed_people,
         self_person_resolver=self_person_resolver(db, current_user.username),
     )
-    # V3: split matched vs partial when tristate data is present
-    v3_active = any(item.get("plan_tristate") is not None for item in items)
-    if v3_active:
-        matched_items = [i for i in items if i.get("plan_tristate") != "unknown"]
-        partial_items = [i for i in items if i.get("plan_tristate") == "unknown"]
-        return SearchResponse(
-            query=q,
-            total=total,
-            page=page,
-            page_size=page_size,
-            items=matched_items,
-            debug=debug_payload,
-            search_version="v3",
-            matched_count=len(matched_items),
-            partial_match_count=len(partial_items),
-            partial_results=partial_items if partial_items else None,
-        )
     return SearchResponse(
         query=q,
         total=result.total,
