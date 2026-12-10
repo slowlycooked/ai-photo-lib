@@ -345,12 +345,19 @@ def _run_v3(
         session_factory=session_factory,
         reranker=reranker,
     )
-    outcome = engine.search(query, folder_id=common["folder_id"], folder_scope=common["folder_scope"])
+    page = max(1, int(common["page"] or 1))
+    page_size = max(1, min(int(common["page_size"] or 50), 500))
+    outcome = engine.search(
+        query,
+        folder_id=common["folder_id"],
+        folder_scope=common["folder_scope"],
+        page_window=((page - 1) * page_size, page_size),
+    )
+    paged = outcome.execution.stats.exact_total is not None
     debug_payload = None
     if debug:
-        page_ids = [int(value) for value in outcome.matched_ids + outcome.partial_ids][
-            (int(common["page"]) - 1) * int(common["page_size"]) : int(common["page"]) * int(common["page_size"])
-        ]
+        ordered_ids = [int(value) for value in outcome.matched_ids + outcome.partial_ids]
+        page_ids = ordered_ids if paged else ordered_ids[(page - 1) * page_size : page * page_size]
         debug_payload = build_debug(
             outcome,
             trace_id=uuid.uuid4().hex[:12],

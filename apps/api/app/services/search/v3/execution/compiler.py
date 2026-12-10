@@ -389,6 +389,37 @@ def strict_scope_ids(
     return ids[: int(limit)], len(ids) > int(limit)
 
 
+def scope_page(
+    db: Session,
+    *,
+    project_id: int,
+    predicates: Sequence[Any],
+    offset: int,
+    limit: int,
+    folder_subquery: Optional[Select] = None,
+    sort_field: str = "relevance",
+    direction: str = "desc",
+) -> Tuple[int, List[int]]:
+    """``(exact total, ids of one page)`` of a fact-only answer (R11).
+
+    The page order is the order ``ranking.sort_key`` gives photos of equal
+    score: the sort column with missing values last, then the id descending
+    (``relevance`` is the id alone).
+    """
+    query = db.query(Photo.id).filter(Photo.project_id == int(project_id), Photo.deleted_at.is_(None), *predicates)
+    if folder_subquery is not None:
+        query = query.filter(Photo.id.in_(folder_subquery))
+    total = int(query.with_entities(func.count(Photo.id)).scalar() or 0)
+    order: List[Any] = []
+    if sort_field in {"taken_at", "created_at"}:
+        column = getattr(Photo, sort_field)
+        order.append((column.asc() if str(direction).lower() == "asc" else column.desc()).nullslast())
+    order.append(Photo.id.desc())
+    # shortcut: OFFSET paging re-reads the skipped rows; switch to a keyset cursor if deep pages get slow.
+    rows = query.order_by(*order).offset(max(0, int(offset))).limit(max(0, int(limit))).all()
+    return total, [int(row[0]) for row in rows]
+
+
 # ── Boolean scope: facts only, OR and NOT included ──────────────────────────
 
 
@@ -403,6 +434,33 @@ def boolean_scope_ids(
     folder_subquery: Optional[Select] = None,
     order: str = "id",
 ) -> Tuple[Optional[List[int]], bool, bool]:
+    """Ids of :func:`boolean_scope_terms`: ``(ids, overflow, approximate)``."""
+    terms, approximate = boolean_scope_terms(
+        db, plan=plan, grounded=grounded, compiled=compiled, project_id=project_id
+    )
+    if terms is None:
+        return None, False, False
+    if not terms:
+        return [], False, approximate
+    ids, overflow = strict_scope_ids(
+        db,
+        project_id=project_id,
+        predicates=[or_(*terms)],
+        limit=limit,
+        folder_subquery=folder_subquery,
+        order=order,
+    )
+    return ids, overflow, approximate
+
+
+def boolean_scope_terms(
+    db: Session,
+    *,
+    plan: QueryPlanV3,
+    grounded: GroundedQueryPlan,
+    compiled: CompiledPlan,
+    project_id: int,
+) -> Tuple[Optional[List[Any]], bool]:
     """Complete-match set of a tree that contains bound facts only.
 
     Each fact leaf has three states in a row: *satisfied* (its predicate),
@@ -411,8 +469,8 @@ def boolean_scope_ids(
     and turns each into one AND term of satisfied / refuted predicates;
     unknown leaves do not enter the term. A row whose facts are all unknown
     therefore belongs to no term and is never taken for a complete match.
-    Returns ``(ids, overflow, approximate)``; ``ids`` is None when the tree
-    holds no bound fact at all.
+    Returns ``(terms, approximate)``; the rows are the ``OR`` of the terms.
+    ``terms`` is None when the tree holds no bound fact at all.
 
     A fact that SQL cannot decide (an unbound person, a face count, ...) only
     ever has the value unknown here: a row is a complete match only where the
@@ -422,7 +480,7 @@ def boolean_scope_ids(
     tree = _rename_refs(plan.expression)
     leaves = _renamed_leaves(tree, plan)
     if not leaves:
-        return None, False, False
+        return None, False
     years = library_years(db, project_id)
 
     satisfied_of: Dict[str, List[Any]] = {}
@@ -481,17 +539,7 @@ def boolean_scope_ids(
         # Too many leaves or terms to enumerate: at least follow every wanted fact.
         approximate = True
         terms = [and_(*(satisfied_of[key] or [])) for key, _c, polarity in leaves if polarity > 0]
-    if not terms:
-        return [], False, approximate
-    ids, overflow = strict_scope_ids(
-        db,
-        project_id=project_id,
-        predicates=[or_(*terms)],
-        limit=limit,
-        folder_subquery=folder_subquery,
-        order=order,
-    )
-    return ids, overflow, approximate
+    return terms, approximate
 
 
 def _rename_refs(expression: Any) -> Any:

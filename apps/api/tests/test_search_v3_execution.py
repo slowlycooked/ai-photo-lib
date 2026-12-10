@@ -157,7 +157,7 @@ def _service_factory(world, failing: bool = False):
     return factory
 
 
-def _run(world, plan, self_person_id=15, settings=None, failing=False, parallel=False):
+def _run(world, plan, self_person_id=15, settings=None, failing=False, parallel=False, page_window=None):
     db = world["db"]
     grounded = GroundingService(db, project_id=1, self_person_resolver=(lambda project_id: self_person_id)).ground(plan, now=NOW)
     executor = V3Executor(
@@ -169,7 +169,7 @@ def _run(world, plan, self_person_id=15, settings=None, failing=False, parallel=
         service_factory=_service_factory(world, failing),
         session_factory=world["factory"] if parallel else None,
     )
-    result = executor.run()
+    result = executor.run(page_window=page_window)
     evaluations = evaluate_candidates(plan, result.evidence_by_photo)
     return result, evaluations
 
@@ -270,6 +270,34 @@ def test_a_fact_only_scope_that_does_not_fit_is_cut_and_reported_as_a_lower_boun
     assert overflowing.counts_exact is False and overflowing.stats.retrieval_truncated is True
     assert any("lower bound" in item for item in overflowing.warnings)
     assert "candidate budget of 1 reached: at least 2 candidates were not evaluated" in overflowing.warnings
+
+
+def test_a_paged_fact_only_answer_has_an_exact_total_and_reads_one_page(world) -> None:
+    """R11: no cut at the scope limit or the candidate budget; every page is reachable."""
+    plan = _plan(TIME_2019)  # 201, 202, 205, 207
+    settings = dataclasses.replace(V3SearchSettings(), scope_limit=100, candidate_budget=100)
+    pages = [_run(world, plan, settings=settings, page_window=(offset, 2))[0] for offset in (0, 2, 4)]
+    assert [page.candidate_ids for page in pages] == [[207, 205], [202, 201], []]  # relevance: id descending
+    for page in pages:
+        assert page.stats.exact_total == 4 and page.counts_exact is True
+        assert page.stats.scope_overflow is False and page.stats.budget_exhausted is False
+        assert not any("lower bound" in item for item in page.warnings)
+        assert not any("no condition that can be executed" in item for item in page.warnings)
+    assert all(item.group == GROUP_MATCHED for item in _run(world, plan, page_window=(0, 2))[1])
+
+
+def test_a_paged_fact_tree_with_or_is_counted_exactly(world) -> None:
+    plan = _plan(TIME_2019, ME, expression={"op": "OR", "children": [{"ref": "time"}, {"ref": "me"}]})
+    result, evaluations = _run(world, plan, page_window=(0, 4))
+    assert result.stats.exact_total == 6 and result.counts_exact is True
+    assert result.candidate_ids == [207, 205, 204, 203]
+    assert all(item.group == GROUP_MATCHED for item in evaluations)
+
+
+def test_plans_that_are_not_pure_facts_are_never_paged(world) -> None:
+    for plan, person in ((_plan(TIME_2019, ME, FRIEND, SCENE), 15), (_plan(TIME_2019, ME, FRIEND, RELATION), None)):
+        result, _ = _run(world, plan, self_person_id=person, page_window=(0, 2))
+        assert result.stats.exact_total is None
 
 
 def test_recurring_month_is_pushed_by_expanding_the_library_years(world) -> None:

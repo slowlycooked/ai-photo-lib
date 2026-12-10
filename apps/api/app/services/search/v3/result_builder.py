@@ -202,7 +202,12 @@ def build_response(
     debug_payload: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     ordered = list(outcome.matched_ids) + list(outcome.partial_ids)
-    total, page_ids = paginate(ordered, page, page_size)
+    exact_total = outcome.execution.stats.exact_total
+    if exact_total is not None:
+        # R11: SQL counted the whole answer and the engine read this page only.
+        total, page_ids = int(exact_total), ordered
+    else:
+        total, page_ids = paginate(ordered, page, page_size)
     items = build_items(db, outcome, page_ids, debug=debug_payload is not None)
     return {
         "query": outcome.query,
@@ -212,7 +217,7 @@ def build_response(
         "items": items,
         "search_version": SEARCH_VERSION,
         "search_status": outcome.search_status,
-        "matched_count": len(outcome.matched_ids),
+        "matched_count": int(exact_total) if exact_total is not None else len(outcome.matched_ids),
         "partial_match_count": len(outcome.partial_ids),
         "counts_exact": bool(outcome.counts_exact),
         "partial_count_exact": False,

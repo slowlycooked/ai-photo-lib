@@ -285,3 +285,21 @@ def test_effective_settings_expose_the_engine_choice(api, world) -> None:
     search = response.json()["search"]
     assert search["search_engine_version"]["value"] == "v3"
     assert search["search_v3_settings"]["value"] == {"retriever_top_k": 20}
+
+
+def test_a_fact_only_query_pages_through_the_exact_total(api, world) -> None:
+    """R11: "photos of 2019" is counted in SQL and every page is reachable."""
+    _set_engine(world["db"], "v3")
+    STATE["transport"].plan = {
+        "version": "3.0",
+        "original_query": "q",
+        "conditions": [base.TIME_2019],
+        "expression": {"op": "AND", "children": [{"ref": "time"}]},
+    }
+    seen = []
+    for page in (1, 2, 3):
+        body = api.get("/projects/1/search", params={"q": "2019", "page": page, "page_size": 2, "debug": "true"}).json()
+        assert body["total"] == 4 and body["matched_count"] == 4 and body["counts_exact"] is True, body
+        assert not any("lower bound" in item for item in body["warnings"])
+        seen.append([item["photo_id"] for item in body["items"]])
+    assert seen == [[207, 205], [202, 201], []]

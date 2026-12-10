@@ -21,7 +21,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 from sqlalchemy.sql import Select
 
@@ -45,8 +45,10 @@ from .compiler import (
     library_years,
     pushdown_predicates,
     relaxed_scopes,
+    scope_page,
     strict_scope_ids,
     boolean_scope_ids,
+    boolean_scope_terms,
 )
 
 ServiceFactory = Callable[[Session], SemanticEvidenceService]
@@ -74,6 +76,8 @@ class ExecutionResult:
         scopes), so its count is never presented as an exact total. A scope
         that is proven by SQL but had to be cut is a lower bound as well.
         """
+        if self.stats.exact_total is not None:
+            return True
         if self.stats.budget_exhausted or self.stats.scope_overflow:
             return False
         return self.fact_only or (self.stats.exact_evaluation and not self.stats.scope_approximate)
@@ -113,7 +117,11 @@ class V3Executor:
 
     # ── Public entry ────────────────────────────────────────────────────────
 
-    def run(self, deadline: Optional[float] = None) -> ExecutionResult:
+    def run(
+        self, deadline: Optional[float] = None, page_window: Optional[Tuple[int, int]] = None
+    ) -> ExecutionResult:
+        """``page_window = (offset, limit)``: a fact-only answer is counted
+        exactly and read one page at a time instead of being cut (R11)."""
         started = self._clock()
         latencies: Dict[str, int] = {}
         warnings: List[str] = []
@@ -130,7 +138,10 @@ class V3Executor:
         scope_ids: Optional[List[int]] = None
         scope_groups: List[Tuple[str, List[Any]]] = []
         boolean_scope = False
-        if compiled.pushable_ids:
+        paged = self._paged_scope(compiled, page_window, stats) if page_window is not None else None
+        if paged is not None:
+            scope_ids, boolean_scope = paged
+        elif compiled.pushable_ids:
             scope_groups = pushdown_predicates(
                 self._plan,
                 self._grounded,
@@ -274,6 +285,52 @@ class V3Executor:
             warnings=warnings,
             latencies_ms=latencies,
         )
+
+    def _paged_scope(
+        self, compiled: CompiledPlan, page_window: Tuple[int, int], stats: RetrievalStats
+    ) -> Optional[Tuple[List[int], bool]]:
+        """``(page ids, boolean scope)`` of a fact-only plan; None when it cannot be paged."""
+        if getattr(self._plan, "preferences", None):
+            return None  # preferences rank by score, which is not an SQL order
+        boolean = False
+        if compiled.pushable_ids:
+            if not compiled.fact_only:
+                return None
+            groups = pushdown_predicates(
+                self._plan,
+                self._grounded,
+                compiled,
+                project_id=self._project_id,
+                years=self._years_if_recurring(compiled),
+            )
+            if not groups:
+                return None
+            predicates = [item for _name, made in groups for item in made]
+        elif not compiled.needs_recall:
+            terms, approximate = boolean_scope_terms(
+                self._db, plan=self._plan, grounded=self._grounded, compiled=compiled, project_id=self._project_id
+            )
+            if terms is None or approximate:
+                return None  # an approximate tree is decided photo by photo: no exact count
+            if not terms:
+                stats.exact_total, stats.page_offset = 0, int(page_window[0])
+                return [], True
+            predicates, boolean = [or_(*terms)], True
+        else:
+            return None
+        sort = getattr(self._plan, "sort", None)
+        total, ids = scope_page(
+            self._db,
+            project_id=self._project_id,
+            predicates=predicates,
+            offset=page_window[0],
+            limit=page_window[1],
+            folder_subquery=self._folder_subquery,
+            sort_field=str(getattr(sort, "field", "relevance") or "relevance"),
+            direction=str(getattr(sort, "direction", "desc") or "desc"),
+        )
+        stats.exact_total, stats.page_offset = total, int(page_window[0])
+        return ids, boolean
 
     # ── Candidate collection ────────────────────────────────────────────────
 

@@ -10,7 +10,7 @@ from __future__ import annotations
 import time
 from dataclasses import dataclass, field
 from datetime import datetime, timezone as dt_timezone
-from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence
+from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from sqlalchemy.orm import Session
 from sqlalchemy.sql import Select
@@ -166,7 +166,10 @@ class V3SearchEngine:
         *,
         folder_id: Optional[int] = None,
         folder_scope: str = "subtree",
+        page_window: Optional[Tuple[int, int]] = None,
     ) -> SearchOutcomeV3:
+        """``page_window = (offset, limit)`` of the requested result page: a
+        fact-only answer is then counted in SQL and only that page is read."""
         started = self._clock()
         latencies: Dict[str, int] = {}
         now = self._now or datetime.now(dt_timezone.utc)
@@ -223,7 +226,7 @@ class V3SearchEngine:
             folder_subquery=self._folder_subquery(folder_id, folder_scope),
             session_factory=self._session_factory,
             clock=self._clock,
-        ).run(deadline=deadline)
+        ).run(deadline=deadline, page_window=page_window)
         latencies["execution"] = _ms(mark, self._clock)
         latencies["retrieval"] = int(execution.latencies_ms.get("retrieval", 0))
         latencies["scope_sql"] = int(execution.latencies_ms.get("scope_sql", 0))

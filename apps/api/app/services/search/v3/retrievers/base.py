@@ -40,6 +40,10 @@ class RetrievalStats:
     deadline_exceeded: bool = False
     embedding_model: Optional[str] = None
     embedding_version: Optional[str] = None
+    #: R11: a fact-only answer read one page at a time. ``exact_total`` is the
+    #: SQL count of the whole answer; the candidates are that page only.
+    exact_total: Optional[int] = None
+    page_offset: Optional[int] = None
 
     def to_dict(self) -> Dict[str, Any]:
         return dict(self.__dict__)
