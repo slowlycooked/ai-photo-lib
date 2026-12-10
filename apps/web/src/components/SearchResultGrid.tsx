@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import { AlertTriangle, Download, Loader2, PencilLine, RefreshCw, SearchX } from "lucide-react";
 import { useSearch } from "@/hooks/useSearch";
 import { useInfiniteScrollSentinel } from "@/hooks/useInfiniteScrollSentinel";
+import { MasonryGrid } from "@/components/MasonryGrid";
 import type {
   FolderScope,
   SearchDebugPayload,
@@ -56,6 +57,8 @@ const MODE_OPTIONS: Array<{ value: SearchMode; label: string }> = [
 
 const QUIET_BUTTON =
   "inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-sm border border-hairline px-2.5 text-caption-md font-medium text-ink transition-colors hover:bg-secondary-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-outer disabled:cursor-not-allowed disabled:opacity-50";
+
+const SKELETON_ASPECTS = [0.75, 1.33, 1, 0.8, 0.75, 1.33, 1, 0.8, 0.75, 1.33, 1, 0.8];
 
 function buildExportJson({
   query,
@@ -378,15 +381,17 @@ export function SearchResultGrid({
             {elapsedSeconds >= 3 ? "，可以取消后重试" : ""}
           </p>
         </div>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4" aria-hidden="true">
-          {[4 / 3, 3 / 4, 1, 4 / 5, 3 / 2, 4 / 3, 1, 3 / 4, 4 / 5, 1].map((aspect, index) => (
+        <MasonryGrid
+          items={SKELETON_ASPECTS.map((_, index) => index)}
+          getKey={(index) => index}
+          getItemHeight={(index) => SKELETON_ASPECTS[index]}
+          renderItem={(index) => (
             <div
-              key={index}
               className="animate-pulse rounded-md bg-secondary-bg"
-              style={{ aspectRatio: String(aspect) }}
+              style={{ aspectRatio: String(1 / SKELETON_ASPECTS[index]) }}
             />
-          ))}
-        </div>
+          )}
+        />
         {elapsedSeconds >= 3 ? (
           <div className="flex flex-wrap items-center gap-2">
             <button

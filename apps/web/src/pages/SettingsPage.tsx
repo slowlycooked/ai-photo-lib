@@ -127,7 +127,7 @@ export function GeneralRuntimeOverview({
         </span>
       }
       action={
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-success/10 px-2.5 py-1 text-caption-sm font-medium text-success">
+        <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-success/10 px-2.5 py-1 text-caption-sm font-medium text-success">
           <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
           已载入
         </span>
@@ -1110,30 +1110,30 @@ function UsersManagementCard() {
   return (
     <SettingsCard title="用户管理">
       <div className="py-4 space-y-4">
-        <div className="grid grid-cols-1 md:grid-cols-[1fr_1fr_1fr_160px_auto] gap-2">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_160px_auto]">
           <input
             value={form.username}
             onChange={(e) => setForm((x) => ({ ...x, username: e.target.value }))}
             placeholder="用户名"
-            className="px-3 py-2 text-body-sm bg-surface-card border border-hairline rounded-md"
+            className="min-w-0 px-3 py-2 text-body-sm bg-surface-card border border-hairline rounded-md"
           />
           <input
             value={form.display_name}
             onChange={(e) => setForm((x) => ({ ...x, display_name: e.target.value }))}
             placeholder="显示名"
-            className="px-3 py-2 text-body-sm bg-surface-card border border-hairline rounded-md"
+            className="min-w-0 px-3 py-2 text-body-sm bg-surface-card border border-hairline rounded-md"
           />
           <input
             type="password"
             value={form.password}
             onChange={(e) => setForm((x) => ({ ...x, password: e.target.value }))}
             placeholder="初始密码"
-            className="px-3 py-2 text-body-sm bg-surface-card border border-hairline rounded-md"
+            className="min-w-0 px-3 py-2 text-body-sm bg-surface-card border border-hairline rounded-md"
           />
           <select
             value={form.role}
             onChange={(e) => setForm((x) => ({ ...x, role: e.target.value as SystemRole }))}
-            className="px-3 py-2 text-body-sm bg-surface-card border border-hairline rounded-md"
+            className="min-w-0 px-3 py-2 text-body-sm bg-surface-card border border-hairline rounded-md"
           >
             <option value="viewer">viewer</option>
             <option value="project_manager">project_manager</option>

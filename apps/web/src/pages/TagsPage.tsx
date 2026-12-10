@@ -104,6 +104,7 @@ export function TagsPage() {
   const [search, setSearch] = useState("");
   const [activeSection, setActiveSection] = useState<SectionFilter>("all");
   const [sortAscending, setSortAscending] = useState(false);
+  const [cloudOpen, setCloudOpen] = useState(true);
   const { data, isLoading, isError } = useQuery({
     queryKey: queryKeys.tags(currentProjectId),
     queryFn: ({ signal }) => currentProjectId !== null ? api.projectSearch.tags(currentProjectId, signal) : Promise.resolve(null),
@@ -250,10 +251,20 @@ export function TagsPage() {
             <span className="text-caption-sm text-mute">
               按照片数排序的前 {cloudItems.length} 个，点击浏览
             </span>
+            <button
+              type="button"
+              onClick={() => setCloudOpen((value) => !value)}
+              className="ml-auto text-caption-sm text-mute hover:text-ink"
+              aria-expanded={cloudOpen}
+            >
+              {cloudOpen ? "收起" : "展开"}
+            </button>
           </div>
-          <div className="rounded-lg border border-hairline bg-canvas px-4 py-5 sm:px-8 sm:py-6">
-            <TagCloud items={cloudItems} onTagClick={handleTagClick} />
-          </div>
+          {cloudOpen && (
+            <div className="rounded-lg border border-hairline bg-canvas px-4 py-5 sm:px-8 sm:py-6">
+              <TagCloud items={cloudItems} onTagClick={handleTagClick} />
+            </div>
+          )}
         </section>
       )}
 

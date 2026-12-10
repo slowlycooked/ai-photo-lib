@@ -1,6 +1,6 @@
 import { AlertCircle, Loader2, ZoomIn } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Link, Navigate } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { api, type PersonFaceAssignment } from "@/api";
 import { OriginalPhotoLightbox } from "@/components/people/OriginalPhotoLightbox";
 import { personTint } from "@/components/people/PeopleHeader";
@@ -56,6 +56,8 @@ function ReviewFaceImage({
 
 export function PeopleReviewPage() {
   const [movePickerPersonId, setMovePickerPersonId] = useState<number | null>(null);
+  const navigate = useNavigate();
+  const location = useLocation();
   const {
     routeProjectId,
     currentProject,
@@ -200,12 +202,37 @@ export function PeopleReviewPage() {
           <h1 className="text-heading-md font-semibold text-ink">人脸审核</h1>
           <p className="text-body-sm text-mute mt-1">
             项目 {currentProject?.id === selectedProjectId ? currentProject.name : `#${selectedProjectId}`} ·{" "}
-            {selectedReviewPersonId != null ? "当前人物" : "全项目"}共 {reviewData?.total ?? 0} 条待确认人脸
+            {isLoading
+              ? "正在统计待确认人脸…"
+              : `${selectedReviewPersonId != null ? "当前人物" : "全项目"}共 ${(reviewData?.total ?? 0).toLocaleString()} 条待确认人脸`}
             {selectedReviewPersonId != null &&
-              ` · 只看 ${selectedReviewPersonName} (#${selectedReviewPersonId})`}
+              ` · 只看 ${selectedReviewPersonName}`}
           </p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
+          <select
+            value={selectedReviewPersonId ?? ""}
+            onChange={(event) => {
+              const next = new URLSearchParams(location.search);
+              if (event.target.value) {
+                next.set("person_id", event.target.value);
+              } else {
+                next.delete("person_id");
+              }
+              navigate(`${location.pathname}${next.toString() ? `?${next}` : ""}`);
+            }}
+            className="h-9 rounded-md border border-hairline bg-canvas px-2 text-caption-sm text-ink"
+            aria-label="按人物筛选待确认人脸"
+          >
+            <option value="">全部人物</option>
+            {(peopleData?.items ?? [])
+              .filter((person) => person.review_pending_count > 0)
+              .map((person) => (
+                <option key={person.id} value={person.id}>
+                  {person.display_name}（{person.review_pending_count.toLocaleString()}）
+                </option>
+              ))}
+          </select>
           {selectedReviewPersonId != null && (
             <>
               <Link
@@ -319,8 +346,8 @@ export function PeopleReviewPage() {
                         {personName.slice(0, 1)}
                       </span>
                       <span className="min-w-0">
-                        <h2 className="text-body-sm font-semibold text-ink">
-                          人物 #{personId} · {personName}
+                        <h2 className="text-body-sm font-semibold text-ink" title={`人物 #${personId}`}>
+                          {personName}
                         </h2>
                         <p className="text-caption-sm text-mute mt-1">
                           当前页待确认 {items.length} 张，点击卡片设为右侧操作目标；勾选后仅处理已选人脸。
@@ -342,7 +369,7 @@ export function PeopleReviewPage() {
                   </div>
 
                   <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-5 gap-2">
-                    {items.map((assignment) => {
+                    {items.map((assignment, index) => {
                       const faceSelected = selectedFaceIds.includes(assignment.face_detection_id);
 
                       return (
@@ -354,7 +381,7 @@ export function PeopleReviewPage() {
                               toggleFaceSelection(personId, assignment.face_detection_id);
                             }}
                             aria-pressed={faceSelected}
-                            aria-label={`选择 face #${assignment.face_detection_id}`}
+                            aria-label={`选择人脸 ${index + 1}`}
                             className={[
                               "w-full rounded-lg border bg-surface-soft p-2 text-left transition",
                               faceSelected
@@ -368,7 +395,7 @@ export function PeopleReviewPage() {
                               preferOriginal={showOriginal}
                             />
                             <div className="flex items-center justify-between gap-2 text-[11px] text-mute">
-                              <span>face #{assignment.face_detection_id}</span>
+                              <span title={`face #${assignment.face_detection_id}`}>人脸 {index + 1}</span>
                               {faceSelected && <span className="text-link">已选</span>}
                               {assignment.similarity_score != null && (
                                 <span>{Math.round(assignment.similarity_score * 100)}%</span>
@@ -450,13 +477,16 @@ export function PeopleReviewPage() {
           <aside className="min-h-0 rounded-xl border border-hairline bg-canvas p-4">
             <div className="h-full overflow-y-auto space-y-4">
               <div>
-                <p className="text-caption-sm text-mute">右侧功能框</p>
+                <p className="text-caption-sm text-mute">审核操作</p>
                 {activePersonIdResolved == null ? (
                   <h2 className="text-body-sm font-semibold text-ink mt-0.5">请选择左侧卡片</h2>
                 ) : (
                   <>
-                    <h2 className="text-body-sm font-semibold text-ink mt-0.5">
-                      人物 #{activePersonIdResolved} · {activePersonName}
+                    <h2
+                      className="text-body-sm font-semibold text-ink mt-0.5"
+                      title={`人物 #${activePersonIdResolved}`}
+                    >
+                      {activePersonName}
                     </h2>
                     <p className="text-caption-sm text-mute mt-1">
                       当前目标 {activeItems.length} 张待确认人脸。
@@ -514,6 +544,7 @@ export function PeopleReviewPage() {
                       ) : (
                         <>
                           <select
+                            aria-label="移动目标人物"
                             className="w-full px-2 py-2 rounded-md border border-hairline bg-canvas text-caption-sm"
                             value={activeMoveTarget}
                             onChange={(e) => {

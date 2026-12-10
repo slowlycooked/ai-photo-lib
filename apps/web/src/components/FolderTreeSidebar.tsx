@@ -80,7 +80,10 @@ export function FolderTreeSidebar({
             {node.name || "全部照片"}
           </button>
 
-          <span className="text-caption-md text-ash ml-2 whitespace-nowrap tabular-nums">
+          <span
+            className="text-caption-md text-ash ml-2 whitespace-nowrap tabular-nums"
+            title="目录内照片数（含子目录，含不可浏览项）"
+          >
             {node.photo_count_recursive}
           </span>
         </div>

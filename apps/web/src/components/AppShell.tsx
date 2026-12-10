@@ -342,6 +342,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <Menu className="w-[18px] h-[18px]" strokeWidth={1.5} />
           </button>
 
+          {location.pathname !== "/search" ? (
           <form onSubmit={handleSubmit} className="flex-1 max-w-[460px] mx-auto" role="search" aria-label="顶栏搜索">
             <div className="relative flex items-center">
               <Search className="absolute left-3 w-4 h-4 text-ash pointer-events-none" strokeWidth={1.5} />
@@ -377,6 +378,9 @@ export function AppShell({ children }: { children: ReactNode }) {
               )}
             </div>
           </form>
+          ) : (
+            <div className="flex-1" aria-hidden="true" />
+          )}
         </header>
 
         {/* 工作面板：右/下内缩 8px，圆角 16，1px 边，无阴影 */}

@@ -46,7 +46,7 @@ export function TimelineRail({
 
   return (
     <nav
-      className="sticky top-0 hidden max-h-[calc(100vh-11rem)] min-w-[132px] shrink-0 self-start flex-col overflow-y-auto pb-4 pr-0.5 xl:flex"
+      className="sticky top-0 hidden max-h-[calc(100vh-11rem)] min-w-[132px] shrink-0 self-start flex-col overflow-y-auto pb-4 pr-0.5 2xl:flex"
       aria-label="时间线"
     >
       {years.map((year) => {

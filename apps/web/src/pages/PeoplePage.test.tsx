@@ -761,8 +761,8 @@ describe("PeoplePage", () => {
 
     await screen.findByText("爸爸");
     expect(screen.queryByText("人物 2")).not.toBeInTheDocument();
-    if (screen.queryByText("archive 文件夹（不再管理）")) {
-      await user.click(screen.getByText("archive 文件夹（不再管理）"));
+    if (screen.queryByText("已归档（不再管理）")) {
+      await user.click(screen.getByText("已归档（不再管理）"));
       expect(screen.getByText("#102 · 人物 2")).toBeInTheDocument();
     }
   });
@@ -805,7 +805,7 @@ describe("PeoplePage", () => {
     renderPage("/projects/1/people");
 
     await screen.findByText("爸爸");
-    await user.click(screen.getByText("archive 文件夹（不再管理）"));
+    await user.click(screen.getByText("已归档（不再管理）"));
     await user.click(screen.getByRole("button", { name: "恢复管理" }));
 
     await waitFor(() => {
@@ -819,14 +819,14 @@ describe("PeoplePage", () => {
 
     await screen.findByText("爸爸");
     await user.click(screen.getByText("管理当前人物"));
-    await user.click(screen.getByRole("button", { name: "加入 archive" }));
+    await user.click(screen.getByRole("button", { name: "归档人物" }));
 
     await waitFor(() => {
-      expect(screen.getByText("archive 文件夹（不再管理）")).toBeInTheDocument();
+      expect(screen.getByText("已归档（不再管理）")).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "合并当前人物" })).not.toBeInTheDocument();
     });
 
-    await user.click(screen.getByText("archive 文件夹（不再管理）"));
+    await user.click(screen.getByText("已归档（不再管理）"));
     expect(screen.getByText("#101 · 爸爸")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "恢复管理" }));
@@ -878,14 +878,14 @@ describe("PeoplePage", () => {
     expect(dadCheckbox.closest("label")).not.toHaveClass("absolute");
     await user.click(dadCheckbox);
     await user.click(screen.getByRole("checkbox", { name: "选择人物 妈妈" }));
-    await user.click(screen.getByRole("button", { name: "批量加入 archive（2）" }));
+    await user.click(screen.getByRole("button", { name: "批量归档（2）" }));
 
     await waitFor(() => {
-      expect(screen.getByText("archive 文件夹（不再管理）")).toBeInTheDocument();
+      expect(screen.getByText("已归档（不再管理）")).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "合并当前人物" })).not.toBeInTheDocument();
     });
 
-    await user.click(screen.getByText("archive 文件夹（不再管理）"));
+    await user.click(screen.getByText("已归档（不再管理）"));
     expect(screen.getByText("#101 · 爸爸")).toBeInTheDocument();
     expect(screen.getByText("#102 · 妈妈")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "#102 · 妈妈" }));

@@ -855,6 +855,8 @@ export function TasksPage() {
         </div>
       </div>
 
+      <ProjectTaskHistorySection projectId={currentProjectId} />
+
       {/* Tab nav：全宽 1px 基线上的下划线选项卡，选中项用唯一强调色 */}
       <div className="grid grid-cols-3 border-b border-hairline" role="tablist" aria-label="任务类型">
         <button
@@ -937,7 +939,6 @@ export function TasksPage() {
         </section>
       )}
 
-      <ProjectTaskHistorySection projectId={currentProjectId} />
     </main>
   );
 }

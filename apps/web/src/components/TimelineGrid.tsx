@@ -322,7 +322,7 @@ export function TimelineGrid({
         )}
         <div className="flex flex-wrap items-center gap-3">
           <p className="text-body-sm text-mute">
-            共 <span className="font-semibold text-ink">{total.toLocaleString()}</span> 张照片
+            可浏览 <span className="font-semibold text-ink">{total.toLocaleString()}</span> 张
           </p>
           {canDeletePhoto && (
             <button

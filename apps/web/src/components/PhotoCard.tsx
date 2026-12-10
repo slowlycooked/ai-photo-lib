@@ -74,7 +74,9 @@ export const PhotoCard = memo(function PhotoCard({
           <label
             className={[
               "absolute left-2 top-2 z-10 rounded-full bg-canvas/95 p-1 shadow-sm transition-opacity duration-150",
-              selected ? "opacity-100" : "opacity-0 group-hover:opacity-100 focus-within:opacity-100",
+              selected
+                ? "opacity-100"
+                : "opacity-100 lg:opacity-0 lg:group-hover:opacity-100 lg:focus-within:opacity-100",
             ].join(" ")}
             onClick={(e) => e.stopPropagation()}
           >

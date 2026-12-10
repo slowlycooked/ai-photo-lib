@@ -58,6 +58,15 @@ const STATUS_OPTIONS = [
   { value: "analysis_failed,queue_failed,move_failed,restore_conflict,restore_failed", label: "异常" },
 ] as const;
 
+const SCAN_STATUS_LABELS: Record<string, string> = {
+  success: "已完成",
+  completed: "已完成",
+  failed: "失败",
+  running: "运行中",
+  pending: "等待中",
+  stopped: "已停止",
+};
+
 const STATUS_LABELS: Record<string, string> = {
   review: "待审核",
   delete_queued: "等待后台删除",
@@ -714,12 +723,30 @@ export function PhotoQuarantinePage() {
             </div>
           )}
 
-          <div className="mt-4 grid gap-3 sm:grid-cols-3">
-            <label className="text-caption-sm font-medium text-secondary">处理状态
-              <select value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setClassificationFilter(""); }} className="mt-1 min-h-11 w-full rounded-md border border-hairline bg-canvas px-3 text-body-sm text-ink focus:outline-none focus:ring-2 focus:ring-focus-outer">
-                {STATUS_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-              </select>
-            </label>
+          <div className="mt-4 flex flex-wrap gap-1" role="tablist" aria-label="处理状态">
+            {STATUS_OPTIONS.map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                role="tab"
+                aria-selected={statusFilter === option.value}
+                onClick={() => {
+                  setStatusFilter(option.value);
+                  setClassificationFilter("");
+                }}
+                className={[
+                  "min-h-9 rounded-md border px-3 text-caption-sm font-medium transition-colors",
+                  statusFilter === option.value
+                    ? "border-primary/40 bg-primary/10 text-ink"
+                    : "border-hairline text-mute hover:bg-secondary-bg hover:text-ink",
+                ].join(" ")}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
             <label className="text-caption-sm font-medium text-secondary">人工标签
               <select value={labelFilter} onChange={(event) => { setLabelFilter(event.target.value as typeof labelFilter); setClassificationFilter(""); }} className="mt-1 min-h-11 w-full rounded-md border border-hairline bg-canvas px-3 text-body-sm text-ink focus:outline-none focus:ring-2 focus:ring-focus-outer" aria-label="人工标签筛选">
                 <option value="">全部标签</option><option value="UNLABELED">未标注</option><option value="KEEP">应保留</option><option value="TRASH">垃圾</option>
@@ -754,7 +781,7 @@ export function PhotoQuarantinePage() {
             </p>
             <p className="mt-1 text-caption-sm text-mute">
               {latestTask
-                ? `最近一次扫描：${latestTask.status}`
+                ? `最近一次扫描：${SCAN_STATUS_LABELS[latestTask.status] ?? latestTask.status}`
                 : "启动一次扫描后，AI 标记的候选会出现在这里。"}
             </p>
           </div>

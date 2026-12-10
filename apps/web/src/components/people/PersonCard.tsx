@@ -127,11 +127,11 @@ export function PersonCard({
             <button
               type="button"
               disabled={actionBusy}
-              aria-label={`将 ${person.display_name} 加入 archive`}
+              aria-label={`将 ${person.display_name} 归档人物`}
               onClick={onArchive}
               className="min-h-9 rounded-md border border-hairline px-2.5 text-caption-sm text-mute hover:bg-surface-soft hover:text-ink disabled:cursor-not-allowed disabled:opacity-60"
             >
-              加入 archive
+              归档人物
             </button>
           )}
           {onDelete && (

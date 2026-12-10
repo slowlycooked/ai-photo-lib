@@ -92,7 +92,7 @@ export function SearchCard({ item, debug, onPreview, showMatchState = false }: S
 
           {item.matched_tags.length > 0 && (
             <div className="flex flex-wrap gap-1">
-              {item.matched_tags.slice(0, 6).map((tag) => (
+              {item.matched_tags.slice(0, 3).map((tag) => (
                 <span
                   key={tag}
                   className="px-2 py-0.5 rounded-full bg-primary/10 text-link text-caption-md font-medium"
@@ -103,15 +103,17 @@ export function SearchCard({ item, debug, onPreview, showMatchState = false }: S
             </div>
           )}
 
-          <p className="text-caption-sm text-ash truncate">{item.file_name}</p>
-          <Link
-            to={`/photos?photo_id=${item.photo_id}`}
-            aria-label={`在原文件夹中查看 ${item.file_name}`}
-            className="inline-flex items-center gap-1.5 text-caption-sm font-semibold text-link hover:text-link-pressed"
-          >
-            <FolderSearch className="h-3.5 w-3.5" />
-            查看原文件夹
-          </Link>
+          <div className="flex items-center justify-between gap-2">
+            <p className="min-w-0 truncate text-caption-sm text-ash">{item.file_name}</p>
+            <Link
+              to={`/photos?photo_id=${item.photo_id}`}
+              aria-label={`在原文件夹中查看 ${item.file_name}`}
+              title="在原文件夹中查看"
+              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-sm text-mute hover:bg-secondary-bg hover:text-ink"
+            >
+              <FolderSearch className="h-3.5 w-3.5" />
+            </Link>
+          </div>
           {item.face_count != null && item.face_count > 0 && (
             <p className="text-caption-sm text-mute">人脸 {item.face_count}</p>
           )}

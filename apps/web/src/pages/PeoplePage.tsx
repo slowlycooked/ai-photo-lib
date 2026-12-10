@@ -77,7 +77,7 @@ export function PeoplePage() {
     [people],
   );
   // 人物列表最多加载 200 人，逐人相加会低估；审核入口使用项目总量。
-  const { data: reviewTotalData } = useQuery({
+  const { data: reviewTotalData, isLoading: reviewTotalLoading } = useQuery({
     queryKey: ["project-review-total", selectedProjectId],
     queryFn: ({ signal }) =>
       api.projectPeople.reviewPending(selectedProjectId!, null, 1, 0, signal),
@@ -113,6 +113,7 @@ export function PeoplePage() {
         unnamedCount={unnamedCount}
         reviewPendingCount={reviewPendingCount}
         reviewPendingIsTotal={reviewPendingIsTotal}
+        loading={peopleLoading || reviewTotalLoading}
       />
 
       <PeopleToolbar

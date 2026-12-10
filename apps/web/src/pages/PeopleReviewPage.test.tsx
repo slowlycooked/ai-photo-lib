@@ -288,10 +288,10 @@ describe("PeopleReviewPage", () => {
   it("renders grouped review-pending faces by person", async () => {
     renderPage();
 
-    expect((await screen.findAllByText("人物 #101 · 爸爸")).length).toBeGreaterThan(0);
+    expect((await screen.findAllByRole("heading", { name: "爸爸" })).length).toBeGreaterThan(0);
     expect(screen.getByText(/当前页待确认 2 张/)).toBeInTheDocument();
-    expect(screen.getByText("face #501")).toBeInTheDocument();
-    expect(screen.getByText("face #502")).toBeInTheDocument();
+    expect(screen.getByTitle("face #501")).toBeInTheDocument();
+    expect(screen.getByTitle("face #502")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "归档人物" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "删除人物" })).toBeInTheDocument();
   });
@@ -300,7 +300,7 @@ describe("PeopleReviewPage", () => {
     const user = userEvent.setup();
     renderPage();
 
-    await screen.findAllByText("人物 #101 · 爸爸");
+    await screen.findAllByRole("heading", { name: "爸爸" });
     await user.click(screen.getByRole("button", { name: "查看 face 501 的原始照片" }));
 
     const dialog = await screen.findByRole("dialog", { name: "查看人脸原图" });
@@ -317,8 +317,8 @@ describe("PeopleReviewPage", () => {
   it("filters review-pending faces to a person from the query string", async () => {
     renderPage("/projects/1/people/review?person_id=101");
 
-    expect((await screen.findAllByText("人物 #101 · 爸爸")).length).toBeGreaterThan(0);
-    expect(screen.getByText(/只看 爸爸 \(#101\)/)).toBeInTheDocument();
+    expect((await screen.findAllByRole("heading", { name: "爸爸" })).length).toBeGreaterThan(0);
+    expect(screen.getByText(/只看 爸爸/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "返回当前人物" })).toHaveAttribute(
       "href",
       "/projects/1/people?person_id=101",
@@ -335,10 +335,10 @@ describe("PeopleReviewPage", () => {
     renderPage();
 
     expect(await screen.findByText("当前没有待确认人脸")).toBeInTheDocument();
-    expect(screen.queryByText("人物 #101 · 爸爸")).not.toBeInTheDocument();
-    expect(screen.queryByText("face #501")).not.toBeInTheDocument();
-    expect(screen.queryByText("face #502")).not.toBeInTheDocument();
-    expect(screen.queryByText("archive 文件夹（不再管理）")).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "爸爸" })).not.toBeInTheDocument();
+    expect(screen.queryByTitle("face #501")).not.toBeInTheDocument();
+    expect(screen.queryByTitle("face #502")).not.toBeInTheDocument();
+    expect(screen.queryByText("已归档（不再管理）")).not.toBeInTheDocument();
   });
 
   it("moves to the next page and requests the next offset", async () => {
@@ -351,7 +351,7 @@ describe("PeopleReviewPage", () => {
     await waitFor(() => {
       expect(screen.getByText("第 2 / 2 页")).toBeInTheDocument();
     });
-    expect((await screen.findAllByText(/人物\s*#\s*103/)).length).toBeGreaterThan(0);
+    expect((await screen.findAllByTitle("人物 #103")).length).toBeGreaterThan(0);
     expect(screen.getByRole("button", { name: "批量确认" })).toBeInTheDocument();
     expect(reviewPendingMock).toHaveBeenLastCalledWith(1, null, 40, 40, expect.any(AbortSignal));
   });
@@ -360,7 +360,7 @@ describe("PeopleReviewPage", () => {
     const user = userEvent.setup();
     renderPage();
 
-    await screen.findAllByText("人物 #101 · 爸爸");
+    await screen.findAllByRole("heading", { name: "爸爸" });
     await user.click(screen.getByRole("button", { name: "批量确认" }));
 
     await waitFor(() => {
@@ -383,8 +383,8 @@ describe("PeopleReviewPage", () => {
     const user = userEvent.setup();
     renderPage();
 
-    await screen.findAllByText("人物 #101 · 爸爸");
-    await user.click(screen.getByRole("button", { name: "选择 face #502" }));
+    await screen.findAllByRole("heading", { name: "爸爸" });
+    await user.click(screen.getByRole("button", { name: "选择人脸 2" }));
     await user.click(screen.getByRole("button", { name: "排除已选 (1)" }));
 
     await waitFor(() => {
@@ -404,9 +404,9 @@ describe("PeopleReviewPage", () => {
     const user = userEvent.setup();
     renderPage();
 
-    await screen.findAllByText("人物 #101 · 爸爸");
+    await screen.findAllByRole("heading", { name: "爸爸" });
     await user.click(screen.getByRole("button", { name: "移动到..." }));
-    await user.selectOptions(screen.getByRole("combobox"), "102");
+    await user.selectOptions(screen.getByRole("combobox", { name: "移动目标人物" }), "102");
     await user.click(screen.getByRole("button", { name: "批量移动" }));
 
     await waitFor(() => {

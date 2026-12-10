@@ -105,7 +105,7 @@ export function PeopleToolbar({
                 className="inline-flex min-h-11 items-center gap-2 rounded-md border border-hairline bg-canvas px-3 text-btn-sm font-medium text-ink hover:bg-surface-card disabled:opacity-50"
               >
                 <Archive className="h-4 w-4" aria-hidden="true" />
-                批量加入 archive（{selectedPersonCount}）
+                批量归档（{selectedPersonCount}）
               </button>
             </>
           )}
@@ -149,7 +149,7 @@ export function PeopleToolbar({
                   className="inline-flex min-h-11 items-center gap-2 rounded-md border border-hairline bg-canvas px-3 text-btn-sm font-medium text-ink hover:bg-surface-card disabled:opacity-50"
                 >
                   <Archive className="h-4 w-4" aria-hidden="true" />
-                  加入 archive
+                  归档人物
                 </button>
                 <button
                   type="button"

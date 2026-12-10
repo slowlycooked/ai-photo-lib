@@ -41,7 +41,7 @@ export function PhotoBrowseLayout({
     <div className="flex w-full items-start gap-6">
       {/* 左侧：桌面常驻文件夹树；窄屏改为抽屉，避免挤压缩略图 */}
       <div
-        className={`hidden lg:block transition-all duration-200 ${
+        className={`hidden 2xl:block transition-all duration-200 ${
           sidebarCollapsed ? "w-12" : "w-52"
         } sticky top-0 max-h-[calc(100vh-11rem)] self-start flex-shrink-0 overflow-y-auto`}
       >
@@ -58,7 +58,7 @@ export function PhotoBrowseLayout({
 
       {/* 右侧：照片和时间线 */}
       <div className="min-w-0 flex-1 overflow-clip">
-        <div className="mb-3 flex items-center gap-2 lg:hidden">
+        <div className="mb-3 flex items-center gap-2 2xl:hidden">
           <button
             type="button"
             onClick={() => setDrawerOpen(true)}
@@ -85,12 +85,12 @@ export function PhotoBrowseLayout({
       {drawerOpen && (
         <>
           <div
-            className="fixed inset-0 z-40 bg-black/20 lg:hidden"
+            className="fixed inset-0 z-40 bg-black/20 2xl:hidden"
             onClick={() => setDrawerOpen(false)}
             aria-hidden="true"
           />
           <aside
-            className="fixed inset-y-0 left-0 z-50 w-[min(80vw,300px)] overflow-y-auto bg-surface-soft p-3 shadow-lg lg:hidden"
+            className="fixed inset-y-0 left-0 z-50 w-[min(80vw,300px)] overflow-y-auto bg-surface-soft p-3 shadow-lg 2xl:hidden"
             role="dialog"
             aria-modal="true"
             aria-label="目录"

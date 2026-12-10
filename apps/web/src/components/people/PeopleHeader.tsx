@@ -24,6 +24,7 @@ export function PeopleHeader({
   unnamedCount,
   reviewPendingCount,
   reviewPendingIsTotal,
+  loading = false,
 }: {
   projectId: number;
   projectName: string;
@@ -32,7 +33,9 @@ export function PeopleHeader({
   unnamedCount: number;
   reviewPendingCount: number;
   reviewPendingIsTotal: boolean;
+  loading?: boolean;
 }) {
+  const stat = (value: number) => (loading ? "—" : value.toLocaleString());
   return (
     <header className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
@@ -69,20 +72,20 @@ export function PeopleHeader({
             待确认人脸（{reviewPendingIsTotal ? "全项目" : "当前列表"}）
           </p>
           <p className={`text-[24px] leading-8 tabular-nums ${reviewPendingCount > 0 ? "text-accent" : "text-ink"}`}>
-            {reviewPendingCount.toLocaleString()}
+            {stat(reviewPendingCount)}
           </p>
         </div>
         <div className="border-t border-rule px-4 py-3 sm:border-t-0 sm:border-l">
           <p className="text-caption-md text-mute">人物分组</p>
-          <p className="text-[20px] leading-7 tabular-nums text-ink">{peopleCount.toLocaleString()}</p>
+          <p className="text-[20px] leading-7 tabular-nums text-ink">{stat(peopleCount)}</p>
         </div>
         <div className="border-t border-l border-rule px-4 py-3 sm:border-t-0">
           <p className="text-caption-md text-mute">已命名</p>
-          <p className="text-[20px] leading-7 tabular-nums text-ink">{namedCount.toLocaleString()}</p>
+          <p className="text-[20px] leading-7 tabular-nums text-ink">{stat(namedCount)}</p>
         </div>
         <div className="border-t border-l border-rule px-4 py-3 sm:border-t-0 sm:border-l">
           <p className="text-caption-md text-mute">未命名</p>
-          <p className="text-[20px] leading-7 tabular-nums text-ink">{unnamedCount.toLocaleString()}</p>
+          <p className="text-[20px] leading-7 tabular-nums text-ink">{stat(unnamedCount)}</p>
         </div>
       </div>
     </header>

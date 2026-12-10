@@ -122,7 +122,7 @@ export function PeopleSidebar({
           {archivedPeople.length > 0 && (
             <details className="group rounded-lg border border-hairline bg-surface-soft">
               <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between px-3 text-body-sm font-medium text-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-outer [&::-webkit-details-marker]:hidden">
-                <span>archive 文件夹（不再管理）</span>
+                <span>已归档（不再管理）</span>
                 <span className="rounded-full bg-canvas px-2 py-0.5 text-caption-sm tabular-nums">{archivedPeople.length}</span>
               </summary>
               <div className="space-y-1 border-t border-hairline px-3 py-2 text-caption-sm text-mute">
