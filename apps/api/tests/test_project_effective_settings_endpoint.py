@@ -25,6 +25,7 @@ from app.api.deps import get_current_user  # noqa: E402
 from app.main import app  # noqa: E402
 from app.schemas.user import CurrentUser  # noqa: E402
 from app.services import ai_model_snapshot_service  # noqa: E402
+from app.services.vlm_client import VLM_REQUEST_TIMEOUT_SECONDS  # noqa: E402
 
 
 def _capability(payload: dict, name: str) -> dict:
@@ -427,7 +428,7 @@ class ProjectEffectiveSettingsEndpointTest(unittest.TestCase):
         assert _parameter(vision, "max_tokens")["source"] == "project_override"
         assert _parameter(vision, "temperature")["source"] == "system_default"
         assert _parameter(vision, "prompt_version")["value"] == "海边提示词 v4"
-        assert _parameter(vision, "request_timeout")["value"] == 180
+        assert _parameter(vision, "request_timeout")["value"] == VLM_REQUEST_TIMEOUT_SECONDS
         assert _parameter(vision, "request_timeout")["unit"] == "秒"
 
         embedding = _capability(payload, "embedding")
