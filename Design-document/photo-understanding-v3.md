@@ -1,6 +1,6 @@
 # Photo Understanding Engine V3 与多维语义索引
 
-日期：2026-12-09 · 状态：**已提交到分支，未 push、未合并、未部署**（分支 `feat/photo-understanding-v3`，基于 `e9c7761`；Alembic `046_photo_understanding_v3`）· 需求：《图片标签与语义索引的优化》（Photo Understanding Engine V3 + Semantic Index V3）· 运维：[semantic-index-runbook.md](../Runbook/semantic-index-runbook.md) · 配套：Search Engine V3 在另一分支 `feat/search-optimization-v3`（未合并）
+日期：2026-12-09（状态更新 2026-12-10）· 状态：**已合入本地 `main`（`5d0e8bb`），未 push；真实库已迁到 `046` 并完成 Stage A facet 回填；V3 Vision 分析与对象—人物绑定尚未 rollout**（Alembic 链 `044 → 045 → 046`）· 需求：《图片标签与语义索引的优化》（Photo Understanding Engine V3 + Semantic Index V3）· 运维：[semantic-index-runbook.md](../Runbook/semantic-index-runbook.md) · 配套：Search Engine V3 在分支 `feat/search-optimization-v3`（未合入 `main`）· 差距与后续需求：[understanding-search-v3-gap-requirements.md](understanding-search-v3-gap-requirements.md)
 
 > 本文描述的是**已经写进代码并有用例覆盖的设计**。凡是只有设计、没有实测的部分（真实模型识别质量、真实库上的索引体积、HNSW 计划），均在第 13 节标为 `NOT RUN`，没有任何估算值冒充结果。
 
@@ -190,10 +190,10 @@ Stage C 在项目仍是 `legacy` 时直接拒绝；不带 `--yes` 只是 dry-run
 
 ## 14. 已知限制与待办
 
-1. **未合并、未部署**：代码已提交在分支 `feat/photo-understanding-v3`，未 push、未合并到 `main`；没有对任何数据库执行迁移、回填或重新识别。
+1. **部署状态**：代码在本地 `main`（`5d0e8bb`），未 push。真实库已执行到 `046`，项目 3 / 4 已做 Stage A 回填（scene / activity / object / global 向量）；`schema_version='3.0'` 的分析为 0 条、`photo_object_person_bindings` 为 0 条，即 Stage B / C 尚未开始。线上 API 是否加载了 `4fddf5f` 以后的代码取决于重启，见 Search V3 status。
 2. **迁移链**：已收口（`51cdc2b`）：`044 → 045_add_project_tag_counts → 046_photo_understanding_v3`，单头；真实库 `alembic_version` 为 `046`，`045` 的两张表已存在（2026-12-10 只读核对）。
-3. **基线依赖**：`main` 提交 `e9c7761` 的 `metadata_recall.py` 依赖主工作树里**尚未提交**的 `tag_localization.expand_place_aliases`，否则 `app.main` 无法导入。本分支的提交**不包含**这个文件（它属于主工作树的改动）；单独检出本分支时需要一并带上它，否则 `app.main` 无法导入。
-4. **Search V3 未接线**：`/projects/{id}/search` 仍走旧链路；查询侧需要调用 `SemanticEvidenceService`（或 `evidence-preview` 同款逻辑）并自己做布尔求值与排序。
+3. **基线依赖**：已解决。`tag_localization.expand_place_aliases` 已随 `247a5d2` 进入 `main`。
+4. **Search V3 接线**：在分支 `feat/search-optimization-v3` 上已接入（`search_engine_version`，默认 `v2`），通过 `SemanticEvidenceService` 调用本模块；该分支未合入 `main`，所以 `main` 上 `/projects/{id}/search` 仍只走旧链路。
 5. **PostgreSQL 专有路径未实测**：`vector(1024)` 列、部分 HNSW 索引与 `<=>` 距离查询只有 SQL 生成层面的用例，真实库上的执行计划、建索引耗时与存储占用需要在部署时按运维手册验证。
 6. **关系能力为实验性**：在真实标注集证明达标之前，关系证据只应作为排序信号，不应作为硬过滤条件。
 7. `taken_at_source` / `taken_at_timezone`（设计 5.1 的建议项）不在本次范围，未实现。
