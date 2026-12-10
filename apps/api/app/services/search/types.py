@@ -207,9 +207,3 @@ class SearchCandidate:
     negative_hits: List[str] = field(default_factory=list)
     # Core facet check result (True = passed, False = filtered, None = not checked)
     core_facet_passed: Optional[bool] = None
-    # V3 per-condition evidence: {condition_id: {"status", "score", "reason"}}
-    condition_evidence: Dict = field(default_factory=dict)
-    # V3 tristate result of the required tree over condition_evidence
-    plan_tristate: Optional[str] = None
-    # V3 tristate result of the preferred (boost) tree
-    preferred_tristate: Optional[str] = None

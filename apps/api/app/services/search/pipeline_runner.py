@@ -21,7 +21,6 @@ from .pipeline_stages import (
     VectorRecallStage,
 )
 from .pipeline_types import SearchPipelineDeps, SearchPipelineRequest, SearchPipelineResult
-from .semantic_evidence_stage import run_semantic_condition_stage
 
 logger = logging.getLogger(__name__)
 
@@ -279,26 +278,6 @@ class SearchPipelineRunner:
         )
         trace_writer.write(fusion_result.trace_event)
 
-        # ── V3 per-condition evidence ───────────────────────────────────
-        semantic_stage_result = run_semantic_condition_stage(
-            self._db,
-            merged,
-            query_plan=execution_context.search_query_plan,
-            project_id=project_id,
-        )
-        # Three-valued grouping: contradicted candidates are excluded,
-        # matched and unknown stay visible (unknown = partial).
-        v3_excluded = [c for c in merged if c.plan_tristate == "contradicted"]
-        if v3_excluded:
-            merged = [c for c in merged if c.plan_tristate != "contradicted"]
-            for candidate in v3_excluded:
-                candidate.filter_reason = "v3_required_tree_contradicted"
-            logger.debug(
-                "[search] v3_grouping excluded=%d partial=%d",
-                len(v3_excluded),
-                sum(1 for c in merged if c.plan_tristate == "unknown"),
-            )
-
         evidence_started_at = perf_counter()
         post_fusion = self._evidence_stage.run(
             self._db,
@@ -324,26 +303,15 @@ class SearchPipelineRunner:
             embedding_model=embedding_model,
             keyword_candidates_count=len(keyword_results),
             vector_candidates_count=len(vector_scores),
-            filtered_count=post_fusion.filtered_count + len(v3_excluded),
-            filtered_out=list(post_fusion.filtered_out) + v3_excluded,
+            filtered_count=post_fusion.filtered_count,
+            filtered_out=post_fusion.filtered_out,
             vector_only_rejected_count=post_fusion.vector_only_rejected_count,
             vector_only_reject_reasons=post_fusion.vector_only_reject_reasons,
             stale_embedding_filtered=stale_embedding_filtered,
         )
-        # Inject V3 grouping stats into debug payload (dict is mutable)
-        if result.debug_payload is not None and semantic_stage_result.condition_count:
-            result.debug_payload["v3"] = {
-                "conditions": semantic_stage_result.condition_count,
-                "excluded": len(v3_excluded),
-                "partial": sum(1 for c in merged if c.plan_tristate == "unknown"),
-                "matched": sum(1 for c in merged if c.plan_tristate == "matched"),
-                "recall_hits": len(semantic_stage_result.recall_photo_ids),
-                "latency_ms": semantic_stage_result.latency_ms,
-                "skipped_reason": semantic_stage_result.skipped_reason,
-            }
         logger.debug(
-            "[search] ── DONE ── path=hybrid total=%d items=%d page=%d v3_excluded=%d",
-            result.total, len(result.items), page, len(v3_excluded),
+            "[search] ── DONE ── path=hybrid total=%d items=%d page=%d",
+            result.total, len(result.items), page,
         )
         return _finish_result(result, hydration_started_at)
 

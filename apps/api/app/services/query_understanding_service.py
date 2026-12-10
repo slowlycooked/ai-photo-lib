@@ -1027,8 +1027,6 @@ class SearchQueryPlan:
     semantic_plan: dict = field(default_factory=dict)
     visual_plan: dict = field(default_factory=dict)
     unresolved_entities: dict = field(default_factory=dict)
-    # ── V3 condition tree (lazily attached by the semantic stage) ─────────
-    v3_plan: object = None
     # ── fact-free query text (rule parser) ────────────────────────────────────
     # Query text left after factual metadata tokens and kept place terms are
     # removed ("2017年的合影" → "合影"); "" for pure metadata queries.
