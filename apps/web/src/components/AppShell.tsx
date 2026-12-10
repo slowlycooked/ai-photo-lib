@@ -4,6 +4,7 @@ import { NavLink, useNavigate, useSearchParams, useLocation } from "react-router
 import { ProjectSelector } from "./ProjectSelector";
 import { useProjectContext } from "@/contexts/ProjectContext";
 import { useAuth } from "@/contexts/AuthContext";
+import { AI_MODELS_SECTION } from "@/lib/settingsPaths";
 import type { ReactNode } from "react";
 
 /**
@@ -74,8 +75,8 @@ export function AppShell({ children }: { children: ReactNode }) {
         items.push({ to: "/settings", label: "设置", icon: Settings });
       } else if (auth.session?.role === "project_manager" && currentProjectId != null) {
         items.push({
-          to: `/projects/${currentProjectId}/settings/vision-ai`,
-          label: "项目设置",
+          to: `/projects/${currentProjectId}/settings/${AI_MODELS_SECTION}`,
+          label: "AI 模型",
           icon: Settings,
         });
       }
@@ -132,7 +133,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             [
               "flex items-center h-[34px] rounded-sm transition-colors text-body-sm",
               collapsed ? "justify-center w-9 mx-auto" : "gap-2.5 px-2.5",
-              isActive || (label === "设置" && isSettingsRoute) || (label === "项目设置" && isSettingsRoute)
+              isActive || (label === "设置" && isSettingsRoute) || (label === "AI 模型" && isSettingsRoute)
                 ? "bg-secondary-bg text-ink font-medium"
                 : "text-mute hover:text-ink hover:bg-secondary-bg/60",
             ].join(" ")
@@ -287,7 +288,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <Menu className="w-[18px] h-[18px]" strokeWidth={1.5} />
           </button>
 
-          <form onSubmit={handleSubmit} className="flex-1 max-w-[460px] mx-auto" role="search">
+          <form onSubmit={handleSubmit} className="flex-1 max-w-[460px] mx-auto" role="search" aria-label="顶栏搜索">
             <div className="relative flex items-center">
               <Search className="absolute left-3 w-4 h-4 text-ash pointer-events-none" strokeWidth={1.5} />
               <input

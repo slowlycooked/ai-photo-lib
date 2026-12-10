@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { ChevronDown, FolderOpen, Check, Bot, Lock } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useProjectContext } from "@/contexts/ProjectContext";
+import { AI_MODELS_SECTION } from "@/lib/settingsPaths";
 
 export function ProjectSelector({ collapsed = false }: { collapsed?: boolean }) {
   const { projects, currentProject, setCurrentProjectId, isLoading } =
@@ -118,12 +119,12 @@ export function ProjectSelector({ collapsed = false }: { collapsed?: boolean }) 
       ))}
       <div className="border-t border-hairline mt-1 pt-1 px-1 pb-1">
         <Link
-          to={`/projects/${currentProject.id}/settings/vision-ai`}
+          to={`/projects/${currentProject.id}/settings/${AI_MODELS_SECTION}`}
           onClick={() => setOpen(false)}
-          className="w-full flex items-center gap-2 px-2 py-2 rounded-md text-body-sm text-primary hover:bg-secondary-bg"
+          className="w-full flex items-center gap-2 px-2 py-2 rounded-md text-body-sm text-primary hover:bg-secondary-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-outer"
         >
           <Bot className="w-3.5 h-3.5" />
-          项目设置 / AI 配置
+          AI 模型
         </Link>
       </div>
     </div>

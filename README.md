@@ -146,7 +146,7 @@ People Recognition 已经从“只读调试阶段”进入“人工纠错闭环�
 当前代码已经匹配 README 的主能力：
 
 - 后端主入口 `apps/api/app/main.py` 已统一挂载项目级路由，覆盖 project / photos / folders / scan / ai jobs / ai settings / prompt templates / embeddings / search / search settings / tags / face settings / faces / people。
-- 前端主入口 `apps/web/src/App.tsx` 已覆盖照片、搜索、标签、任务、设置、项目 AI 状态页、People、People Review 与登录；旧 `/scan` 只保留重定向。
+- 前端主入口 `apps/web/src/App.tsx` 已覆盖照片、搜索、标签、任务、设置（含只读的 AI 模型页）、People、People Review 与登录；旧 `/scan` 只保留重定向。
 - Worker 已从单纯处理 `ai_jobs` 演进为同时处理 `ProjectTask` 和 `AIJob`，批量 face scan、embedding rebuild、unknown clustering/rematch 等项目级任务已进入统一任务链路。
 - 启动配置、schema self-check、系统健康检查、debug matrix、项目隔离测试和 release preflight 已形成基本发布护栏。
 
@@ -154,6 +154,7 @@ People Recognition 已经从“只读调试阶段”进入“人工纠错闭环�
 
 - `./scripts/svc.sh start api` / `restart api` 会先执行 Alembic migration；但直接运行 `uvicorn app.main:app` 只做 schema self-check，不会自动升级数据库。
 - 设计文档里的 Repository / Query Service / Application Service 分层仍是目标态，当前代码已经部分落地，但仍存在若干 router 直接查询 DB、service 体积偏大、worker 编排逻辑偏集中的情况。
+- PC 端「AI 模型」页是只读的：模型、路由、搜索调参和人脸参数由开发 Agent 通过 API 调整。搜索结果的分组、条件解释和逐张匹配依据按 Search V3 契约实现，只在服务端返回 V3 字段时出现；见 `Design-document/pc-ai-models-and-search-p0.md`。
 - `Design-document/DESIGN.md` 是早期 Pinterest 风格设计 token 记录，不代表当前产品架构；当前架构边界以 `README.md`、`Design-document/architect-design.md`、`Design-document/faceDetectionDesgin.md` 和 release checklist 为准。
 - Docker 文件如果存在，仅作为历史兼容和参考；默认运行路径是 macOS native 脚本。
 

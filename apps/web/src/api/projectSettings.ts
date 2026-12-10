@@ -79,8 +79,8 @@ export const projectSettingsApi = {
       method: "POST",
     }),
 
-  effective: (projectId: number) =>
-    request<ProjectEffectiveSettings>(`/projects/${projectId}/settings/effective`),
+  effective: (projectId: number, signal?: AbortSignal) =>
+    request<ProjectEffectiveSettings>(`/projects/${projectId}/settings/effective`, { signal }),
 
   getQueryPlanner: (projectId: number) =>
     request<ProjectQueryPlannerSettings>(`/projects/${projectId}/query-planner-settings`),

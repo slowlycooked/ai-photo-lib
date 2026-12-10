@@ -40,10 +40,13 @@ echo "[preflight] 2/4 frontend maturity rendering regressions"
 cd "$WEB_DIR"
 npm test -- \
   src/components/common/CapabilityMaturityBadge.test.tsx \
-  src/components/project-ai-settings/PromptSettingsSection.test.tsx \
+  src/components/search/SearchInput.test.tsx \
+  src/components/search/SearchResultGrid.groups.test.tsx \
   src/components/tasks/FailedJobsSection.test.tsx \
+  src/pages/AIModelsPage.test.tsx \
   src/pages/PeoplePage.test.tsx \
   src/pages/PeopleReviewPage.test.tsx \
+  src/pages/SearchPage.test.tsx \
   src/pages/SettingsPage.test.tsx \
   src/pages/TasksPage.test.tsx
 

@@ -1,23 +1,61 @@
-import { useMemo, useState } from "react";
-import { Download, Loader2, SearchX } from "lucide-react";
+import { useId, useMemo, useState, type ReactNode } from "react";
+import { AlertTriangle, Download, Loader2, PencilLine, RefreshCw, SearchX } from "lucide-react";
 import { useSearch } from "@/hooks/useSearch";
 import { useInfiniteScrollSentinel } from "@/hooks/useInfiniteScrollSentinel";
-import type { SearchDebugPayload, SearchMode, SearchResultItem, TagField } from "@/api/types";
+import type {
+  FolderScope,
+  SearchDebugPayload,
+  SearchMode,
+  SearchResultItem,
+  TagField,
+} from "@/api/types";
+import {
+  ConditionExplanationPanel,
+  ConditionExplanationToggle,
+} from "@/components/search/SearchConditionExplanation";
 import { SearchDebugPanel } from "@/components/search/SearchDebugPanel";
 import { SearchPhotoLightbox } from "@/components/search/SearchPhotoLightbox";
 import { SearchResultMasonry } from "@/components/search/SearchResultMasonry";
+import type { ResultGroup } from "@/lib/searchViewModel";
+import {
+  buildResultGroups,
+  buildSearchExplanation,
+  describeEmptyResult,
+  describeSearchStatus,
+} from "@/lib/searchViewModel";
+
 interface SearchResultGridProps {
   query: string;
   projectId?: number | null;
   mode?: SearchMode;
   debug?: boolean;
+  /** Secondary entry for retrieval mode and technical tracing (managers). */
+  canDebug?: boolean;
+  onDebugChange?: (next: boolean) => void;
+  onModeChange?: (next: SearchMode) => void;
+  /** Query scope: current project and the applied user filters. */
+  scope?: ReactNode;
+  /** Puts the cursor back in the search box ("修改查询"). */
+  onEditQuery?: () => void;
   tagField?: TagField | null;
   tagValue?: string | null;
+  folderId?: number | null;
+  folderScope?: FolderScope;
   faceCountMin?: number | null;
   faceCountMax?: number | null;
   hasReviewPending?: boolean | null;
   hasUnnamedPeople?: boolean | null;
 }
+
+const MODE_OPTIONS: Array<{ value: SearchMode; label: string }> = [
+  { value: "auto", label: "自动" },
+  { value: "hybrid", label: "混合" },
+  { value: "keyword", label: "关键词" },
+  { value: "vector", label: "向量" },
+];
+
+const QUIET_BUTTON =
+  "inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-sm border border-hairline px-2.5 text-caption-md font-medium text-ink transition-colors hover:bg-secondary-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-outer disabled:cursor-not-allowed disabled:opacity-50";
 
 function buildExportJson({
   query,
@@ -70,6 +108,8 @@ function buildExportJson({
       match_source: item.match_source ?? null,
       matched_tags: item.matched_tags,
       explain: item.explain ?? null,
+      match_group: item.match_group ?? null,
+      matched_conditions: item.matched_conditions ?? null,
     })),
   };
 }
@@ -84,38 +124,76 @@ function downloadJson(data: unknown, filename: string) {
   URL.revokeObjectURL(url);
 }
 
-interface ParseChip {
-  type: string;
-  value: string;
+function formatCount(value: number): string {
+  return value.toLocaleString();
 }
 
-/** 从真实 debug 负载里提炼查询解析 chips（只展示，不可删改） */
-function buildParseChips(payload: SearchDebugPayload): ParseChip[] {
-  const queryPlan = payload.query_plan ?? {};
-  const intent = String(queryPlan.intent ?? payload.intent ?? "").trim();
-  const exact = (queryPlan.exact_terms ?? payload.exact_terms ?? []).slice(0, 6);
-  const expanded = (queryPlan.expanded_terms ?? payload.expanded_terms ?? []).slice(0, 6);
-  const semantic = String(
-    queryPlan.semantic_query_text ?? payload.semantic_query_text ?? "",
-  ).trim();
-
-  const chips: ParseChip[] = [];
-  if (intent) chips.push({ type: "意图", value: intent });
-  if (exact.length) chips.push({ type: "精确词", value: exact.join(" · ") });
-  if (expanded.length) chips.push({ type: "扩展词", value: expanded.join(" · ") });
-  if (semantic && semantic !== payload.original_query) {
-    chips.push({ type: "语义文本", value: semantic });
+/** "共 N 张" when precise, otherwise what was loaded and why that is all. */
+function groupCountText(group: ResultGroup): string {
+  const shown = formatCount(group.items.length);
+  if (group.count == null) {
+    return `已加载 ${shown} 张`;
   }
-  return chips;
+  if (!group.countExact) {
+    return `已加载 ${shown} 张，数量不是精确计数`;
+  }
+  return group.items.length < group.count
+    ? `已加载 ${shown} / 共 ${formatCount(group.count)} 张`
+    : `共 ${formatCount(group.count)} 张`;
 }
 
+function ResultGroupSection({
+  group,
+  headingId,
+  debug,
+  onPreview,
+}: {
+  group: ResultGroup;
+  headingId: string;
+  debug: boolean;
+  onPreview: (item: SearchResultItem) => void;
+}) {
+  return (
+    <section aria-labelledby={headingId} className="space-y-2">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+        <h2 id={headingId} className="text-body-md font-semibold text-ink">
+          {group.title}
+        </h2>
+        <span className="text-caption-md text-mute">{groupCountText(group)}</span>
+      </div>
+      {group.hint ? <p className="text-caption-md text-mute">{group.hint}</p> : null}
+      <SearchResultMasonry
+        items={group.items}
+        debug={debug}
+        onPreview={onPreview}
+        showMatchState={group.key === "candidates"}
+      />
+    </section>
+  );
+}
+
+/**
+ * Results of one search: status and count precision, the condition
+ * explanation, the result groups the server assigned, and the lightbox.
+ *
+ * A V2 response (or a tag filter) has no groups and is shown as one list.
+ * Failed requests keep the query and the filters and offer a retry; a failed
+ * follow-up page keeps everything already loaded.
+ */
 export function SearchResultGrid({
   query,
   projectId,
-  mode = "hybrid",
+  mode = "auto",
   debug = false,
+  canDebug = false,
+  onDebugChange,
+  onModeChange,
+  scope,
+  onEditQuery,
   tagField,
   tagValue,
+  folderId,
+  folderScope = "subtree",
   faceCountMin,
   faceCountMax,
   hasReviewPending,
@@ -129,9 +207,13 @@ export function SearchResultGrid({
     isLoading,
     isError,
     error,
+    refetch,
+    isFetchNextPageError,
   } = useSearch(query, projectId ?? null, {
     mode,
     debug,
+    folderId,
+    folderScope,
     tagField,
     tagValue,
     faceCountMin,
@@ -142,6 +224,11 @@ export function SearchResultGrid({
 
   const [previewItem, setPreviewItem] = useState<SearchResultItem | null>(null);
   const [deletedResultKeys, setDeletedResultKeys] = useState<Set<string>>(() => new Set());
+  const [explanationOpen, setExplanationOpen] = useState(false);
+  const explanationPanelId = `${useId()}-explanation`;
+  const matchedHeadingId = `${useId()}-matched`;
+  const partialHeadingId = `${useId()}-partial`;
+  const candidateHeadingId = `${useId()}-candidates`;
   const sentinelRef = useInfiniteScrollSentinel<HTMLDivElement>({
     hasNextPage,
     isFetchingNextPage,
@@ -164,11 +251,25 @@ export function SearchResultGrid({
     ),
     [deletedResultKeys, loadedItems, projectId],
   );
-  const total = Math.max(
-    0,
-    (data?.pages[0]?.total ?? 0) - (loadedItems.length - allItems.length),
+  // Photos deleted in this session do not count towards what was found.
+  const removedCount = loadedItems.length - allItems.length;
+  const firstPage = data?.pages[0];
+  const reported = useMemo(() => {
+    if (!firstPage) return undefined;
+    return {
+      ...firstPage,
+      total: Math.max(0, firstPage.total - removedCount),
+      matched_count: firstPage.matched_count == null ? undefined : Math.max(0, firstPage.matched_count - removedCount),
+    };
+  }, [firstPage, removedCount]);
+  const debugPayload = firstPage?.debug;
+  const groups = useMemo(() => buildResultGroups(reported, allItems), [reported, allItems]);
+  const status = describeSearchStatus(reported, allItems.length);
+  const explanation = useMemo(
+    () => buildSearchExplanation(firstPage?.interpretation),
+    [firstPage?.interpretation],
   );
-  const debugPayload = data?.pages[0]?.debug;
+  const warnings = firstPage?.warnings ?? [];
 
   function handleDeleted(photoId: number) {
     setDeletedResultKeys((current) => {
@@ -179,112 +280,212 @@ export function SearchResultGrid({
     setPreviewItem(null);
   }
 
+  function handleExport() {
+    const payload = buildExportJson({
+      query,
+      projectId,
+      mode,
+      allItems,
+      total: reported?.total ?? 0,
+      debugPayload,
+    });
+    const safeQuery = query.replace(/[^\w\u4e00-\u9fa5]/g, "_").slice(0, 40);
+    downloadJson(payload, `search_debug_${safeQuery}_${Date.now()}.json`);
+  }
+
   if (isLoading) {
     return (
-      <div className="flex flex-col items-center justify-center py-24 gap-3 text-mute">
-        <Loader2 className="w-8 h-8 animate-spin" />
-        <p className="text-body-sm">搜索中…</p>
+      <div className="flex flex-col items-center justify-center gap-3 py-24 text-mute" role="status">
+        <Loader2 className="h-8 w-8 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+        <p className="text-body-sm">正在搜索…</p>
       </div>
     );
   }
 
-  if (isError) {
+  if (isError && !data) {
     return (
-      <div className="flex flex-col items-center justify-center py-24 gap-3 text-mute">
-        <SearchX className="w-8 h-8" />
-        <p className="text-body-sm">搜索失败：{(error as Error).message}</p>
+      <div
+        className="flex flex-col items-center justify-center gap-3 py-20 text-center"
+        role="alert"
+      >
+        <SearchX className="h-8 w-8 text-mute" aria-hidden="true" />
+        <p className="text-body-sm text-ink">搜索失败：{error instanceof Error ? error.message : "未知错误"}</p>
+        <p className="text-caption-md text-mute">查询与筛选已保留，可以直接重试。</p>
+        <button type="button" onClick={() => refetch()} className={QUIET_BUTTON}>
+          <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+          重试
+        </button>
       </div>
     );
   }
 
-  if (allItems.length === 0) {
-    return (
-      <div className="space-y-4">
-        {debug && debugPayload && <SearchDebugPanel payload={debugPayload} />}
-        <div className="flex flex-col items-center justify-center py-24 gap-4 text-mute">
-          <div className="w-20 h-20 rounded-full bg-secondary-bg flex items-center justify-center">
-            <SearchX className="w-9 h-9 text-stone" />
-          </div>
-          <div className="text-center">
-            <p className="text-heading-md font-semibold text-ink">没有找到匹配的照片</p>
-            <p className="text-body-sm text-mute mt-1">
-              试试其他关键词，或确认已完成 AI 分析
-            </p>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  function handleExport() {
-    const data = buildExportJson({ query, projectId, mode, allItems, total, debugPayload });
-    const safeQuery = query.replace(/[^\w\u4e00-\u9fa5]/g, "_").slice(0, 40);
-    downloadJson(data, `search_debug_${safeQuery}_${Date.now()}.json`);
-  }
+  const emptyMessage = describeEmptyResult(reported);
+  const emptyHint =
+    reported?.counts_exact === false
+      ? "可以放宽或改写查询，在更大的范围里找。"
+      : "换个说法，或减少条件再试。";
 
   return (
     <div className="space-y-4">
-      {debug && debugPayload && <SearchDebugPanel payload={debugPayload} />}
-
-      {debugPayload && buildParseChips(debugPayload).length > 0 && (
-        <div className="flex flex-wrap items-center gap-2" aria-label="AI 查询解析">
-          <span className="text-caption-md text-ash">AI 解析：</span>
-          {buildParseChips(debugPayload).map((chip) => (
-            <span
-              key={chip.type}
-              className="inline-flex items-center h-[26px] px-2.5 rounded-sm bg-accent-tint text-[#14444f] text-caption-md font-medium"
-              title={chip.value}
+      <header className="space-y-2">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          {scope}
+          {/* An empty result states its reason once, in the empty block below. */}
+          {status.message && allItems.length > 0 ? (
+            <p
+              role="status"
+              className={
+                status.tone === "notice"
+                  ? "flex min-w-0 items-center gap-1.5 text-body-sm text-warning [overflow-wrap:anywhere]"
+                  : "min-w-0 text-body-sm text-ink [overflow-wrap:anywhere]"
+              }
             >
-              <span className="text-[#14444f]/70 mr-1.5">{chip.type}</span>
-              <span className="max-w-[280px] truncate">{chip.value}</span>
-            </span>
-          ))}
+              {status.tone === "notice" ? (
+                <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              ) : null}
+              <span>{status.message}</span>
+            </p>
+          ) : null}
+          {status.detail ? <span className="text-caption-md text-mute">{status.detail}</span> : null}
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            {explanation ? (
+              <ConditionExplanationToggle
+                open={explanationOpen}
+                onToggle={() => setExplanationOpen((open) => !open)}
+                panelId={explanationPanelId}
+                problemCount={explanation.unbound.length}
+              />
+            ) : null}
+            {canDebug && onDebugChange ? (
+              <button
+                type="button"
+                onClick={() => onDebugChange(!debug)}
+                aria-pressed={debug}
+                title="检索模式与搜索追踪，供排查使用"
+                className={QUIET_BUTTON}
+              >
+                调试
+              </button>
+            ) : null}
+          </div>
         </div>
+
+        {explanationOpen && explanation ? (
+          <div id={explanationPanelId}>
+            <ConditionExplanationPanel
+              explanation={explanation}
+              projectId={projectId ?? null}
+              onEditQuery={() => onEditQuery?.()}
+            />
+          </div>
+        ) : null}
+      </header>
+
+      {debug ? (
+        <div className="space-y-2 rounded-md border border-amber-400/50 bg-amber-50 p-2 text-amber-900">
+          <div className="flex flex-wrap items-center gap-2">
+            {onModeChange ? (
+              <label className="flex items-center gap-1.5 text-caption-md">
+                检索模式
+                <select
+                  value={mode}
+                  onChange={(event) => onModeChange(event.target.value as SearchMode)}
+                  className="h-8 rounded-sm border border-amber-300 bg-white/80 px-2 text-caption-md text-amber-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-outer"
+                >
+                  {MODE_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : null}
+            <button type="button" onClick={handleExport} className={QUIET_BUTTON}>
+              <Download className="h-3.5 w-3.5" aria-hidden="true" />
+              导出 JSON
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {debug && debugPayload ? <SearchDebugPanel payload={debugPayload} /> : null}
+
+      {warnings.length > 0 ? (
+        <ul className="space-y-0.5 text-caption-md text-mute">
+          {warnings.map((warning) => (
+            <li key={warning}>{warning}</li>
+          ))}
+        </ul>
+      ) : null}
+
+      {allItems.length === 0 ? (
+        <div className="flex flex-col items-center justify-center gap-3 py-20 text-center">
+          <div className="flex h-20 w-20 items-center justify-center rounded-full bg-secondary-bg">
+            <SearchX className="h-9 w-9 text-stone" aria-hidden="true" />
+          </div>
+          <p className="text-heading-md font-semibold text-ink" role="status">
+            {emptyMessage}
+          </p>
+          <p className="text-body-sm text-mute">{emptyHint}</p>
+          <button type="button" onClick={() => onEditQuery?.()} className={QUIET_BUTTON}>
+            <PencilLine className="h-3.5 w-3.5" aria-hidden="true" />
+            修改查询
+          </button>
+        </div>
+      ) : groups.length === 0 ? (
+        <SearchResultMasonry items={allItems} debug={debug} onPreview={setPreviewItem} />
+      ) : (
+        groups.map((group) => (
+          <ResultGroupSection
+            key={group.key}
+            group={group}
+            headingId={
+              group.key === "matched"
+                ? matchedHeadingId
+                : group.key === "partial_match"
+                  ? partialHeadingId
+                  : candidateHeadingId
+            }
+            debug={debug}
+            onPreview={setPreviewItem}
+          />
+        ))
       )}
 
-      <div className="flex items-center justify-between gap-3">
-        <p className="text-body-sm text-mute">
-          {query && <>「{query}」</>}
-          共找到{" "}
-          <span className="font-semibold text-ink tabular-nums">{total.toLocaleString()}</span> 张照片
-          {allItems.length < total && (
-            <span className="text-caption-md text-ash">（已加载 {allItems.length} 张）</span>
-          )}
-        </p>
-        {debug && (
-          <button
-            onClick={handleExport}
-            className="flex items-center gap-1.5 h-7 px-2.5 rounded-sm border border-hairline text-caption-md text-mute hover:text-ink hover:border-ash transition-colors"
-            title="导出搜索参数与结果为 JSON"
-          >
-            <Download className="w-3.5 h-3.5" />
-            导出 JSON
-          </button>
-        )}
-      </div>
-
-      <SearchResultMasonry
-        items={allItems}
-        debug={debug}
-        onPreview={setPreviewItem}
-      />
-
-      {previewItem && (
+      {previewItem ? (
         <SearchPhotoLightbox
           item={previewItem}
           projectId={projectId}
+          explanation={explanation}
           onDeleted={() => handleDeleted(previewItem.photo_id)}
           onClose={() => setPreviewItem(null)}
         />
-      )}
+      ) : null}
 
       <div ref={sentinelRef} className="h-4" />
 
-      {isFetchingNextPage && (
-        <div className="flex justify-center py-6">
-          <Loader2 className="w-5 h-5 animate-spin text-mute" />
+      {isFetchingNextPage ? (
+        <div className="flex items-center justify-center gap-2 py-6 text-mute" role="status">
+          <Loader2 className="h-5 w-5 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+          <span className="text-caption-md">正在加载更多…</span>
         </div>
-      )}
+      ) : null}
+
+      {isFetchNextPageError ? (
+        <div
+          className="flex flex-wrap items-center justify-center gap-3 py-4 text-caption-md text-danger"
+          role="alert"
+        >
+          <span>加载更多失败，已加载的照片仍在。</span>
+          <button
+            type="button"
+            onClick={() => fetchNextPage({ cancelRefetch: false })}
+            className={QUIET_BUTTON}
+          >
+            重试
+          </button>
+        </div>
+      ) : null}
     </div>
   );
 }

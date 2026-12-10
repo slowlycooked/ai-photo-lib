@@ -3,29 +3,20 @@ import { Link, NavLink } from "react-router-dom";
 import {
   Activity,
   Bot,
-  BrainCircuit,
   Bug,
   ChevronRight,
-  ScanFace,
-  Search,
   Settings2,
   SlidersHorizontal,
   UsersRound,
 } from "lucide-react";
+import { useAuth } from "@/contexts/AuthContext";
+import { AI_MODELS_SECTION } from "@/lib/settingsPaths";
 
 const globalNavItems = [
   { key: "general", label: "常规配置", to: "/settings/general", icon: SlidersHorizontal },
-  { key: "ai-services", label: "AI 服务", to: "/settings/ai-services", icon: Bot },
   { key: "users", label: "用户管理", to: "/settings/users", icon: UsersRound },
   { key: "monitoring", label: "系统监控", to: "/settings/monitoring", icon: Activity },
   { key: "debug", label: "Debug / 日志", to: "/settings/debug", icon: Bug },
-] as const;
-
-const projectNavItems = [
-  { key: "vision-ai", label: "视觉 AI", suffix: "vision-ai", icon: ScanFace },
-  { key: "embedding-ai", label: "Embedding AI", suffix: "embedding-ai", icon: BrainCircuit },
-  { key: "planner-ai", label: "Planner AI", suffix: "planner-ai", icon: Settings2 },
-  { key: "advanced", label: "高级搜索参数", suffix: "advanced", icon: Search },
 ] as const;
 
 function navClass(isActive: boolean) {
@@ -39,60 +30,44 @@ function navClass(isActive: boolean) {
 }
 
 function SettingsSidebar({ projectId }: { projectId: number | null }) {
-  const projectSettingsBase = projectId != null ? `/projects/${projectId}/settings` : null;
+  const { session } = useAuth();
+  const isAdmin = session?.role === "admin";
+  // One entry for the whole project: the models in effect, with the system
+  // defaults on the same page for admins.
+  const aiModelsTo =
+    projectId != null ? `/projects/${projectId}/settings/${AI_MODELS_SECTION}` : `/settings/${AI_MODELS_SECTION}`;
 
   return (
     <aside className="h-fit space-y-5 rounded-2xl border border-hairline bg-canvas p-3 shadow-sm lg:sticky lg:top-20">
-      <div>
-        <p className="px-3 pb-2 text-caption-sm font-medium text-mute">系统</p>
-        <nav className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 lg:grid-cols-1" aria-label="基础设置">
-          {globalNavItems.map((item) => {
-            const Icon = item.icon;
-            return (
-              <NavLink key={item.key} to={item.to} className={({ isActive }) => navClass(isActive)}>
-                <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span className="min-w-0 truncate">{item.label}</span>
-              </NavLink>
-            );
-          })}
-        </nav>
-      </div>
+      {isAdmin ? (
+        <div>
+          <p className="px-3 pb-2 text-caption-sm font-medium text-mute">系统</p>
+          <nav className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 lg:grid-cols-1" aria-label="基础设置">
+            {globalNavItems.map((item) => {
+              const Icon = item.icon;
+              return (
+                <NavLink key={item.key} to={item.to} className={({ isActive }) => navClass(isActive)}>
+                  <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span className="min-w-0 truncate">{item.label}</span>
+                </NavLink>
+              );
+            })}
+          </nav>
+        </div>
+      ) : null}
 
       <div>
         <div className="flex items-center justify-between gap-2 px-3 pb-2">
-          <p className="text-caption-sm font-medium text-mute">项目 AI</p>
+          <p className="text-caption-sm font-medium text-mute">当前项目</p>
           <span className="rounded-full bg-secondary-bg px-2 py-0.5 text-caption-sm font-medium text-mute">
             {projectId != null ? `#${projectId}` : "未选择"}
           </span>
         </div>
-        <nav className="grid grid-cols-2 gap-1.5 sm:grid-cols-4 lg:grid-cols-1" aria-label="AI 能力设置">
-          {projectNavItems.map((item) => {
-            const Icon = item.icon;
-            if (projectSettingsBase == null) {
-              return (
-                <span
-                  key={item.key}
-                  aria-disabled="true"
-                  title="请先选择项目"
-                  className="flex min-w-0 items-center gap-3 rounded-xl border border-transparent px-3 py-2.5 text-body-sm text-mute opacity-60"
-                >
-                  <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span className="min-w-0 truncate">{item.label}</span>
-                </span>
-              );
-            }
-
-            return (
-              <NavLink
-                key={item.key}
-                to={`${projectSettingsBase}/${item.suffix}`}
-                className={({ isActive }) => navClass(isActive)}
-              >
-                <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span className="min-w-0 truncate">{item.label}</span>
-              </NavLink>
-            );
-          })}
+        <nav aria-label="AI 模型">
+          <NavLink to={aiModelsTo} className={({ isActive }) => navClass(isActive)}>
+            <Bot className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span className="min-w-0 truncate">AI 模型</span>
+          </NavLink>
         </nav>
       </div>
     </aside>
@@ -135,7 +110,7 @@ export function SettingsLayout({
           </div>
           {currentProjectId != null && showProjectSettingsLink && (
             <Link
-              to={`/projects/${currentProjectId}/settings/vision-ai`}
+              to={`/projects/${currentProjectId}/settings/${AI_MODELS_SECTION}`}
               className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-hairline px-3 text-body-sm font-medium text-ink transition-colors hover:bg-surface-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-2"
             >
               项目设置

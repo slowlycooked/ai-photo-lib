@@ -1,5 +1,6 @@
 import { ScanFace, Settings2 } from "lucide-react";
 import { Link } from "react-router-dom";
+import { AI_MODELS_SECTION } from "@/lib/settingsPaths";
 
 /** 人物身份浅色调板：相邻色相 ≥60°，仅用于头像底色（身份，不是数据色） */
 export const PERSON_TINTS: Array<{ bg: string; ink: string }> = [
@@ -40,11 +41,11 @@ export function PeopleHeader({
           aria-label="人物页面快捷入口"
         >
           <Link
-            to={`/projects/${projectId}/settings/vision-ai`}
+            to={`/projects/${projectId}/settings/${AI_MODELS_SECTION}`}
             className="inline-flex min-h-9 items-center gap-2 rounded-sm border border-hairline bg-canvas px-3 text-btn-sm font-medium text-secondary transition-colors hover:bg-surface-card hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-outer"
           >
             <Settings2 className="h-4 w-4" aria-hidden="true" strokeWidth={1.5} />
-            AI 设置
+            AI 模型
           </Link>
           <Link
             to={`/projects/${projectId}/people/review`}

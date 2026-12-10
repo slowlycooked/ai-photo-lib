@@ -1,15 +1,20 @@
+import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { AlertCircle, Loader2 } from "lucide-react";
 import { api } from "@/api";
 import type { SearchResultItem } from "@/api/types";
 import { queryKeys } from "@/api/queryKeys";
 import { PhotoDetailModal } from "@/components/photo-card/PhotoDetailModal";
+import { SearchMatchEvidence } from "@/components/search/SearchMatchEvidence";
+import { buildPhotoEvidence, type SearchExplanation } from "@/lib/searchViewModel";
 
 interface SearchPhotoLightboxProps {
   item: SearchResultItem;
   projectId: number | null | undefined;
   onClose: () => void;
   onDeleted?: () => void;
+  /** Understanding of the current query, to name the conditions by the server's text. */
+  explanation?: SearchExplanation | null;
 }
 
 export function SearchPhotoLightbox({
@@ -17,6 +22,7 @@ export function SearchPhotoLightbox({
   projectId,
   onClose,
   onDeleted,
+  explanation,
 }: SearchPhotoLightboxProps) {
   const { data: photo, isLoading, isError } = useQuery({
     queryKey: queryKeys.projectPhotoDetail(projectId!, item.photo_id),
@@ -24,6 +30,7 @@ export function SearchPhotoLightbox({
     enabled: projectId != null,
     staleTime: 30_000,
   });
+  const evidence = useMemo(() => buildPhotoEvidence(item, explanation ?? null), [item, explanation]);
 
   if (isLoading) {
     return (
@@ -59,6 +66,9 @@ export function SearchPhotoLightbox({
       photo={photo}
       onClose={onClose}
       onDeleted={() => onDeleted?.()}
+      extraSection={
+        <SearchMatchEvidence rows={evidence} matchedTags={item.matched_tags ?? []} />
+      }
     />
   );
 }

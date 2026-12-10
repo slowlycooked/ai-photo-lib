@@ -18,7 +18,6 @@ import {
   CheckCircle2,
   Cpu,
   Gauge,
-  RefreshCw,
   RotateCcw,
   Server,
 } from "lucide-react";
@@ -32,7 +31,6 @@ import {
   type LogLevel,
   type Project,
   type SystemRole,
-  type AICapability,
 } from "@/api";
 import { queryKeys } from "@/api/queryKeys";
 import {
@@ -46,7 +44,8 @@ import { useAuth } from "@/contexts/AuthContext";
 import { configureFrontendLogger } from "@/lib/logger";
 import { SettingsLayout } from "@/components/settings/SettingsLayout";
 import { SettingsCard } from "@/components/settings/SettingsCard";
-import { PlannerRoutesCard } from "@/components/settings/PlannerRoutesCard";
+import { AIModelsPage } from "@/pages/AIModelsPage";
+import { AI_MODELS_SECTION, legacyAIModelsRedirect } from "@/lib/settingsPaths";
 
 // ─── Path helpers ────────────────────────────────────────────────────────────
 
@@ -249,7 +248,8 @@ function resolveReadinessFixPath(projectId: number, checkName: string): string {
     return "/tasks?tab=scan";
   }
   if (checkName === "ai_runtime" || checkName === "embedding_runtime") {
-    return `/projects/${projectId}/settings/vision-ai`;
+    const capability = checkName === "embedding_runtime" ? "embedding" : "vision";
+    return `/projects/${projectId}/settings/${AI_MODELS_SECTION}?capability=${capability}`;
   }
   return "/settings/general";
 }
@@ -1399,190 +1399,6 @@ function ProjectMembersCard({ projectId }: { projectId: number | null }) {
   );
 }
 
-function AIServiceProfilesCard() {
-  const queryClient = useQueryClient();
-  const { data, isLoading, isError } = useQuery({
-    queryKey: ["ai-service-profiles"],
-    queryFn: api.admin.listAIProfiles,
-    staleTime: 30_000,
-  });
-  const [form, setForm] = useState({
-    name: "",
-    capability: "vision" as AICapability,
-    provider: "openai-compatible",
-    endpoint_url: "",
-    api_key: "",
-    model_name: "",
-    timeout_seconds: 60,
-    is_default: false,
-  });
-
-  const createMutation = useMutation({
-    mutationFn: () =>
-      api.admin.createAIProfile({
-        ...form,
-        api_key: form.api_key || null,
-        timeout_seconds: Number(form.timeout_seconds),
-      }),
-    onSuccess: (next) => {
-      queryClient.setQueryData(["ai-service-profiles"], next);
-      setForm({
-        name: "",
-        capability: "vision",
-        provider: "openai-compatible",
-        endpoint_url: "",
-        api_key: "",
-        model_name: "",
-        timeout_seconds: 60,
-        is_default: false,
-      });
-    },
-  });
-  const profileUpdateMutation = useMutation({
-    mutationFn: ({ id, body }: { id: number; body: Parameters<typeof api.admin.updateAIProfile>[1] }) =>
-      api.admin.updateAIProfile(id, body),
-    onSuccess: (next) => queryClient.setQueryData(["ai-service-profiles"], next),
-  });
-  const importEnvMutation = useMutation({
-    mutationFn: api.admin.importAIProfilesFromEnv,
-    onSuccess: (next) => queryClient.setQueryData(["ai-service-profiles"], next),
-  });
-
-  return (
-    <SettingsCard title="系统 AI 服务">
-      <div className="py-4 space-y-4">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
-          <input
-            value={form.name}
-            onChange={(e) => setForm((x) => ({ ...x, name: e.target.value }))}
-            placeholder="服务名称"
-            className="px-3 py-2 text-body-sm bg-surface-card border border-hairline rounded-md"
-          />
-          <select
-            value={form.capability}
-            onChange={(e) => setForm((x) => ({ ...x, capability: e.target.value as AICapability }))}
-            className="px-3 py-2 text-body-sm bg-surface-card border border-hairline rounded-md"
-          >
-            <option value="vision">vision</option>
-            <option value="embedding">embedding</option>
-            <option value="query_planner">query_planner</option>
-          </select>
-          <input
-            value={form.provider}
-            onChange={(e) => setForm((x) => ({ ...x, provider: e.target.value }))}
-            placeholder="provider"
-            className="px-3 py-2 text-body-sm bg-surface-card border border-hairline rounded-md"
-          />
-          <input
-            value={form.endpoint_url}
-            onChange={(e) => setForm((x) => ({ ...x, endpoint_url: e.target.value }))}
-            placeholder="endpoint_url"
-            className="md:col-span-2 px-3 py-2 text-body-sm bg-surface-card border border-hairline rounded-md font-mono"
-          />
-          <input
-            value={form.model_name}
-            onChange={(e) => setForm((x) => ({ ...x, model_name: e.target.value }))}
-            placeholder="model_name"
-            className="px-3 py-2 text-body-sm bg-surface-card border border-hairline rounded-md"
-          />
-          <input
-            type="password"
-            value={form.api_key}
-            onChange={(e) => setForm((x) => ({ ...x, api_key: e.target.value }))}
-            placeholder="api_key"
-            className="px-3 py-2 text-body-sm bg-surface-card border border-hairline rounded-md"
-          />
-          <input
-            type="number"
-            value={form.timeout_seconds}
-            onChange={(e) => setForm((x) => ({ ...x, timeout_seconds: Number(e.target.value) }))}
-            className="px-3 py-2 text-body-sm bg-surface-card border border-hairline rounded-md"
-          />
-          <label className="flex items-center gap-2 px-3 py-2 text-body-sm">
-            <input
-              type="checkbox"
-              checked={form.is_default}
-              onChange={(e) => setForm((x) => ({ ...x, is_default: e.target.checked }))}
-            />
-            默认服务
-          </label>
-        </div>
-        <button
-          onClick={() => createMutation.mutate()}
-          disabled={createMutation.isPending || !form.name.trim() || !form.endpoint_url.trim() || !form.model_name.trim()}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-primary text-white text-btn-sm font-bold disabled:opacity-50"
-        >
-          {createMutation.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
-          添加 AI 服务
-        </button>
-        <button
-          onClick={() => importEnvMutation.mutate()}
-          disabled={importEnvMutation.isPending}
-          className="ml-2 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-hairline text-btn-sm text-ink hover:bg-secondary-bg disabled:opacity-50"
-        >
-          {importEnvMutation.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
-          从环境配置导入
-        </button>
-
-        {isLoading && <div className="py-6 text-body-sm text-mute">加载 AI 服务中…</div>}
-        {isError && <div className="py-6 text-body-sm text-red-500">无法加载 AI 服务列表</div>}
-        {data && (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-            {data.items.map((profile) => (
-              <div key={profile.id} className="rounded-md border border-hairline p-3 bg-surface-card">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <div className="text-body-sm font-semibold text-ink">{profile.name}</div>
-                    <div className="text-caption-sm text-mute">{profile.capability} · {profile.provider}</div>
-                  </div>
-                  <div className="flex gap-1">
-                    {profile.is_default && <span className="text-caption-sm px-2 py-0.5 rounded bg-primary/10 text-primary">默认</span>}
-                    <span className="text-caption-sm px-2 py-0.5 rounded bg-secondary-bg text-mute">
-                      {profile.enabled ? "enabled" : "disabled"}
-                    </span>
-                  </div>
-                </div>
-                <div className="mt-3 space-y-1 text-caption-sm text-mute">
-                  <div className="break-all font-mono">{profile.endpoint_url || "endpoint hidden"}</div>
-                  <div>model: {profile.model_name}</div>
-                  <div>api key: {profile.has_api_key ? "已配置" : "未配置"}</div>
-                </div>
-                <div className="mt-3 flex flex-wrap gap-2">
-                  <button
-                    onClick={() => profileUpdateMutation.mutate({ id: profile.id, body: { enabled: !profile.enabled } })}
-                    className="px-2.5 py-1 rounded-md border border-hairline text-caption-sm hover:bg-secondary-bg"
-                  >
-                    {profile.enabled ? "停用" : "启用"}
-                  </button>
-                  {!profile.is_default && (
-                    <button
-                      onClick={() => profileUpdateMutation.mutate({ id: profile.id, body: { is_default: true } })}
-                      className="px-2.5 py-1 rounded-md border border-hairline text-caption-sm hover:bg-secondary-bg"
-                    >
-                      设为默认
-                    </button>
-                  )}
-                  <button
-                    onClick={() =>
-                      profileUpdateMutation.mutate({
-                        id: profile.id,
-                        body: { visible_to_projects: !profile.visible_to_projects },
-                      })
-                    }
-                    className="px-2.5 py-1 rounded-md border border-hairline text-caption-sm hover:bg-secondary-bg"
-                  >
-                    {profile.visible_to_projects ? "隐藏给项目" : "开放给项目"}
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-    </SettingsCard>
-  );
-}
-
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 export function SettingsPage() {
@@ -1596,29 +1412,19 @@ export function SettingsPage() {
 
   const section = location.pathname.split("/")[2] ?? "";
   const activeSection = section === "" ? "general" : section;
-  const knownSections = new Set(["general", "ai-services", "users", "monitoring", "debug"]);
-  const legacyProjectSectionMap: Record<string, string> = {
-    ai: "vision-ai",
-    "vision-ai": "vision-ai",
-    "embedding-ai": "embedding-ai",
-    "planner-ai": "planner-ai",
-    advanced: "advanced",
-  };
+  const knownSections = new Set(["general", AI_MODELS_SECTION, "users", "monitoring", "debug"]);
 
   if (section === "") {
     return <Navigate to="/settings/general" replace />;
   }
 
-  if (activeSection in legacyProjectSectionMap) {
-    if (currentProjectId == null) {
-      return <Navigate to="/settings/general" replace />;
+  // Old AI settings links (the project pages and /settings/ai-services) open
+  // the matching part of the AI model overview.
+  if (activeSection !== AI_MODELS_SECTION) {
+    const redirect = legacyAIModelsRedirect(activeSection, currentProjectId, location.search);
+    if (redirect) {
+      return <Navigate to={redirect} replace />;
     }
-    return (
-      <Navigate
-        to={`/projects/${currentProjectId}/settings/${legacyProjectSectionMap[activeSection]}`}
-        replace
-      />
-    );
   }
 
   if (!knownSections.has(activeSection)) {
@@ -1627,11 +1433,33 @@ export function SettingsPage() {
 
   const sectionDescriptions: Record<string, string> = {
     general: "图片库与后台任务的全局配置",
-    "ai-services": "管理 Query Planner 路由、系统级 AI 服务与项目可见范围",
+    [AI_MODELS_SECTION]: "当前项目实际使用的模型与参数（只读）",
     users: "管理系统用户、角色与项目成员",
     monitoring: "查看服务健康状态与项目就绪情况",
     debug: "调整日志级别并诊断运行问题",
   };
+
+  // With a project selected the overview shows that project. An admin without
+  // a project sees the system defaults directly on the same page.
+  if (activeSection === AI_MODELS_SECTION) {
+    if (currentProjectId != null) {
+      const query = new URLSearchParams(location.search).toString();
+      return (
+        <Navigate
+          to={`/projects/${currentProjectId}/settings/${AI_MODELS_SECTION}${query ? `?${query}` : ""}`}
+          replace
+        />
+      );
+    }
+    return (
+      <AIModelsPage
+        projectId={null}
+        title="系统设置"
+        subtitle="系统默认的 AI 模型与路由（只读）"
+        canViewSystemDefaults
+      />
+    );
+  }
 
   return (
     <SettingsLayout
@@ -1703,13 +1531,6 @@ export function SettingsPage() {
               </Link>
             </div>
           </SettingsCard>
-        </>
-      )}
-
-      {activeSection === "ai-services" && (
-        <>
-          <PlannerRoutesCard />
-          <AIServiceProfilesCard />
         </>
       )}
 

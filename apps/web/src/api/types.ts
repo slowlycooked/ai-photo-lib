@@ -430,6 +430,14 @@ export interface SearchResultItem {
   formatted_address?: string | null;
   face_count?: number | null;
   matched_people?: Array<Record<string, unknown>>;
+  // Search Engine V3 (absent on V2 responses)
+  search_version?: string;
+  match_group?: SearchMatchGroup;
+  conditions?: { matched: string[]; unknown: string[]; conflict: string[] };
+  matched_conditions?: SearchV3MatchedCondition[];
+  evidence?: Record<string, unknown>;
+  rank_breakdown?: Record<string, unknown> | null;
+  evaluation_reason?: string;
 }
 
 export interface SearchTraceStep {
@@ -438,6 +446,8 @@ export interface SearchTraceStep {
 }
 
 export interface SearchDebugPayload {
+  /** "v3" when the trace describes the compositional engine. */
+  search_version?: string;
   query_plan?: {
     intent?: string;
     exact_terms?: string[];
@@ -528,6 +538,97 @@ export interface SearchResponse {
   page_size: number;
   items: SearchResultItem[];
   debug?: SearchDebugPayload | null;
+  // Search Engine V3 (absent on V2 responses)
+  search_version?: string;
+  search_status?: string;
+  matched_count?: number;
+  partial_match_count?: number;
+  counts_exact?: boolean;
+  partial_count_exact?: boolean;
+  partial_results?: SearchResultItem[];
+  warnings?: string[];
+  interpretation?: SearchV3Interpretation;
+}
+
+// ─── Search Engine V3 ────────────────────────────────────────────────────────
+
+/** `matched`: every necessary condition holds; `partial_match`: nothing is
+ * contradicted, some necessary condition is still unknown. */
+export type SearchMatchGroup = "matched" | "partial_match";
+
+export interface SearchV3MatchedCondition {
+  id: string;
+  text: string;
+  kind: string;
+  facet?: string;
+}
+
+export interface SearchV3Condition {
+  id: string;
+  /** metadata | entity | semantic | text | relation */
+  kind: string;
+  text: string;
+  source_text?: string;
+  /** resolved | ambiguous | unresolved | unverified | unknown | not_applicable */
+  grounding_status: string;
+  requirement: "required" | "excluded" | "preference" | "unused";
+  facet?: string;
+  entity_type?: string;
+  predicate?: string;
+  field?: string;
+  operator?: string;
+  /** Reason code when the condition could not be bound to library data. */
+  code?: string;
+}
+
+export interface SearchV3Interpretation {
+  conditions: SearchV3Condition[];
+  logic: string;
+  required_condition_ids: string[];
+  preference_ids: string[];
+  unbound: { condition_id: string; entity_type: string; reference: string; code: string }[];
+}
+
+export interface SearchV3EvidenceSample {
+  photo_id: number;
+  value: string;
+  group: SearchMatchGroup | "excluded";
+  positive: string[];
+  against: string[];
+  unknown: string[];
+  reason: string;
+  evidence: Record<string, { status: string; score: number; reason?: string }>;
+}
+
+export interface SearchV3DebugTrace {
+  search_version: "v3";
+  trace_id: string;
+  search_status: string;
+  planner: Record<string, unknown>;
+  query_plan: Record<string, unknown> & { expression_text?: string };
+  grounding: Record<string, unknown>[];
+  execution_plan: Record<string, unknown>;
+  retrieval: Record<string, unknown>;
+  evaluation: Record<string, unknown>;
+  latency_ms: Record<string, number>;
+  warnings: string[];
+  counts_exact: boolean;
+  evidence_sample?: SearchV3EvidenceSample[];
+  reranking?: Record<string, unknown>;
+  settings_notes?: string[];
+  compare?: {
+    selected: string;
+    overlap_at_10: number;
+    v2: { total: number; top_ids: number[]; top_scores?: (number | null)[] };
+    v3: {
+      total: number;
+      matched_count?: number | null;
+      partial_match_count?: number | null;
+      search_status?: string | null;
+      latency_ms?: Record<string, number>;
+      top_ids: number[];
+    };
+  };
 }
 
 // ─── Tags ─────────────────────────────────────────────────────────────────────
@@ -1130,6 +1231,78 @@ export interface EffectiveSettingValue<T = unknown> {
 export interface ProjectEffectiveSettings {
   search: Record<string, EffectiveSettingValue>;
   ai?: Record<string, Record<string, EffectiveSettingValue>>;
+  // Read-only model snapshot (absent on older API builds)
+  snapshot_version?: number;
+  generated_at?: string;
+  project?: { id: number; name: string } | null;
+  capabilities?: AICapabilitySnapshot[];
+  warnings?: string[];
+}
+
+// ─── AI model snapshot ────────────────────────────────────────────────────────
+
+/** How the configuration read went: 配置已读取 / 未配置 / 暂无数据 / 读取失败. */
+export type AIModelReadStatus = "configured" | "not_configured" | "no_data" | "error";
+
+/** Where a value in effect comes from: 项目覆盖 / 系统默认 / 回退配置. */
+export type AIModelSource = "project_override" | "system_default" | "fallback";
+
+export interface AIModelParameter {
+  key: string;
+  label: string;
+  /** `null` means the server did not provide the value; `0` and `false` are values. */
+  value: string | number | boolean | null;
+  unit?: string;
+  source?: AIModelSource | null;
+  detail?: string;
+  missing_reason?: string;
+}
+
+export interface AIModelIssue {
+  code: string;
+  message: string;
+}
+
+export interface AICapabilitySnapshot {
+  capability: string;
+  label: string;
+  status: AIModelReadStatus;
+  status_label: string;
+  model_id: string | null;
+  provider?: string | null;
+  endpoint?: string | null;
+  source?: AIModelSource | null;
+  source_label?: string | null;
+  source_detail?: string | null;
+  parameters: AIModelParameter[];
+  issues: AIModelIssue[];
+  notes: string[];
+  extra?: Record<string, unknown>;
+}
+
+export interface AIServiceSummary {
+  id: number;
+  name: string;
+  capability: string;
+  capability_label: string;
+  provider: string;
+  model_id: string;
+  endpoint?: string | null;
+  timeout_seconds: number;
+  prompt_preset?: string | null;
+  enabled: boolean;
+  is_default: boolean;
+  visible_to_projects: boolean;
+  /** Whether a key is stored; the key itself is never returned. */
+  has_api_key: boolean;
+}
+
+export interface AIModelDefaults {
+  snapshot_version: number;
+  generated_at: string;
+  capabilities: AICapabilitySnapshot[];
+  ai_services: AIServiceSummary[];
+  planner_route: { profile_id: number; name: string; is_active: boolean } | null;
 }
 
 // ─── Project Query Planner Settings ─────────────────────────────────────────

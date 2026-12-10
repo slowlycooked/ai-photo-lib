@@ -261,7 +261,7 @@ scan photo
 
 UI 主路径：
 
-1. 项目 AI 设置开启 Face Recognition。
+1. 确认 Face Recognition 已开启（PC 设置页自 2026-12-10 起不再提供开关，由开发 Agent 通过 face-settings API 配置）。
 2. 照片详情页手动 scan，或任务中心批量 face scan。
 3. `/projects/:projectId/people` 管理人物、样本、代表头像、合并和拆分。
 4. `/projects/:projectId/people/review` 处理待确认队列。

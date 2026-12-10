@@ -64,4 +64,6 @@ export const queryKeys = {
   timeline: (projectId: number | null, folderId?: number | null, folderScope?: string) =>
     ["timeline", projectId, folderId ?? null, folderScope ?? null] as const,
   tags: (projectId: number | null) => ["tags", projectId] as const,
+  projectAIModels: (projectId: number | null) => ["project-ai-models", projectId] as const,
+  systemAIModelDefaults: () => ["system-ai-model-defaults"] as const,
 };

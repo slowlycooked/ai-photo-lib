@@ -6,9 +6,11 @@ interface SearchResultMasonryProps {
   items: SearchResultItem[];
   debug?: boolean;
   onPreview?: (item: SearchResultItem) => void;
+  /** In a flat list (V2 or a degraded search) show the state of each photo. */
+  showMatchState?: boolean;
 }
 
-export function SearchResultMasonry({ items, debug, onPreview }: SearchResultMasonryProps) {
+export function SearchResultMasonry({ items, debug, onPreview, showMatchState = false }: SearchResultMasonryProps) {
   return (
     <MasonryGrid
       items={items}
@@ -19,6 +21,7 @@ export function SearchResultMasonry({ items, debug, onPreview }: SearchResultMas
           item={item}
           debug={debug}
           onPreview={onPreview}
+          showMatchState={showMatchState}
         />
       )}
     />

@@ -33,6 +33,7 @@ import {
 } from "@/hooks/useScan";
 import { useProjectContext } from "@/contexts/ProjectContext";
 import { CAPABILITY_MATURITY } from "@/lib/capabilityMaturity";
+import { AI_MODELS_SECTION } from "@/lib/settingsPaths";
 
 function AISection({ projectId }: { projectId: number | null }) {
   const queryClient = useQueryClient();
@@ -818,7 +819,7 @@ export function TasksPage() {
   if (tabParam === "ai-settings") {
     return (
       <Navigate
-        to={currentProjectId != null ? `/projects/${currentProjectId}/settings/vision-ai` : "/photos"}
+        to={currentProjectId != null ? `/projects/${currentProjectId}/settings/${AI_MODELS_SECTION}` : "/photos"}
         replace
       />
     );

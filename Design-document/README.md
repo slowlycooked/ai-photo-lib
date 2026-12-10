@@ -18,6 +18,8 @@ Design-document stores architecture and domain materials, not runbook procedures
    - [incremental-scan-design.md](incremental-scan-design.md)
 7. Photo Understanding Engine V3 and multi-facet semantic index (branch `feat/photo-understanding-v3`, Alembic 046, committed on the branch, not merged / not deployed):
    - [photo-understanding-v3.md](photo-understanding-v3.md)
+8. PC AI model page and desktop search page, first batch of the 2026-12-10 requirement (read-only model snapshot, legacy settings links, V3-ready result groups and condition explanation; branch `feat/pc-ai-models-search-p0`, not merged / not deployed):
+   - [pc-ai-models-and-search-p0.md](pc-ai-models-and-search-p0.md)
 
 ## Historical References
 

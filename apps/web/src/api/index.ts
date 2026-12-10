@@ -12,10 +12,17 @@
 
 export { ApiError } from "./client";
 export type {
+  AICapabilitySnapshot,
   AIAnalysis,
   AIJob,
   AIJobListResponse,
+  AIModelDefaults,
+  AIModelIssue,
+  AIModelParameter,
+  AIModelReadStatus,
+  AIModelSource,
   AIStatus,
+  AIServiceSummary,
   AppSettings,
   DebugMatrix,
   DebugMode,

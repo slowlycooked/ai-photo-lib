@@ -8,9 +8,11 @@ interface SearchCardProps {
   item: SearchResultItem;
   debug?: boolean;
   onPreview?: (item: SearchResultItem) => void;
+  /** In a flat list, say which state the server assigned to this photo. */
+  showMatchState?: boolean;
 }
 
-export function SearchCard({ item, debug, onPreview }: SearchCardProps) {
+export function SearchCard({ item, debug, onPreview, showMatchState = false }: SearchCardProps) {
   const [loaded, setLoaded] = useState(false);
   const locationSummary = formatLocationSummary(item, { short: true });
   const locationAddress = formatLocationAddress(item);
@@ -26,13 +28,18 @@ export function SearchCard({ item, debug, onPreview }: SearchCardProps) {
     <div className="break-inside-avoid mb-3">
       <div className="bg-canvas rounded-md overflow-hidden border border-hairline hover:shadow-md transition-shadow">
         <div
-          className="relative bg-surface-card cursor-zoom-in group"
           style={{ aspectRatio: item.width && item.height ? `${item.width}/${item.height}` : "4/3" }}
           onClick={() => onPreview?.(item)}
           role="button"
           aria-label={`预览 ${item.file_name}`}
           tabIndex={0}
-          onKeyDown={(e) => e.key === "Enter" && onPreview?.(item)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              onPreview?.(item);
+            }
+          }}
+          className="relative bg-surface-card cursor-zoom-in group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus-outer"
         >
           {!loaded && (
             <div className="absolute inset-0 flex items-center justify-center">
@@ -53,6 +60,16 @@ export function SearchCard({ item, debug, onPreview }: SearchCardProps) {
 
         <div className="p-3 space-y-2">
           {item.caption && <p className="text-body-sm text-ink line-clamp-2">{item.caption}</p>}
+
+          {showMatchState && item.match_group ? (
+            <p
+              className={`text-caption-md font-medium ${
+                item.match_group === "matched" ? "text-success" : "text-warning"
+              }`}
+            >
+              {item.match_group === "matched" ? "条件已满足" : "部分条件待确认"}
+            </p>
+          ) : null}
 
           {(locationSummary || takenAtLabel) && (
             <div className="flex flex-wrap gap-1.5">

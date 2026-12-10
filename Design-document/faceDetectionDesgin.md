@@ -66,7 +66,9 @@
 - `PUT /projects/{project_id}/face-settings`
 - `POST /projects/{project_id}/face-settings/reset`
 
-前端已经在项目 AI 设置页提供面板，可配置：
+> 2026-12-10 起 PC 端不再提供这个编辑面板：设置里只有只读的「AI 模型」页，人脸参数由开发 Agent 通过上面的 API 调整。下面列出的是原面板的内容，仅作历史参考。
+
+前端曾经在项目 AI 设置页提供面板，可配置：
 
 - 启停人脸识别
 - 自动归类开关
@@ -136,7 +138,7 @@
 
 已落地页面：
 
-- 项目 AI 设置中的 Face Settings 面板
+- 项目 AI 设置中的 Face Settings 面板（2026-12-10 已从 PC 端移除，参数改由 API 调整）
 - 照片详情弹窗中的人脸识别区块
 - `/projects/:projectId/people` 人物页
 - `/projects/:projectId/people/review` 复核页
@@ -361,7 +363,7 @@
 
 当前版本要验证 People / Face 功能，建议按下面流程：
 
-1. 在项目 AI 设置页开启“人脸识别配置”
+1. 确认人脸识别已开启（PC 设置页已不再提供该开关，由开发 Agent 通过 `PUT /projects/{project_id}/face-settings` 配置）
 2. 确保本地 Face provider 依赖和模型路径可用
 3. 在照片详情页手动点击“扫描人脸”
 4. 观察 faces 区块中的 bbox、crop、置信度和质量分

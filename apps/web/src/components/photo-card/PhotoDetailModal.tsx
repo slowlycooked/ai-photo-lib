@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, type ReactNode } from "react";
 import type { Photo } from "@/api";
 import { useAuth } from "@/contexts/AuthContext";
 import { usePhotoDetailModalData } from "@/hooks/usePhotoDetailModalData";
@@ -13,9 +13,11 @@ interface PhotoDetailModalProps {
   photo: Photo;
   onClose: () => void;
   onDeleted?: (photoId: number) => void;
+  /** Extra read-only block under the AI analysis, e.g. why a search matched. */
+  extraSection?: ReactNode;
 }
 
-export function PhotoDetailModal({ photo, onClose, onDeleted }: PhotoDetailModalProps) {
+export function PhotoDetailModal({ photo, onClose, onDeleted, extraSection }: PhotoDetailModalProps) {
   const auth = useAuth();
   const canDeletePhoto = canManageProjects(auth.session);
   const isVideo = photo.mime_type?.startsWith("video/") ?? false;
@@ -82,6 +84,12 @@ export function PhotoDetailModal({ photo, onClose, onDeleted }: PhotoDetailModal
         <div className="p-6 space-y-3">
           <h2 className="text-heading-md font-semibold text-ink truncate">{photo.file_name}</h2>
 
+          {/* Context of where the photo was opened from (e.g. why a search
+              matched it) comes first, before the generic metadata. */}
+          {extraSection ? (
+            <div className="border-b border-hairline pb-3">{extraSection}</div>
+          ) : null}
+ 
           <PhotoMetadataSection photo={photo} detail={detail} />
 
           <div className="flex items-center gap-2 pt-1">
@@ -108,6 +116,7 @@ export function PhotoDetailModal({ photo, onClose, onDeleted }: PhotoDetailModal
           </div>
 
           <PhotoAiSection aiData={aiData} isLoading={aiLoading} />
+
 
           <div className="pt-2 border-t border-hairline">
             {canDeletePhoto && (
