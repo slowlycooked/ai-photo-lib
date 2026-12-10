@@ -98,7 +98,7 @@ METADATA_FIELDS: Dict[str, MetadataFieldSpec] = {
         column="mime_type", operators=("eq", "ne", "in"), value_type="media_type"
     ),
     "has_gps": MetadataFieldSpec(
-        column="gps_latitude", operators=("eq",), value_type="boolean"
+        column="gps_latitude", operators=("eq", "ne", "exists", "not_exists"), value_type="boolean"
     ),
     "iso": MetadataFieldSpec(column="iso", operators=_NUMBER_OPS, value_type="number"),
     "width": MetadataFieldSpec(column="width", operators=_NUMBER_OPS, value_type="number"),

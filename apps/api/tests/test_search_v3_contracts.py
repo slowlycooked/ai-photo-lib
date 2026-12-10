@@ -168,6 +168,21 @@ def test_numeric_and_boolean_values_are_validated() -> None:
     assert _codes(_raw_plan(conditions=[condition("hologram", "eq", "media_type")], expression="c1")) == ["invalid_value"]
 
 
+def test_boolean_operator_variants_are_normalized() -> None:
+    def condition(value, operator="eq", field="has_gps"):
+        return {"id": "c1", "kind": "metadata", "field": field, "operator": operator, "value": value}
+
+    # "没有GPS的照片" makes the model emit not_exists; the executor selects by
+    # the value, so the validator must flip it or the meaning inverts.
+    result = parse_query_plan(
+        _raw_plan(conditions=[condition(True, "not_exists", "has_gps")], expression="c1")
+    )
+    assert result.issues == []
+    stored = result.plan.conditions[0]
+    assert stored.operator == "eq"
+    assert stored.value is False
+
+
 def test_entity_cannot_be_a_database_id() -> None:
     by_id = {"id": "c1", "kind": "entity", "entity_type": "person", "reference": "12345"}
     by_name = {"id": "c1", "kind": "entity", "entity_type": "person", "reference": "苗苗"}

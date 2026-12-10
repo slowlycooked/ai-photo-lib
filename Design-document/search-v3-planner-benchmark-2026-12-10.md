@@ -48,8 +48,9 @@ object 0.714 / logic 0.889 / relation **0.4** / preference **0.5** / media **0.0
 
 ## 下一步（按收益排序）
 
-1. **修复 H11 的 schema 校验**：NOT 包含 `has_gps=false` 的 plan 被判非法，属校验过严或
-   planner 输出形态问题；先复现并缩小，再决定修 planner prompt 还是 validator。
+1. ~~修复 H11 的 schema 校验~~ **已修复（同日）**：根因是模型对 `has_gps` 输出 `not_exists`
+   而 validator 只认 `eq`。现在 prompt 明确 `has_gps` 用 `eq` + 布尔值，validator 同时把
+   `not_exists/ne/exists` 等变体归一化（负向操作符翻转 value），实测查询已从降级变为 complete。
 2. **media_type 进 planner prompt 合约**：“视频/照片”类词应产出 `media_type` 条件（H10，0/1 → 1/1）。
 3. **偏好条件评分修复**：Q29 的“最好是晚上”应进 `preferences` 而非必要条件。
 4. **关系条件**：relation 0.4 是文档预期难点，归属关系依赖证据引擎而非纯 prompt，

@@ -174,7 +174,7 @@ def _validate_condition(condition: Any, by_id: Dict[str, Any], issues: List[Plan
     """Validate one condition. Returns its number of embedding queries."""
     cid = condition.id
     if isinstance(condition, MetadataCondition):
-        _validate_metadata(condition, issues)
+        _validate_metadata(condition, issues, notes)
         return 0
     if isinstance(condition, EntityCondition):
         if condition.entity_type not in limits.ENTITY_TYPES:
@@ -220,7 +220,7 @@ def _validate_condition(condition: Any, by_id: Dict[str, Any], issues: List[Plan
     return 0
 
 
-def _validate_metadata(condition: MetadataCondition, issues: List[PlanIssue]) -> None:
+def _validate_metadata(condition: MetadataCondition, issues: List[PlanIssue], notes: List[str]) -> None:
     cid = condition.id
     spec = limits.METADATA_FIELDS.get(condition.field)
     if spec is None:
@@ -240,6 +240,13 @@ def _validate_metadata(condition: MetadataCondition, issues: List[PlanIssue]) ->
     if spec.value_type == "temporal":
         _validate_temporal(condition, operator, issues)
     elif spec.value_type == "boolean":
+        # The executor picks has_gps rows by the condition value, so phrase
+        # whatever operator the model chose into eq plus the matching value.
+        if operator in {"exists", "not_exists", "ne", "neq", "is"}:
+            if operator in {"not_exists", "ne", "neq"}:
+                condition.value = not bool(condition.value)
+            notes.append(f"{cid}: boolean operator {operator!r} normalized to 'eq' {condition.value}")
+            condition.operator = operator = "eq"
         if not isinstance(condition.value, bool):
             issues.append(PlanIssue("invalid_value", f"{condition.field} expects true or false", condition_id=cid))
     elif spec.value_type == "number":
