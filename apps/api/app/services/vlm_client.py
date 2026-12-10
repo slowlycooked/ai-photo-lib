@@ -106,7 +106,7 @@ def _send_chat_completion(
             )
         )
 
-    with httpx.Client(timeout=180.0) as client:
+    with httpx.Client(timeout=600.0) as client:
         try:
             response = client.post(url, json=payload, headers=headers)
             response.raise_for_status()
