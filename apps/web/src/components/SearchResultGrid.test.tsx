@@ -136,13 +136,21 @@ describe("SearchResultGrid", () => {
       error: null,
     });
 
-    render(<SearchResultGrid query="q" projectId={1} />);
+    render(
+      <MemoryRouter>
+        <SearchResultGrid query="q" projectId={1} />
+      </MemoryRouter>,
+    );
 
-    expect(screen.getByTestId("v3-group-matched")).toHaveTextContent("最佳匹配");
-    expect(screen.getByTestId("v3-group-partial")).toHaveTextContent("其他可能相关的照片");
+    expect(screen.getByTestId("v3-group-matched")).toHaveTextContent("完整匹配");
+    expect(screen.getByTestId("v3-group-partial")).toHaveTextContent("可能相关");
     expect(masonryMock.mock.calls.map((call) => call[0])).toEqual([[7], [8, 9]]);
-    expect(screen.getByTestId("v3-matched-count")).toHaveTextContent("1");
+    expect(screen.getByText("完整匹配 1 张，可能相关 2 张")).toBeInTheDocument();
     expect(screen.queryByText(/共找到/)).not.toBeInTheDocument();
+
+    // The condition explanation is collapsed until the user opens it.
+    expect(screen.queryByText("画面", { exact: false })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /条件解释/ }));
     expect(screen.getByText("画面", { exact: false })).toBeInTheDocument();
   });
 
@@ -187,13 +195,23 @@ describe("SearchResultGrid", () => {
       error: null,
     });
 
-    render(<SearchResultGrid query="q" projectId={1} />);
+    render(
+      <MemoryRouter>
+        <SearchResultGrid query="q" projectId={1} />
+      </MemoryRouter>,
+    );
 
-    expect(screen.getByText("未找到满足全部条件的照片，以下照片可能相关。")).toBeInTheDocument();
-    expect(screen.getByText("尚未配置“我”对应的人物身份。")).toBeInTheDocument();
-    expect(screen.getByTestId("v3-group-partial")).toHaveTextContent("可能相关的照片");
+    expect(screen.getByText("本次搜索未找到满足全部条件的照片，可能相关 1 张")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /1 项待处理/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /条件解释/ }));
+    expect(screen.getByText("还没有把「我」对应到人物身份。")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "去人物页绑定身份" })).toHaveAttribute(
+      "href",
+      "/projects/1/people",
+    );
+    expect(screen.getByTestId("v3-group-partial")).toHaveTextContent("可能相关");
     expect(screen.queryByTestId("v3-group-matched")).not.toBeInTheDocument();
-    expect(screen.getByText(/不是全库精确计数/)).toBeInTheDocument();
+    expect(screen.getByText(/不是精确计数/)).toBeInTheDocument();
   });
 
   it("prevents duplicate fetchNextPage calls while one is in flight", async () => {

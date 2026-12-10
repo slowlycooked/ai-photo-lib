@@ -16,7 +16,7 @@ import {
 import { SearchDebugPanel } from "@/components/search/SearchDebugPanel";
 import { SearchPhotoLightbox } from "@/components/search/SearchPhotoLightbox";
 import { SearchResultMasonry } from "@/components/search/SearchResultMasonry";
-import type { ResultGroup } from "@/lib/searchViewModel";
+import type { ResultGroup, ResultGroupKey } from "@/lib/searchViewModel";
 import {
   buildResultGroups,
   buildSearchExplanation,
@@ -128,6 +128,12 @@ function formatCount(value: number): string {
   return value.toLocaleString();
 }
 
+const GROUP_TEST_ID: Record<ResultGroupKey, string> = {
+  matched: "v3-group-matched",
+  partial_match: "v3-group-partial",
+  candidates: "v3-group-candidates",
+};
+
 /** "共 N 张" when precise, otherwise what was loaded and why that is all. */
 function groupCountText(group: ResultGroup): string {
   const shown = formatCount(group.items.length);
@@ -154,7 +160,11 @@ function ResultGroupSection({
   onPreview: (item: SearchResultItem) => void;
 }) {
   return (
-    <section aria-labelledby={headingId} className="space-y-2">
+    <section
+      aria-labelledby={headingId}
+      className="space-y-2"
+      data-testid={GROUP_TEST_ID[group.key]}
+    >
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <h2 id={headingId} className="text-body-md font-semibold text-ink">
           {group.title}
