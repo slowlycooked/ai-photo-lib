@@ -1,4 +1,4 @@
-import { useId, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import { AlertTriangle, Download, Loader2, PencilLine, RefreshCw, SearchX } from "lucide-react";
 import { useSearch } from "@/hooks/useSearch";
 import { useInfiniteScrollSentinel } from "@/hooks/useInfiniteScrollSentinel";
@@ -209,6 +209,7 @@ export function SearchResultGrid({
     error,
     refetch,
     isFetchNextPageError,
+    cancel,
   } = useSearch(query, projectId ?? null, {
     mode,
     debug,
@@ -225,6 +226,8 @@ export function SearchResultGrid({
   const [previewItem, setPreviewItem] = useState<SearchResultItem | null>(null);
   const [deletedResultKeys, setDeletedResultKeys] = useState<Set<string>>(() => new Set());
   const [explanationOpen, setExplanationOpen] = useState(false);
+  const [cancelled, setCancelled] = useState(false);
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const explanationPanelId = `${useId()}-explanation`;
   const matchedHeadingId = `${useId()}-matched`;
   const partialHeadingId = `${useId()}-partial`;
@@ -234,6 +237,37 @@ export function SearchResultGrid({
     isFetchingNextPage,
     fetchNextPage,
   });
+
+  const requestKey = [
+    query,
+    projectId ?? null,
+    mode,
+    debug,
+    folderId ?? null,
+    folderScope,
+    tagField ?? null,
+    tagValue ?? null,
+    faceCountMin ?? null,
+    faceCountMax ?? null,
+    hasReviewPending ?? null,
+    hasUnnamedPeople ?? null,
+  ].join("|");
+
+  useEffect(() => {
+    setCancelled(false);
+  }, [requestKey]);
+
+  useEffect(() => {
+    if (!isLoading) {
+      setElapsedSeconds(0);
+      return;
+    }
+    const startedAt = Date.now();
+    const timer = window.setInterval(() => {
+      setElapsedSeconds(Math.floor((Date.now() - startedAt) / 1000));
+    }, 500);
+    return () => window.clearInterval(timer);
+  }, [isLoading, requestKey]);
 
   const loadedItems = useMemo(() => {
     const loaded = data?.pages.flatMap((page) => page.items) ?? [];
@@ -293,11 +327,74 @@ export function SearchResultGrid({
     downloadJson(payload, `search_debug_${safeQuery}_${Date.now()}.json`);
   }
 
-  if (isLoading) {
+  if (cancelled) {
     return (
-      <div className="flex flex-col items-center justify-center gap-3 py-24 text-mute" role="status">
-        <Loader2 className="h-8 w-8 animate-spin motion-reduce:animate-none" aria-hidden="true" />
-        <p className="text-body-sm">正在搜索…</p>
+      <div
+        className="flex flex-col items-center justify-center gap-3 py-20 text-center"
+        role="status"
+      >
+        <SearchX className="h-8 w-8 text-mute" aria-hidden="true" />
+        <p className="text-body-sm text-ink">已取消搜索</p>
+        <p className="text-caption-md text-mute">查询与筛选已保留，可以直接重试。</p>
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setCancelled(false);
+              refetch();
+            }}
+            className={QUIET_BUTTON}
+          >
+            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+            重试
+          </button>
+          <button type="button" onClick={() => onEditQuery?.()} className={QUIET_BUTTON}>
+            <PencilLine className="h-3.5 w-3.5" aria-hidden="true" />
+            修改查询
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (isLoading) {
+    const label = query ? `“${query}”` : "标签筛选";
+    return (
+      <div className="space-y-4" role="status" aria-live="polite">
+        <div>
+          <h2 className="text-body-md font-semibold text-ink [overflow-wrap:anywhere]">{label}</h2>
+          <p className="mt-1 text-caption-md text-mute">
+            正在搜索{elapsedSeconds > 0 ? `，已等待 ${elapsedSeconds} 秒` : "…"}
+            {elapsedSeconds >= 3 ? "，可以取消后重试" : ""}
+          </p>
+        </div>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4" aria-hidden="true">
+          {[4 / 3, 3 / 4, 1, 4 / 5, 3 / 2, 4 / 3, 1, 3 / 4, 4 / 5, 1].map((aspect, index) => (
+            <div
+              key={index}
+              className="animate-pulse rounded-md bg-secondary-bg"
+              style={{ aspectRatio: String(aspect) }}
+            />
+          ))}
+        </div>
+        {elapsedSeconds >= 3 ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                cancel?.();
+                setCancelled(true);
+              }}
+              className={QUIET_BUTTON}
+            >
+              取消搜索
+            </button>
+            <button type="button" onClick={() => onEditQuery?.()} className={QUIET_BUTTON}>
+              <PencilLine className="h-3.5 w-3.5" aria-hidden="true" />
+              修改查询
+            </button>
+          </div>
+        ) : null}
       </div>
     );
   }
@@ -382,7 +479,7 @@ export function SearchResultGrid({
       </header>
 
       {debug ? (
-        <div className="space-y-2 rounded-md border border-amber-400/50 bg-amber-50 p-2 text-amber-900">
+        <div className="space-y-2 rounded-md border border-warning/40 bg-warning/10 p-2 text-warning">
           <div className="flex flex-wrap items-center gap-2">
             {onModeChange ? (
               <label className="flex items-center gap-1.5 text-caption-md">
@@ -390,7 +487,7 @@ export function SearchResultGrid({
                 <select
                   value={mode}
                   onChange={(event) => onModeChange(event.target.value as SearchMode)}
-                  className="h-8 rounded-sm border border-amber-300 bg-white/80 px-2 text-caption-md text-amber-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-outer"
+                  className="h-8 rounded-sm border border-warning/30 bg-canvas/80 px-2 text-caption-md text-warning focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-outer"
                 >
                   {MODE_OPTIONS.map((option) => (
                     <option key={option.value} value={option.value}>

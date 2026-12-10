@@ -149,10 +149,7 @@ describe("usePhotoDetailModalData", () => {
     );
 
     act(() => {
-      result.current.setDeleteOriginal(true);
-    });
-    act(() => {
-      result.current.handleDeleteRecord();
+      result.current.handleDeleteRecord(true);
     });
 
     await waitFor(() => {

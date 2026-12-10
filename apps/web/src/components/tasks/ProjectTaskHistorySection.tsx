@@ -137,7 +137,7 @@ export function ProjectTaskHistorySection({ projectId }: { projectId: number | n
             <div className="rounded-md border border-hairline bg-canvas p-4">
               <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2">
-                  <Activity className="h-4 w-4 text-primary" aria-hidden="true" />
+                  <Activity className="h-4 w-4 text-link" aria-hidden="true" />
                   <h3 className="text-body-sm font-semibold text-ink">最近状态</h3>
                 </div>
                 <span className="text-caption-sm text-mute">最近 {items.length} 条</span>
@@ -321,7 +321,7 @@ export function ProjectTaskHistorySection({ projectId }: { projectId: number | n
                           type="button"
                           onClick={() => resumeTaskMutation.mutate(task.id)}
                           disabled={resumeTaskMutation.isPending}
-                          className="inline-flex min-h-11 items-center gap-1 rounded-sm px-2 text-caption-sm font-medium text-primary transition-colors hover:bg-primary/5 hover:text-primary-pressed disabled:text-stone focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-outer"
+                          className="inline-flex min-h-11 items-center gap-1 rounded-sm px-2 text-caption-sm font-medium text-link transition-colors hover:bg-primary/5 hover:text-link-pressed disabled:text-stone focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-outer"
                         >
                           <PlayCircle className="h-3.5 w-3.5" aria-hidden="true" />
                           {resumeTaskMutation.isPending ? "恢复中…" : "恢复"}
@@ -405,7 +405,7 @@ function taskStatusPillClass(status: string): string {
   if (status === "completed_with_errors" || status === "paused") {
     return "bg-warning/10 text-warning";
   }
-  if (ACTIVE_STATUSES.has(status)) return "bg-primary/5 text-primary";
+  if (ACTIVE_STATUSES.has(status)) return "bg-primary/5 text-link";
   if (COMPLETED_STATUSES.has(status)) return "bg-success/10 text-success";
   return "bg-surface-card text-mute";
 }
@@ -415,7 +415,7 @@ function taskStatusIconClass(status: string): string {
   if (status === "completed_with_errors" || status === "paused") {
     return "bg-warning/10 text-warning";
   }
-  if (ACTIVE_STATUSES.has(status)) return "bg-primary/5 text-primary";
+  if (ACTIVE_STATUSES.has(status)) return "bg-primary/5 text-link";
   if (COMPLETED_STATUSES.has(status)) return "bg-success/10 text-success";
   return "bg-surface-card text-mute";
 }

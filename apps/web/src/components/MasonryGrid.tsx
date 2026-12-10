@@ -9,28 +9,35 @@ interface MasonryGridProps<TItem> {
   getItemHeight?: (item: TItem) => number | null | undefined;
   renderItem: (item: TItem) => ReactNode;
   className?: string;
+  density?: "comfortable" | "compact";
 }
 
-export function getMasonryColumnCount(width: number) {
+export type MasonryDensity = "comfortable" | "compact";
+
+export function getMasonryColumnCount(width: number, density: MasonryDensity = "comfortable") {
+  const extra = density === "compact" ? 1 : 0;
   if (width >= 1280) {
-    return 5;
+    return 5 + extra;
   }
   if (width >= 1024) {
-    return 4;
+    return 4 + extra;
   }
   if (width >= 640) {
-    return 3;
+    return 3 + extra;
   }
   return 2;
 }
 
-function useMasonryColumnCount(containerRef: RefObject<HTMLDivElement>) {
+function useMasonryColumnCount(
+  containerRef: RefObject<HTMLDivElement>,
+  density: MasonryDensity,
+) {
   const [columnCount, setColumnCount] = useState<number | null>(null);
 
   useLayoutEffect(() => {
     const updateColumnCount = () => {
       const width = containerRef.current?.getBoundingClientRect().width ?? window.innerWidth;
-      setColumnCount(getMasonryColumnCount(width));
+      setColumnCount(getMasonryColumnCount(width, density));
     };
 
     updateColumnCount();
@@ -42,7 +49,7 @@ function useMasonryColumnCount(containerRef: RefObject<HTMLDivElement>) {
 
     window.addEventListener("resize", updateColumnCount);
     return () => window.removeEventListener("resize", updateColumnCount);
-  }, [containerRef]);
+  }, [containerRef, density]);
 
   return columnCount;
 }
@@ -74,9 +81,10 @@ export function MasonryGrid<TItem>({
   getItemHeight,
   renderItem,
   className,
+  density = "comfortable",
 }: MasonryGridProps<TItem>) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const columnCount = useMasonryColumnCount(containerRef);
+  const columnCount = useMasonryColumnCount(containerRef, density);
   const columns = useMemo(
     // Measure before mounting cards so a wide grid does not mount them twice.
     () => columnCount == null ? [] : assignMasonryColumns(items, columnCount, getItemHeight),

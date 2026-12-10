@@ -14,7 +14,7 @@ const STATUS_LABEL: Record<JobStatus, string> = {
 
 const STATUS_CLASS: Record<JobStatus, string> = {
   queued: "text-mute",
-  running: "text-primary",
+  running: "text-link",
   success: "text-success",
   failed: "text-danger",
 };
@@ -73,11 +73,11 @@ export function TaskProgressStream({
     <section className="rounded-md border border-hairline bg-canvas p-4" aria-label={title}>
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-2">
-          <Activity className="h-4 w-4 text-primary" aria-hidden="true" />
+          <Activity className="h-4 w-4 text-link" aria-hidden="true" />
           <h3 className="text-body-sm font-semibold text-ink">实时活动</h3>
         </div>
         {hasActive ? (
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/5 px-2 py-1 text-caption-sm font-medium text-primary">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/5 px-2 py-1 text-caption-sm font-medium text-link">
             <span className="h-1.5 w-1.5 rounded-full bg-primary" aria-hidden="true" />
             LIVE
           </span>

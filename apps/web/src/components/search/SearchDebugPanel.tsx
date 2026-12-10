@@ -43,10 +43,10 @@ export function SearchDebugPanel({ payload }: SearchDebugPanelProps) {
   };
 
   return (
-    <div className="relative rounded-md border border-amber-400/50 bg-amber-50 dark:bg-amber-950/30 p-3 text-[11px] font-mono space-y-1.5 text-amber-900 dark:text-amber-200">
+    <div className="relative rounded-md border border-warning/40 bg-warning/10 dark:bg-amber-950/30 p-3 text-[11px] font-mono space-y-1.5 text-warning dark:text-amber-200">
       <button
         type="button"
-        className="absolute right-3 top-3 rounded border border-amber-400/70 bg-white/80 px-2 py-0.5 text-[10px] leading-none text-amber-900 hover:bg-white dark:bg-black/20 dark:text-amber-100 dark:hover:bg-black/30"
+        className="absolute right-3 top-3 rounded border border-amber-400/70 bg-canvas/80 px-2 py-0.5 text-[10px] leading-none text-warning hover:bg-canvas dark:bg-black/20 dark:text-amber-100 dark:hover:bg-black/30"
         onClick={handleCopyAll}
       >
         {copyStatus === "copied" ? "已复制" : copyStatus === "error" ? "复制失败" : "复制全部"}
@@ -54,7 +54,7 @@ export function SearchDebugPanel({ payload }: SearchDebugPanelProps) {
 
       <div className="font-semibold text-xs mb-1.5 pr-20">🔍 Search Debug</div>
 
-      <div className="rounded border border-amber-300/50 bg-white/60 dark:bg-black/20 px-2 py-1 text-[10px] space-y-0.5">
+      <div className="rounded border border-warning/30/50 bg-canvas/60 dark:bg-black/20 px-2 py-1 text-[10px] space-y-0.5">
         <div>query_plan.intent: {String(queryPlan.intent ?? payload.intent ?? "")}</div>
         <div>query_plan.exact_terms: {(queryPlan.exact_terms ?? payload.exact_terms ?? []).join(", ") || "—"}</div>
         <div>query_plan.expanded_terms: {(queryPlan.expanded_terms ?? payload.expanded_terms ?? []).join(", ") || "—"}</div>
@@ -119,7 +119,7 @@ export function SearchDebugPanel({ payload }: SearchDebugPanelProps) {
           <span><span className="opacity-60">语义查询:</span> {payload.semantic_query_text}</span>
         )}
         {(payload.exact_terms?.length ?? 0) > 0 && (
-          <span className="text-blue-700 dark:text-blue-300"><span className="opacity-60">精确词:</span> {payload.exact_terms.join(", ")}</span>
+          <span className="text-accent dark:text-blue-300"><span className="opacity-60">精确词:</span> {payload.exact_terms.join(", ")}</span>
         )}
         {(payload.expanded_terms?.length ?? 0) > 0 && (
           <span className="text-violet-700 dark:text-violet-300"><span className="opacity-60">近义词:</span> {payload.expanded_terms.join(", ")}</span>
@@ -133,7 +133,7 @@ export function SearchDebugPanel({ payload }: SearchDebugPanelProps) {
       </div>
 
       {payload.fallback_reason && (
-        <div className="text-red-600 dark:text-red-400">
+        <div className="text-danger dark:text-red-400">
           ⚠ Fallback: {payload.fallback_reason}
         </div>
       )}
@@ -203,7 +203,7 @@ export function SearchDebugPanel({ payload }: SearchDebugPanelProps) {
             <span>设置快照</span>
           </button>
           {showSettings && (
-            <div className="mt-1 space-y-0.5 text-[10px] pl-4 border-l border-amber-400/30">
+            <div className="mt-1 space-y-0.5 text-[10px] pl-4 border-l border-warning/30">
               <div>mode:{payload.settings_snapshot.default_mode} kw_k:{payload.settings_snapshot.keyword_top_k} vec_k:{payload.settings_snapshot.vector_top_k} rrf_k:{payload.settings_snapshot.rrf_k}</div>
               <div>kw_w:{payload.settings_snapshot.keyword_weight} vec_w:{payload.settings_snapshot.vector_weight} min_score:{payload.settings_snapshot.vector_min_score}</div>
               <div>vec_fields: {Object.entries(payload.settings_snapshot.vector_field_weights ?? {}).map(([k,v]) => `${k.replace('_embedding','')}:${(v as number).toFixed(2)}`).join(" ")}</div>

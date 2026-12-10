@@ -3,17 +3,20 @@ import { useEffect, useState } from "react";
 import { Link, Navigate } from "react-router-dom";
 import { api, type PersonFaceAssignment } from "@/api";
 import { OriginalPhotoLightbox } from "@/components/people/OriginalPhotoLightbox";
+import { personTint } from "@/components/people/PeopleHeader";
 import { usePeopleReviewPage } from "@/hooks/usePeopleReviewPage";
 
 function ReviewFaceImage({
   projectId,
   face,
+  preferOriginal = false,
 }: {
   projectId: number;
   face: PersonFaceAssignment["face_detection"];
+  preferOriginal?: boolean;
 }) {
   const [cropFailed, setCropFailed] = useState(false);
-  const showCrop = face.face_crop_path != null && !cropFailed;
+  const showCrop = !preferOriginal && face.face_crop_path != null && !cropFailed;
 
   return (
     <div className="relative w-full aspect-square rounded-md overflow-hidden border border-hairline bg-canvas mb-2">
@@ -37,9 +40,13 @@ function ReviewFaceImage({
           />
           <span
             className="absolute left-1 top-1 rounded bg-black/60 px-1 py-0.5 text-[10px] leading-none text-white"
-            title="人脸裁剪图缺失或加载失败，已回退到整图缩略图；可点击下方“查看原图”确认"
+            title={
+              preferOriginal
+                ? "正在显示整图缩略图"
+                : "人脸裁剪图缺失或加载失败，已回退到整图缩略图；可点击下方“查看原图”确认"
+            }
           >
-            {face.face_crop_path == null ? "crop 缺失" : "crop 加载失败"}
+            {preferOriginal ? "原图" : face.face_crop_path == null ? "crop 缺失" : "crop 加载失败"}
           </span>
         </>
       )}
@@ -82,10 +89,13 @@ export function PeopleReviewPage() {
   const [previewTarget, setPreviewTarget] = useState<{ photoId: number; faceId: number } | null>(
     null,
   );
+  const [showOriginal, setShowOriginal] = useState(false);
 
   const activeEntry =
     grouped.find(([personId]) => personId === activePersonId) ?? grouped[0] ?? null;
   const activePersonIdResolved = activeEntry?.[0] ?? null;
+  const activeGroupIndex = grouped.findIndex(([personId]) => personId === activePersonIdResolved);
+  const nextGroup = activeGroupIndex >= 0 ? grouped[activeGroupIndex + 1] ?? null : null;
   const activeItems = activeEntry?.[1] ?? [];
   const activeFaceIds = activeItems.map((item) => item.face_detection_id);
   const activeSelectedFaceIds =
@@ -187,9 +197,10 @@ export function PeopleReviewPage() {
     <main className="max-w-[1440px] mx-auto px-4 sm:px-6 py-6 space-y-5">
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div>
-          <h1 className="text-heading-md font-semibold text-ink">Review Pending</h1>
+          <h1 className="text-heading-md font-semibold text-ink">人脸审核</h1>
           <p className="text-body-sm text-mute mt-1">
-            项目 {currentProject?.id === selectedProjectId ? currentProject.name : `#${selectedProjectId}`} · 共 {reviewData?.total ?? 0} 条待确认
+            项目 {currentProject?.id === selectedProjectId ? currentProject.name : `#${selectedProjectId}`} ·{" "}
+            {selectedReviewPersonId != null ? "当前人物" : "全项目"}共 {reviewData?.total ?? 0} 条待确认人脸
             {selectedReviewPersonId != null &&
               ` · 只看 ${selectedReviewPersonName} (#${selectedReviewPersonId})`}
           </p>
@@ -207,7 +218,7 @@ export function PeopleReviewPage() {
                 to={`/projects/${selectedProjectId}/people/review`}
                 className="px-3 py-1.5 rounded-md border border-hairline text-body-sm text-ink hover:bg-surface-card"
               >
-                查看全部 review
+                查看全部待确认
               </Link>
             </>
           )}
@@ -221,17 +232,17 @@ export function PeopleReviewPage() {
       </div>
 
       {statusMessage && (
-        <div className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-caption-sm text-emerald-800">
+        <div className="rounded-md border border-success/30 bg-success/10 px-3 py-2 text-caption-sm text-success">
           {statusMessage}
         </div>
       )}
       {errorMessage && (
-        <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-caption-sm text-red-800">
+        <div className="rounded-md border border-danger/30 bg-danger/10 px-3 py-2 text-caption-sm text-danger">
           {errorMessage}
         </div>
       )}
 
-      <div className="flex items-center justify-between gap-3 bg-canvas border border-hairline rounded-xl p-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 bg-canvas border border-hairline rounded-xl p-3">
         <button
           type="button"
           className="px-3 py-1.5 rounded-md border border-hairline text-body-sm disabled:opacity-50"
@@ -249,6 +260,14 @@ export function PeopleReviewPage() {
         >
           {isFetching ? "加载中..." : "下一页"}
         </button>
+        <button
+          type="button"
+          onClick={() => setShowOriginal((value) => !value)}
+          aria-pressed={showOriginal}
+          className="px-3 py-1.5 rounded-md border border-hairline text-caption-sm text-ink hover:bg-secondary-bg"
+        >
+          {showOriginal ? "显示裁剪图" : "显示原图"}
+        </button>
       </div>
 
       {isLoading ? (
@@ -264,8 +283,8 @@ export function PeopleReviewPage() {
       ) : grouped.length === 0 ? (
         <div className="bg-canvas rounded-xl border border-hairline p-8 text-center text-mute">
           {selectedReviewPersonId == null
-            ? "当前没有 review_pending 人脸"
-            : "当前人物没有 review_pending 人脸"}
+            ? "当前没有待确认人脸"
+            : "当前人物没有待确认人脸"}
         </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_340px] gap-4 h-[calc(100vh-220px)] min-h-[520px] overflow-hidden">
@@ -287,14 +306,26 @@ export function PeopleReviewPage() {
                     <button
                       type="button"
                       onClick={() => setActivePersonId(personId)}
-                      className="min-w-0 text-left"
+                      className="flex min-w-0 items-start gap-3 text-left"
                     >
-                      <h2 className="text-body-sm font-semibold text-ink">
-                        人物 #{personId} · {personName}
-                      </h2>
-                      <p className="text-caption-sm text-mute mt-1">
-                        当前页待确认 {items.length} 张，点击卡片设为右侧操作目标；勾选后仅处理已选人脸。
-                      </p>
+                      <span
+                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-body-sm font-semibold"
+                        style={{
+                          background: personTint(personId).bg,
+                          color: personTint(personId).ink,
+                        }}
+                        aria-hidden="true"
+                      >
+                        {personName.slice(0, 1)}
+                      </span>
+                      <span className="min-w-0">
+                        <h2 className="text-body-sm font-semibold text-ink">
+                          人物 #{personId} · {personName}
+                        </h2>
+                        <p className="text-caption-sm text-mute mt-1">
+                          当前页待确认 {items.length} 张，点击卡片设为右侧操作目标；勾选后仅处理已选人脸。
+                        </p>
+                      </span>
                     </button>
                     <div className="flex items-center gap-2 flex-wrap justify-end">
                       {selectedFaceIds.length > 0 && (
@@ -303,7 +334,7 @@ export function PeopleReviewPage() {
                         </span>
                       )}
                       {selected && (
-                        <span className="px-2 py-0.5 rounded-full bg-primary/10 text-caption-sm text-primary">
+                        <span className="px-2 py-0.5 rounded-full bg-primary/10 text-caption-sm text-link">
                           当前目标
                         </span>
                       )}
@@ -334,10 +365,11 @@ export function PeopleReviewPage() {
                             <ReviewFaceImage
                               projectId={selectedProjectId}
                               face={assignment.face_detection}
+                              preferOriginal={showOriginal}
                             />
                             <div className="flex items-center justify-between gap-2 text-[11px] text-mute">
                               <span>face #{assignment.face_detection_id}</span>
-                              {faceSelected && <span className="text-primary">已选</span>}
+                              {faceSelected && <span className="text-link">已选</span>}
                               {assignment.similarity_score != null && (
                                 <span>{Math.round(assignment.similarity_score * 100)}%</span>
                               )}
@@ -395,18 +427,18 @@ export function PeopleReviewPage() {
                       onClick={() => archivePerson(personId)}
                       className="px-2.5 py-1 rounded-md border border-hairline text-caption-sm text-ink hover:bg-surface-card"
                     >
-                      archive
+                      归档人物
                     </button>
                     <button
                       type="button"
                       disabled={actionBusy}
                       onClick={() => {
-                        if (!window.confirm("删除人物前，请确保没有 active assignment。确认继续？")) return;
+                        if (!window.confirm("删除人物前，请确保该人物没有有效的人脸归属。确认继续？")) return;
                         deletePerson(personId);
                       }}
-                      className="px-2.5 py-1 rounded-md border border-red-200 text-caption-sm text-red-700 hover:bg-red-50 disabled:opacity-50"
+                      className="px-2.5 py-1 rounded-md border border-danger/30 text-caption-sm text-danger hover:bg-danger/10 disabled:opacity-50"
                     >
-                      delete
+                      删除人物
                     </button>
                   </div>
                 </article>
@@ -430,6 +462,15 @@ export function PeopleReviewPage() {
                       当前目标 {activeItems.length} 张待确认人脸。
                     </p>
                     <p className="text-caption-sm text-mute mt-1">{activeSelectionLabel}</p>
+                    {nextGroup && (
+                      <button
+                        type="button"
+                        onClick={() => setActivePersonId(nextGroup[0])}
+                        className="mt-2 w-full rounded-md border border-hairline px-2.5 py-1.5 text-caption-sm text-ink hover:bg-surface-card"
+                      >
+                        下一组：{peopleById.get(nextGroup[0]) ?? "未命名"}（{nextGroup[1].length} 张）
+                      </button>
+                    )}
                   </>
                 )}
               </div>
@@ -441,7 +482,7 @@ export function PeopleReviewPage() {
                       type="button"
                       disabled={actionBusy || activeActionFaceIds.length === 0}
                       onClick={() => batchConfirmReview(activePersonIdResolved, activeActionFaceIds)}
-                      className="px-2.5 py-2 rounded-md border border-emerald-200 bg-emerald-50 text-caption-sm text-emerald-800 hover:bg-emerald-100 disabled:opacity-50"
+                      className="px-2.5 py-2 rounded-md border border-success/30 bg-success/10 text-caption-sm text-success hover:bg-success/20 disabled:opacity-50"
                     >
                       {activeSelectedFaceIds.length > 0
                         ? `确认已选 (${activeSelectedFaceIds.length})`
@@ -451,7 +492,7 @@ export function PeopleReviewPage() {
                       type="button"
                       disabled={actionBusy || activeActionFaceIds.length === 0}
                       onClick={() => batchRejectReview(activePersonIdResolved, activeActionFaceIds)}
-                      className="px-2.5 py-2 rounded-md border border-red-200 bg-red-50 text-caption-sm text-red-800 hover:bg-red-100 disabled:opacity-50"
+                      className="px-2.5 py-2 rounded-md border border-danger/30 bg-danger/10 text-caption-sm text-danger hover:bg-danger/20 disabled:opacity-50"
                     >
                       {activeSelectedFaceIds.length > 0
                         ? `排除已选 (${activeSelectedFaceIds.length})`

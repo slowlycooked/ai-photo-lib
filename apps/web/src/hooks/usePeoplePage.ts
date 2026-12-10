@@ -139,11 +139,14 @@ export function usePeoplePage() {
   );
   const managedPeople = useMemo(
     () =>
-      people.filter(
-        (item) =>
-          !manualArchivedPersonIds.has(item.id) &&
-          (!isArchivedPerson(item) || manualManagedPersonIds.has(item.id)),
-      ),
+      people
+        .filter(
+          (item) =>
+            !manualArchivedPersonIds.has(item.id) &&
+            (!isArchivedPerson(item) || manualManagedPersonIds.has(item.id)),
+        )
+        // Named people first; Array.sort is stable, so the API order holds within each group.
+        .sort((a, b) => Number(b.is_named) - Number(a.is_named)),
     [manualArchivedPersonIds, manualManagedPersonIds, people],
   );
   const managedPersonIds = useMemo(

@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { FolderSearch, ImageOff, Loader2, LocateFixed } from "lucide-react";
+import { FolderSearch, Grid3X3, ImageOff, LayoutGrid, Loader2, LocateFixed } from "lucide-react";
 import { usePhotos } from "@/hooks/usePhotos";
 import { useInfiniteScrollSentinel } from "@/hooks/useInfiniteScrollSentinel";
-import { MasonryGrid } from "./MasonryGrid";
+import { MasonryGrid, type MasonryDensity } from "./MasonryGrid";
 import { PhotoCard } from "./PhotoCard";
 import { TimelineRail } from "./TimelineRail";
 import { api } from "@/api";
@@ -11,6 +11,12 @@ import { queryKeys } from "@/api/queryKeys";
 import type { Photo, FolderScope } from "@/api";
 import { useAuth } from "@/contexts/AuthContext";
 import { canManageProjects } from "@/lib/permissions";
+
+const PhotoDetailModal = lazy(() =>
+  import("./photo-card/PhotoDetailModal").then((module) => ({
+    default: module.PhotoDetailModal,
+  })),
+);
 
 interface TimelineGridProps {
   projectId?: number | null;
@@ -71,8 +77,9 @@ export function TimelineGrid({
   const [dateFrom, setDateFrom] = useState<string | null>(null);
   const [dateTo, setDateTo] = useState<string | null>(null);
   const [activeKey, setActiveKey] = useState<string | null>(null);
+  const [density, setDensity] = useState<MasonryDensity>("comfortable");
   const [selectedPhotoIds, setSelectedPhotoIds] = useState<number[]>([]);
-  const [deleteOriginalInBatch, setDeleteOriginalInBatch] = useState(true);
+  const [detailPhoto, setDetailPhoto] = useState<Photo | null>(null);
   const [batchMessage, setBatchMessage] = useState<string | null>(null);
   const queryClient = useQueryClient();
 
@@ -123,13 +130,13 @@ export function TimelineGrid({
   }, [projectId, folderId, folderScope, dateFrom, dateTo]);
 
   const batchDeleteMutation = useMutation({
-    mutationFn: () => {
+    mutationFn: (queueOriginal: boolean) => {
       if (projectId == null) {
         throw new Error("未选择项目");
       }
       return api.projectPhotos.batchDeleteRecords(projectId, {
         photo_ids: selectedPhotoIds,
-        delete_original: deleteOriginalInBatch,
+        delete_original: queueOriginal,
       });
     },
     onSuccess: (result) => {
@@ -148,6 +155,9 @@ export function TimelineGrid({
   });
 
   const selectedCount = selectedPhotoIds.length;
+  const detailIndex = detailPhoto ? allPhotos.findIndex((photo) => photo.id === detailPhoto.id) : -1;
+  const hasPrevPhoto = detailIndex > 0;
+  const hasNextPhoto = detailIndex >= 0 && detailIndex < allPhotos.length - 1;
   const allLoadedIds = allPhotos.map((photo) => photo.id);
   const allLoadedSelected = allLoadedIds.length > 0 && allLoadedIds.every((id) => selectedIds.has(id));
 
@@ -167,6 +177,8 @@ export function TimelineGrid({
   const handlePhotoDeleted = useCallback((photoId: number) => {
     setSelectedPhotoIds((prev) => prev.filter((id) => id !== photoId));
   }, []);
+
+  const closeDetail = useCallback(() => setDetailPhoto(null), []);
 
   const toggleSelectByPhotoIds = (photoIds: number[]) => {
     if (photoIds.length === 0) {
@@ -209,20 +221,20 @@ export function TimelineGrid({
     setSelectedPhotoIds([]);
   };
 
-  const handleBatchDelete = () => {
+  const handleBatchDelete = (queueOriginal: boolean) => {
     if (!canDeletePhoto) {
       return;
     }
     if (selectedCount === 0 || batchDeleteMutation.isPending) {
       return;
     }
-    const actionText = deleteOriginalInBatch
-      ? `删除 ${selectedCount} 张照片的库记录和缩略图，并把原图写入 NAS 垃圾箱清单`
-      : `删除 ${selectedCount} 张照片的库记录和缩略图`;
-    if (!window.confirm(`确认${actionText}吗？此操作不可恢复。`)) {
+    const actionText = queueOriginal
+      ? `移除 ${selectedCount} 张照片的库记录和缩略图，并把原图写入 NAS 垃圾箱清单（原图不会被直接删除）`
+      : `移除 ${selectedCount} 张照片的库记录和缩略图（原图保留）`;
+    if (!window.confirm(`确认${actionText}吗？`)) {
       return;
     }
-    batchDeleteMutation.mutate();
+    batchDeleteMutation.mutate(queueOriginal);
   };
 
   const handleMonthSelect = (key: string, from: string, to: string) => {
@@ -257,7 +269,7 @@ export function TimelineGrid({
           <p className="text-heading-md font-semibold text-ink">原文件夹中没有其他照片</p>
           <p className="mt-1 text-body-sm text-mute">目标照片已移出图库，附近没有可显示的内容</p>
         </div>
-        <button type="button" onClick={onClearTarget} className="text-body-sm font-semibold text-primary hover:text-primary-pressed">
+        <button type="button" onClick={onClearTarget} className="text-body-sm font-semibold text-link hover:text-link-pressed">
           返回文件夹顶部
         </button>
       </div>
@@ -285,7 +297,7 @@ export function TimelineGrid({
         {targetPhotoId != null && (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-primary/30 bg-primary/5 px-4 py-3">
             <div className="flex min-w-0 items-center gap-3">
-              <LocateFixed className="h-5 w-5 shrink-0 text-primary" />
+              <LocateFixed className="h-5 w-5 shrink-0 text-link" />
               <div className="min-w-0">
                 <p className="text-body-sm font-semibold text-ink">
                   {targetAvailable === false
@@ -302,7 +314,7 @@ export function TimelineGrid({
             <button
               type="button"
               onClick={onClearTarget}
-              className="shrink-0 text-caption-sm font-semibold text-primary hover:text-primary-pressed"
+              className="shrink-0 text-caption-sm font-semibold text-link hover:text-link-pressed"
             >
               从文件夹顶部查看
             </button>
@@ -316,7 +328,7 @@ export function TimelineGrid({
             <button
               type="button"
               onClick={toggleSelectAllLoaded}
-              className="text-caption-sm text-primary hover:text-primary-pressed"
+              className="text-caption-sm text-link hover:text-link-pressed"
             >
               {allLoadedSelected ? "取消当前页全选" : "勾选当前页全部"}
             </button>
@@ -325,7 +337,7 @@ export function TimelineGrid({
             <button
               type="button"
               onClick={clearSelected}
-              className="text-caption-sm text-primary hover:text-primary-pressed"
+              className="text-caption-sm text-link hover:text-link-pressed"
             >
               清空已选（{selectedCount}）
             </button>
@@ -337,36 +349,86 @@ export function TimelineGrid({
                 setDateFrom(null);
                 setDateTo(null);
               }}
-              className="text-caption-sm text-primary hover:text-primary-pressed"
+              className="text-caption-sm text-link hover:text-link-pressed"
             >
               × 清除月份筛选
             </button>
           )}
+          <div className="ml-auto flex items-center gap-0.5" role="group" aria-label="网格密度">
+            <button
+              type="button"
+              onClick={() => setDensity("comfortable")}
+              aria-pressed={density === "comfortable"}
+              aria-label="大图网格"
+              title="大图网格"
+              className={[
+                "flex h-8 w-8 items-center justify-center rounded-sm transition-colors",
+                density === "comfortable"
+                  ? "bg-secondary-bg text-ink"
+                  : "text-mute hover:bg-secondary-bg/60 hover:text-ink",
+              ].join(" ")}
+            >
+              <LayoutGrid className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setDensity("compact")}
+              aria-pressed={density === "compact"}
+              aria-label="紧凑网格"
+              title="紧凑网格"
+              className={[
+                "flex h-8 w-8 items-center justify-center rounded-sm transition-colors",
+                density === "compact"
+                  ? "bg-secondary-bg text-ink"
+                  : "text-mute hover:bg-secondary-bg/60 hover:text-ink",
+              ].join(" ")}
+            >
+              <Grid3X3 className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
+            </button>
+          </div>
         </div>
 
         {canDeletePhoto && selectedCount > 0 && (
-          <div className="fixed left-4 lg:left-[244px] top-16 z-30 w-[min(24rem,calc(100vw-2rem))] rounded-md border border-danger/30 bg-danger/10 p-3 shadow-lg backdrop-blur-sm">
+          <div className="fixed left-4 right-4 lg:left-[244px] lg:right-auto top-16 z-30 rounded-md border border-hairline bg-canvas p-3 shadow-lg lg:w-[min(28rem,calc(100vw-2rem))]">
             <div className="flex flex-wrap items-center gap-3">
-              <span className="text-body-sm text-ink">已勾选 {selectedCount} 张</span>
-              <label className="flex items-center gap-2 text-caption-sm text-ink">
-                <input
-                  type="checkbox"
-                  checked={deleteOriginalInBatch}
-                  onChange={(e) => setDeleteOriginalInBatch(e.target.checked)}
-                  className="h-4 w-4"
-                />
-                写入 NAS 垃圾箱清单
-              </label>
+              <span className="text-body-sm text-ink">已选 {selectedCount} 张</span>
               <button
                 type="button"
-                onClick={handleBatchDelete}
-                disabled={selectedCount === 0 || batchDeleteMutation.isPending}
-                className="inline-flex items-center gap-2 rounded-md border border-danger/40 px-3 py-1.5 text-body-sm text-danger hover:bg-danger/10 disabled:opacity-60"
+                onClick={clearSelected}
+                className="text-caption-sm text-mute hover:text-ink"
               >
-                {batchDeleteMutation.isPending && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                批量删除已选
+                清空选择
               </button>
+              <details className="relative ml-auto">
+                <summary className="inline-flex h-8 cursor-pointer list-none items-center gap-1.5 rounded-sm border border-hairline px-2.5 text-caption-md font-medium text-ink hover:bg-secondary-bg [&::-webkit-details-marker]:hidden">
+                  更多操作
+                </summary>
+                <div className="absolute right-0 z-10 mt-1 w-64 space-y-1 rounded-md border border-hairline bg-canvas p-2 shadow-lg">
+                  <button
+                    type="button"
+                    onClick={() => handleBatchDelete(false)}
+                    disabled={batchDeleteMutation.isPending}
+                    className="inline-flex w-full items-center gap-1.5 rounded-sm px-2 py-1.5 text-left text-caption-md text-ink hover:bg-surface-card disabled:opacity-60"
+                  >
+                    移除所选库记录
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleBatchDelete(true)}
+                    disabled={batchDeleteMutation.isPending}
+                    className="inline-flex w-full items-center gap-1.5 rounded-sm px-2 py-1.5 text-left text-caption-md text-danger hover:bg-danger/10 disabled:opacity-60"
+                  >
+                    移除并提交 NAS 垃圾箱清单
+                  </button>
+                </div>
+              </details>
             </div>
+            {batchDeleteMutation.isPending && (
+              <p className="mt-2 flex items-center gap-1.5 text-caption-sm text-mute" role="status">
+                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                正在移除…
+              </p>
+            )}
           </div>
         )}
 
@@ -387,19 +449,19 @@ export function TimelineGrid({
                 groupPhotoIds.length > 0 && groupPhotoIds.every((id) => selectedIds.has(id));
 
               return (
-                <div className="mb-3 flex flex-wrap items-center gap-2">
+                <div className="sticky top-0 z-10 -mx-1 mb-3 flex flex-wrap items-center gap-2 bg-canvas/95 px-1 py-1 backdrop-blur">
                   {canDeletePhoto ? (
                     <button
                       type="button"
                       onClick={() => toggleSelectByPhotoIds(groupPhotoIds)}
-                      className="text-heading-md font-semibold text-ink hover:text-primary-pressed"
+                      className="text-heading-md font-semibold text-ink hover:text-link-pressed"
                       title={groupAllSelected ? "取消该日期全选" : "全选该日期"}
                     >
                       {formatGroupLabel(key)}
                       <span className="ml-2 text-body-sm font-normal text-mute">
                         {photos.length} 张
                       </span>
-                      <span className="ml-2 text-caption-sm text-primary">
+                      <span className="ml-2 text-caption-sm text-link">
                         {groupAllSelected ? "取消全选" : "全选"}
                       </span>
                     </button>
@@ -418,6 +480,7 @@ export function TimelineGrid({
               items={photos}
               getKey={(photo) => photo.id}
               getItemHeight={getPhotoHeight}
+              density={density}
               renderItem={(photo) => (
                 <PhotoCard
                   photo={photo}
@@ -425,7 +488,7 @@ export function TimelineGrid({
                   selectMode={canDeletePhoto}
                   selected={selectedIds.has(photo.id)}
                   onToggleSelect={togglePhotoSelection}
-                  onDeleted={handlePhotoDeleted}
+                  onOpen={setDetailPhoto}
                   highlighted={photo.id === targetPhotoId && targetAvailable !== false}
                 />
               )}
@@ -451,6 +514,33 @@ export function TimelineGrid({
           activeKey={activeKey}
           onSelect={handleMonthSelect}
         />
+      )}
+
+      {detailPhoto && (
+        <Suspense
+          fallback={
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 text-white">
+              <span className="text-body-sm">正在加载照片详情…</span>
+            </div>
+          }
+        >
+          <PhotoDetailModal
+            photo={detailPhoto}
+            onClose={closeDetail}
+            onDeleted={(photoId) => {
+              handlePhotoDeleted(photoId);
+              setDetailPhoto(null);
+            }}
+            onPrev={
+              hasPrevPhoto ? () => setDetailPhoto(allPhotos[detailIndex - 1]) : undefined
+            }
+            onNext={
+              hasNextPhoto ? () => setDetailPhoto(allPhotos[detailIndex + 1]) : undefined
+            }
+            hasPrev={hasPrevPhoto}
+            hasNext={hasNextPhoto}
+          />
+        </Suspense>
       )}
     </div>
   );

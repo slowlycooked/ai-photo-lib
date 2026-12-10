@@ -52,8 +52,8 @@ const DELETE_REQUEST_STATUSES = new Set([...DELETE_APPROVAL_STATUSES, "delete_qu
 const PAGE_SIZE = 24;
 
 const STATUS_OPTIONS = [
-  { value: PENDING_STATUSES, label: "待处理" },
-  { value: "delete_queued,quarantined", label: "已提交删除" },
+  { value: PENDING_STATUSES, label: "待审核" },
+  { value: "delete_queued,quarantined", label: "已提交处理" },
   { value: "kept,restored", label: "已保留" },
   { value: "analysis_failed,queue_failed,move_failed,restore_conflict,restore_failed", label: "异常" },
 ] as const;
@@ -478,7 +478,7 @@ export function PhotoQuarantinePage() {
             <Trash2 className="h-5 w-5" aria-hidden="true" />
           </span>
           <div className="min-w-0">
-            <h1 className="text-heading-lg font-semibold text-ink">待删除图片审核</h1>
+            <h1 className="text-heading-lg font-semibold text-ink">清理审核</h1>
             <p className="mt-1 max-w-3xl text-body-sm text-mute">集中复核 AI 标记的低质量及敏感照片与重复视频；视频仅按内容哈希排查重复，不做内容审核。</p>
             <p className="mt-2 flex max-w-3xl items-start gap-2 rounded-md bg-warning/10 px-3 py-2 text-caption-sm text-secondary">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
@@ -493,7 +493,7 @@ export function PhotoQuarantinePage() {
               checked={retryFailedOnStart}
               onChange={(event) => setRetryFailedOnStart(event.target.checked)}
               disabled={!canManage || scanControlOnRight}
-              className="h-4 w-4 rounded border-hairline text-primary focus:ring-focus-outer disabled:opacity-40"
+              className="h-4 w-4 rounded border-hairline text-link focus:ring-focus-outer disabled:opacity-40"
             />
             重新扫描失败项
           </label>
@@ -508,7 +508,7 @@ export function PhotoQuarantinePage() {
               : analysisActive
                 ? "取消待删除图片扫描"
                 : "启动待删除图片扫描"}
-            className={`inline-flex min-h-11 min-w-32 items-center justify-center gap-2 rounded-md px-4 text-btn-sm font-semibold text-white transition-colors disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-outer ${analysisActive ? "bg-danger hover:bg-danger/90" : "bg-primary hover:bg-primary/90"}`}
+            className={`inline-flex min-h-11 min-w-32 items-center justify-center gap-2 rounded-md px-4 text-btn-sm font-semibold text-canvas transition-colors disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-outer ${analysisActive ? "bg-danger hover:bg-danger/90" : "bg-primary hover:bg-primary/90"}`}
           >
             {scanControlPending
               ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />
@@ -531,7 +531,7 @@ export function PhotoQuarantinePage() {
         <section className="space-y-4 rounded-lg border border-hairline bg-canvas p-4 sm:p-5" aria-labelledby="analysis-progress-title">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
-              <span className={`grid h-9 w-9 place-items-center rounded-md ${analysisActive ? "bg-primary/10 text-primary" : "bg-success/10 text-success"}`}>
+              <span className={`grid h-9 w-9 place-items-center rounded-md ${analysisActive ? "bg-primary/10 text-link" : "bg-success/10 text-success"}`}>
                 {analysisActive ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <CheckCircle2 className="h-4 w-4" aria-hidden="true" />}
               </span>
               <div>
@@ -589,7 +589,7 @@ export function PhotoQuarantinePage() {
       <details className="group rounded-lg border border-hairline bg-canvas">
         <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 rounded-lg px-4 py-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-outer sm:px-5 [&::-webkit-details-marker]:hidden">
           <span className="flex min-w-0 items-center gap-3">
-            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-md bg-primary/5 text-primary"><BarChart3 className="h-4 w-4" aria-hidden="true" /></span>
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-md bg-primary/5 text-link"><BarChart3 className="h-4 w-4" aria-hidden="true" /></span>
             <span className="min-w-0">
               <span className="block text-body-sm font-semibold text-ink">校准报告</span>
               <span className="block truncate text-caption-sm text-mute">{calibration ? `已标注 ${calibration.labeled_total}/${calibration.target_sample_size} · 误删风险 ${calibration.false_positive}` : "人工标注质量与自动移动门槛"}</span>
@@ -649,7 +649,7 @@ export function PhotoQuarantinePage() {
       <details className="group rounded-lg border border-hairline bg-canvas">
         <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 rounded-lg px-4 py-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-outer sm:px-5 [&::-webkit-details-marker]:hidden">
           <span className="flex min-w-0 items-center gap-3">
-            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-md bg-primary/5 text-primary"><ShieldCheck className="h-4 w-4" aria-hidden="true" /></span>
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-md bg-primary/5 text-link"><ShieldCheck className="h-4 w-4" aria-hidden="true" /></span>
             <span className="min-w-0">
               <span className="block text-body-sm font-semibold text-ink">夜间跑批设置</span>
               <span className="block truncate text-caption-sm text-mute">{form ? `${String(form.start_hour).padStart(2, "0")}:00–${String(form.end_hour).padStart(2, "0")}:00 · ${form.enabled ? "已启用" : "未启用"}` : "运行时间、模型与保留策略"}</span>
@@ -694,7 +694,7 @@ export function PhotoQuarantinePage() {
         <div className="rounded-lg border border-hairline bg-canvas p-4 sm:p-5">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="flex items-start gap-3">
-              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-md bg-primary/5 text-primary"><ImageIcon className="h-4 w-4" aria-hidden="true" /></span>
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-md bg-primary/5 text-link"><ImageIcon className="h-4 w-4" aria-hidden="true" /></span>
               <div>
                 <h2 id="review-queue-title" className="text-heading-md font-semibold text-ink">审核队列</h2>
                 <p className="mt-0.5 text-caption-sm text-mute">当前筛选 <span>共 {itemsQuery.data?.total ?? 0} 项</span></p>
@@ -737,8 +737,8 @@ export function PhotoQuarantinePage() {
               <button type="button" onClick={toggleSelectCurrentPage} aria-pressed={allOnPageSelected} className="min-h-11 rounded-md border border-hairline px-3 text-btn-sm font-medium text-secondary hover:bg-surface-soft hover:text-ink">{allOnPageSelected ? "取消全选" : `全选当前页（${batchSelectableItems.length}）`}</button>
               {selectedOnPageCount > 0 && <span className="px-1 text-caption-sm font-medium text-ink">已选 {selectedOnPageCount} 张</span>}
               {keepSelected.length > 0 && <button type="button" onClick={() => batchMutation.mutate({ action: "KEEP", ids: keepSelected.map((item) => item.id) })} disabled={batchMutation.isPending} className="min-h-11 rounded-md border border-hairline px-3 text-btn-sm font-medium hover:bg-surface-soft disabled:opacity-50">批量保留（{keepSelected.length}）</button>}
-              {retryAnalysisSelected.length > 0 && <button type="button" onClick={() => batchMutation.mutate({ action: "RETRY_ANALYSIS", ids: retryAnalysisSelected.map((item) => item.id) })} disabled={batchMutation.isPending} className="min-h-11 rounded-md border border-primary px-3 text-btn-sm font-medium text-primary hover:bg-primary/5 disabled:opacity-50">批量重新识别（{retryAnalysisSelected.length}）</button>}
-              {deleteRequestSelected.length > 0 && <button type="button" onClick={() => { if (window.confirm(`${retryingQueuedOnly ? "将重新写入" : "将批准删除并写入"} ${deleteRequestSelected.length} 张照片的 NAS 后台删除清单。应用不会直接移动或删除原片；后台处理前可随时撤销。继续？`)) batchMutation.mutate({ action: "REQUEST_DELETE", ids: deleteRequestSelected.map((item) => item.id) }); }} disabled={batchMutation.isPending} className="min-h-11 rounded-md bg-danger px-3 text-btn-sm font-semibold text-white hover:bg-danger/90 disabled:opacity-50">{retryingQueuedOnly ? "批量重写删除清单" : "批量提交删除"}（{deleteRequestSelected.length}）</button>}
+              {retryAnalysisSelected.length > 0 && <button type="button" onClick={() => batchMutation.mutate({ action: "RETRY_ANALYSIS", ids: retryAnalysisSelected.map((item) => item.id) })} disabled={batchMutation.isPending} className="min-h-11 rounded-md border border-primary px-3 text-btn-sm font-medium text-link hover:bg-primary/5 disabled:opacity-50">批量重新识别（{retryAnalysisSelected.length}）</button>}
+              {deleteRequestSelected.length > 0 && <button type="button" onClick={() => { if (window.confirm(`${retryingQueuedOnly ? "将重新写入" : "将批准删除并写入"} ${deleteRequestSelected.length} 张照片的 NAS 后台删除清单。应用不会直接移动或删除原片；后台处理前可随时撤销。继续？`)) batchMutation.mutate({ action: "REQUEST_DELETE", ids: deleteRequestSelected.map((item) => item.id) }); }} disabled={batchMutation.isPending} className="min-h-11 rounded-md bg-danger px-3 text-btn-sm font-semibold text-canvas hover:bg-danger/90 disabled:opacity-50">{retryingQueuedOnly ? "批量重写删除清单" : "批量提交删除"}（{deleteRequestSelected.length}）</button>}
               {undoDeleteSelected.length > 0 && <button type="button" onClick={() => { if (window.confirm(`将撤销 ${undoDeleteSelected.length} 张照片的删除请求：从 NAS 后台清单移除条目并恢复照片状态。已被后台批处理提取的请求无法撤销。继续？`)) batchMutation.mutate({ action: "UNDO_DELETE", ids: undoDeleteSelected.map((item) => item.id) }); }} disabled={batchMutation.isPending} className="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-hairline px-3 text-btn-sm font-medium text-secondary hover:bg-surface-soft hover:text-ink disabled:opacity-50"><Undo2 className="h-4 w-4" aria-hidden="true" />批量撤销删除（{undoDeleteSelected.length}）</button>}
               {restorableSelected.length > 0 && <button type="button" onClick={() => batchMutation.mutate({ action: "RESTORE", ids: restorableSelected.map((item) => item.id) })} disabled={batchMutation.isPending} className="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-hairline px-3 text-btn-sm font-medium hover:bg-surface-soft disabled:opacity-50"><ArchiveRestore className="h-4 w-4" aria-hidden="true" />批量放回（{restorableSelected.length}）</button>}
             </div>
@@ -748,7 +748,16 @@ export function PhotoQuarantinePage() {
         {itemsQuery.isLoading ? (
           <div className="flex items-center gap-2 py-12 justify-center text-mute"><Loader2 className="w-5 h-5 animate-spin" />加载审核项…</div>
         ) : items.length === 0 ? (
-          <div className="rounded-lg border border-hairline bg-canvas py-14 text-center text-mute">当前筛选条件下没有图片。</div>
+          <div className="rounded-lg border border-hairline bg-canvas py-14 text-center">
+            <p className="text-body-sm text-ink">
+              {statusFilter === PENDING_STATUSES ? "当前没有待审核照片" : "当前筛选条件下没有图片"}
+            </p>
+            <p className="mt-1 text-caption-sm text-mute">
+              {latestTask
+                ? `最近一次扫描：${latestTask.status}`
+                : "启动一次扫描后，AI 标记的候选会出现在这里。"}
+            </p>
+          </div>
         ) : (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {items.map((item) => (
@@ -756,7 +765,7 @@ export function PhotoQuarantinePage() {
                 <div className="relative aspect-[4/3] bg-surface-soft">
                   <img src={`${BASE}/projects/${selectedProjectId}/photo-quarantine/items/${item.id}/thumbnail`} alt="待删除候选图片" className={`h-full w-full object-contain transition ${item.status === "delete_queued" ? "grayscale opacity-45" : ""}`} loading="lazy" />
                   {item.status === "delete_queued" && <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/45 text-white" aria-label="已提交删除，等待后台处理"><Trash2 className="mb-2 h-7 w-7" aria-hidden="true" /><span className="text-body-sm font-semibold">已提交删除</span><span className="mt-1 text-caption-sm">等待 NAS 后台处理，处理前可撤销</span></div>}
-                  {canManage && (KEEP_STATUSES.has(item.status) || DELETE_REQUEST_STATUSES.has(item.status) || RESTORABLE_STATUSES.has(item.status)) && <label className="absolute left-2 top-2 grid h-11 w-11 cursor-pointer place-items-center rounded-md bg-black/55"><span className="sr-only">选择审核项</span><input type="checkbox" className="h-5 w-5 rounded border-white text-primary focus:ring-focus-outer" aria-label="选择审核项" checked={selectedIds.has(item.id)} onChange={(event) => setSelectedIds((current) => { const next = new Set(current); event.target.checked ? next.add(item.id) : next.delete(item.id); return next; })} /></label>}
+                  {canManage && (KEEP_STATUSES.has(item.status) || DELETE_REQUEST_STATUSES.has(item.status) || RESTORABLE_STATUSES.has(item.status)) && <label className="absolute left-2 top-2 grid h-11 w-11 cursor-pointer place-items-center rounded-md bg-black/55"><span className="sr-only">选择审核项</span><input type="checkbox" className="h-5 w-5 rounded border-white text-link focus:ring-focus-outer" aria-label="选择审核项" checked={selectedIds.has(item.id)} onChange={(event) => setSelectedIds((current) => { const next = new Set(current); event.target.checked ? next.add(item.id) : next.delete(item.id); return next; })} /></label>}
                   <span className="absolute right-2 top-2 rounded-full bg-black/70 px-2.5 py-1 text-[11px] font-medium text-white">{STATUS_LABELS[item.status] ?? item.status}</span>
                 </div>
                 <div className="space-y-3 p-4">
@@ -778,7 +787,7 @@ export function PhotoQuarantinePage() {
                     <summary className="flex min-h-7 cursor-pointer list-none items-center justify-between text-secondary [&::-webkit-details-marker]:hidden">文件信息<ChevronDown className="h-3.5 w-3.5 transition-transform group-open:rotate-180" aria-hidden="true" /></summary>
                     <div className="mt-2 space-y-1 border-t border-hairline pt-2 text-mute">
                       <p>模型：{item.model_name}</p>
-                      {item.human_label && <p className="font-medium text-primary">人工标签：{item.human_label === "KEEP" ? "应保留" : "垃圾"}{item.human_labeled_by ? ` · ${item.human_labeled_by}` : ""}</p>}
+                      {item.human_label && <p className="font-medium text-link">人工标签：{item.human_label === "KEEP" ? "应保留" : "垃圾"}{item.human_labeled_by ? ` · ${item.human_labeled_by}` : ""}</p>}
                       {item.last_error && <p className="break-all text-danger">{item.last_error}</p>}
                       <p className="break-all" title={item.original_path}>{item.original_path}</p>
                     </div>
@@ -786,16 +795,16 @@ export function PhotoQuarantinePage() {
                   <Link
                     to={`/photos?photo_id=${item.photo_id}`}
                     aria-label={`查看照片 ${item.photo_id} 的原文件夹`}
-                    className="inline-flex min-h-11 items-center gap-1.5 text-caption-sm font-semibold text-primary hover:text-primary-pressed"
+                    className="inline-flex min-h-11 items-center gap-1.5 text-caption-sm font-semibold text-link hover:text-link-pressed"
                   >
                     <FolderSearch className="h-3.5 w-3.5" aria-hidden="true" />查看原文件夹
                   </Link>
                   {canManage && (
                     <div className="flex flex-wrap gap-2">
-                      {DELETE_APPROVAL_STATUSES.has(item.status) && <button type="button" onClick={() => { if (window.confirm("将批准删除此照片，并写入 NAS 后台删除清单。应用不会直接移动或删除原片；后台处理前可随时撤销。继续？")) itemMutation.mutate({ item, action: "requestDelete" }); }} disabled={itemMutation.isPending} className="min-h-11 rounded-md bg-danger px-3 text-btn-sm font-semibold text-white hover:bg-danger/90 disabled:opacity-50">{item.status === "queue_failed" ? "重试提交删除" : "提交删除"}</button>}
-                      {item.status === "analysis_failed" && <button type="button" onClick={() => batchMutation.mutate({ action: "RETRY_ANALYSIS", ids: [item.id] })} disabled={batchMutation.isPending} className="min-h-11 rounded-md border border-primary px-3 text-btn-sm font-medium text-primary hover:bg-primary/5 disabled:opacity-50">重新识别</button>}
+                      {DELETE_APPROVAL_STATUSES.has(item.status) && <button type="button" onClick={() => { if (window.confirm("将批准删除此照片，并写入 NAS 后台删除清单。应用不会直接移动或删除原片；后台处理前可随时撤销。继续？")) itemMutation.mutate({ item, action: "requestDelete" }); }} disabled={itemMutation.isPending} className="min-h-11 rounded-md bg-danger px-3 text-btn-sm font-semibold text-canvas hover:bg-danger/90 disabled:opacity-50">{item.status === "queue_failed" ? "重试提交删除" : "提交删除"}</button>}
+                      {item.status === "analysis_failed" && <button type="button" onClick={() => batchMutation.mutate({ action: "RETRY_ANALYSIS", ids: [item.id] })} disabled={batchMutation.isPending} className="min-h-11 rounded-md border border-primary px-3 text-btn-sm font-medium text-link hover:bg-primary/5 disabled:opacity-50">重新识别</button>}
                       {item.status === "delete_queued" && <button type="button" onClick={() => { if (window.confirm("将撤销此照片的删除请求：从 NAS 后台清单移除条目并恢复照片状态。已被后台批处理提取的请求无法撤销。继续？")) itemMutation.mutate({ item, action: "undoDelete" }); }} disabled={itemMutation.isPending} className="inline-flex min-h-11 items-center gap-1 rounded-md border border-hairline px-3 text-btn-sm font-medium text-secondary hover:bg-surface-soft hover:text-ink disabled:opacity-50"><Undo2 className="h-3.5 w-3.5" aria-hidden="true" />撤销删除</button>}
-                      {item.status === "delete_queued" && <button type="button" onClick={() => { if (window.confirm("将重新写入此照片的 NAS 后台删除清单。继续？")) itemMutation.mutate({ item, action: "requestDelete" }); }} disabled={itemMutation.isPending} className="min-h-11 rounded-md bg-danger px-3 text-btn-sm font-semibold text-white hover:bg-danger/90 disabled:opacity-50">重写删除清单</button>}
+                      {item.status === "delete_queued" && <button type="button" onClick={() => { if (window.confirm("将重新写入此照片的 NAS 后台删除清单。继续？")) itemMutation.mutate({ item, action: "requestDelete" }); }} disabled={itemMutation.isPending} className="min-h-11 rounded-md bg-danger px-3 text-btn-sm font-semibold text-canvas hover:bg-danger/90 disabled:opacity-50">重写删除清单</button>}
                       {KEEP_STATUSES.has(item.status) && <button type="button" onClick={() => itemMutation.mutate({ item, action: "keep" })} disabled={itemMutation.isPending} className="min-h-11 rounded-md border border-hairline px-3 text-btn-sm font-medium hover:bg-surface-soft disabled:opacity-50">保留</button>}
                       {RESTORABLE_STATUSES.has(item.status) && <button type="button" onClick={() => itemMutation.mutate({ item, action: "restore" })} disabled={itemMutation.isPending} className="inline-flex min-h-11 items-center gap-1 rounded-md border border-hairline px-3 text-btn-sm font-medium hover:bg-surface-soft disabled:opacity-50"><ArchiveRestore className="h-3.5 w-3.5" aria-hidden="true" />放回原处</button>}
                       {(item.status === "delete_queued" || item.status === "quarantined") && <button type="button" onClick={() => { if (window.confirm("仅当 NAS 后台脚本已处理该文件时才确认。继续？")) itemMutation.mutate({ item, action: "confirm" }); }} disabled={itemMutation.isPending} className="min-h-11 rounded-md border border-hairline px-3 text-btn-sm text-mute hover:text-ink disabled:opacity-50">确认后台已处理</button>}

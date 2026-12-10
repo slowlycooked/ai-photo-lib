@@ -15,9 +15,22 @@ interface PhotoDetailModalProps {
   onDeleted?: (photoId: number) => void;
   /** Extra read-only block under the AI analysis, e.g. why a search matched. */
   extraSection?: ReactNode;
+  onPrev?: () => void;
+  onNext?: () => void;
+  hasPrev?: boolean;
+  hasNext?: boolean;
 }
 
-export function PhotoDetailModal({ photo, onClose, onDeleted, extraSection }: PhotoDetailModalProps) {
+export function PhotoDetailModal({
+  photo,
+  onClose,
+  onDeleted,
+  extraSection,
+  onPrev,
+  onNext,
+  hasPrev,
+  hasNext,
+}: PhotoDetailModalProps) {
   const auth = useAuth();
   const canDeletePhoto = canManageProjects(auth.session);
   const isVideo = photo.mime_type?.startsWith("video/") ?? false;
@@ -25,7 +38,6 @@ export function PhotoDetailModal({ photo, onClose, onDeleted, extraSection }: Ph
     aiData,
     aiLoading,
     deleteMessage,
-    deleteOriginal,
     deletePhotoMutation,
     detail,
     faceMessage,
@@ -36,7 +48,6 @@ export function PhotoDetailModal({ photo, onClose, onDeleted, extraSection }: Ph
     handleDeleteRecord,
     projectId,
     refreshFaces,
-    setDeleteOriginal,
   } = usePhotoDetailModalData({ photo, onClose, onDeleted });
 
   useEffect(() => {
@@ -63,25 +74,23 @@ export function PhotoDetailModal({ photo, onClose, onDeleted, extraSection }: Ph
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
-      style={{ backgroundColor: "rgba(0,0,0,0.85)" }}
+      className="fixed inset-0 z-50 flex justify-end bg-black/70"
       onClick={onClose}
     >
       <div
-        className="bg-canvas rounded-lg shadow-2xl max-w-5xl w-full overflow-hidden overflow-y-auto"
-        style={{ maxHeight: "90vh" }}
+        className="h-full w-full max-w-[380px] overflow-y-auto border-l border-hairline bg-canvas"
         onClick={(e) => e.stopPropagation()}
       >
         <PhotoDetailHeader
           photo={photo}
-          canDelete={canDeletePhoto}
-          deleteOriginal={deleteOriginal}
-          isDeleting={deletePhotoMutation.isPending}
           onClose={onClose}
-          onDeleteRecord={handleDeleteRecord}
+          onPrev={onPrev}
+          onNext={onNext}
+          hasPrev={hasPrev}
+          hasNext={hasNext}
         />
 
-        <div className="p-6 space-y-3">
+        <div className="space-y-3 p-4">
           <h2 className="text-heading-md font-semibold text-ink truncate">{photo.file_name}</h2>
 
           {/* Context of where the photo was opened from (e.g. why a search
@@ -121,8 +130,6 @@ export function PhotoDetailModal({ photo, onClose, onDeleted, extraSection }: Ph
           <div className="pt-2 border-t border-hairline">
             {canDeletePhoto && (
               <PhotoDeletePanel
-                deleteOriginal={deleteOriginal}
-                setDeleteOriginal={setDeleteOriginal}
                 deleteMessage={deleteMessage}
                 deletePhotoMutation={deletePhotoMutation}
                 onDeleteRecord={handleDeleteRecord}

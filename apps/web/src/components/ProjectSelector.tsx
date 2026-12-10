@@ -103,7 +103,7 @@ export function ProjectSelector({ collapsed = false }: { collapsed?: boolean }) 
               : "text-ink",
           ].join(" ")}
         >
-          <FolderOpen className="w-3.5 h-3.5 text-primary flex-shrink-0" />
+          <FolderOpen className="w-3.5 h-3.5 text-link flex-shrink-0" />
           <div className="flex-1 min-w-0">
             <p className="truncate">{project.name}</p>
             {project.description && (
@@ -113,7 +113,7 @@ export function ProjectSelector({ collapsed = false }: { collapsed?: boolean }) 
             )}
           </div>
           {project.id === currentProject.id && (
-            <Check className="w-3.5 h-3.5 text-primary flex-shrink-0" />
+            <Check className="w-3.5 h-3.5 text-link flex-shrink-0" />
           )}
         </button>
       ))}
@@ -121,7 +121,7 @@ export function ProjectSelector({ collapsed = false }: { collapsed?: boolean }) 
         <Link
           to={`/projects/${currentProject.id}/settings/${AI_MODELS_SECTION}`}
           onClick={() => setOpen(false)}
-          className="w-full flex items-center gap-2 px-2 py-2 rounded-md text-body-sm text-primary hover:bg-secondary-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-outer"
+          className="w-full flex items-center gap-2 px-2 py-2 rounded-md text-body-sm text-link hover:bg-secondary-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-outer"
         >
           <Bot className="w-3.5 h-3.5" />
           AI 模型
@@ -143,7 +143,7 @@ export function ProjectSelector({ collapsed = false }: { collapsed?: boolean }) 
           aria-label={triggerTitle}
           title={triggerTitle}
         >
-          <FolderOpen className="w-4 h-4 text-primary" />
+          <FolderOpen className="w-4 h-4 text-link" />
         </button>
         {open && (
           <>
@@ -168,7 +168,7 @@ export function ProjectSelector({ collapsed = false }: { collapsed?: boolean }) 
         aria-haspopup="listbox"
         aria-expanded={open}
       >
-        <FolderOpen className="w-3.5 h-3.5 text-primary flex-shrink-0" />
+        <FolderOpen className="w-3.5 h-3.5 text-link flex-shrink-0" />
         <span className="hidden sm:block max-w-[120px] truncate font-medium">
           {currentProject.name}
         </span>

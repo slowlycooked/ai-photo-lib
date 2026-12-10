@@ -396,7 +396,7 @@ describe("PhotoQuarantinePage", () => {
     await user.click(await screen.findByRole("button", { name: "全选当前页（2）" }));
     await user.click(screen.getByRole("button", { name: "批量提交删除（2）" }));
 
-    expect(await screen.findByText("当前筛选条件下没有图片。")).toBeInTheDocument();
+    expect(await screen.findByText("当前没有待审核照片")).toBeInTheDocument();
     expect(screen.getByText("共 0 项")).toBeInTheDocument();
   });
 
@@ -456,7 +456,7 @@ describe("PhotoQuarantinePage", () => {
     renderPage();
 
     expect(await screen.findByText("已自动核验并清理 1 张后台已删除的图片记录")).toBeInTheDocument();
-    expect(await screen.findByText("当前筛选条件下没有图片。")).toBeInTheDocument();
+    expect(await screen.findByText("当前没有待审核照片")).toBeInTheDocument();
   });
 
   it("requests the next server page instead of loading every item", async () => {
@@ -639,7 +639,7 @@ describe("PhotoQuarantinePage", () => {
 
     await user.click(await screen.findByRole("button", { name: "提交删除" }));
 
-    expect(await screen.findByText("当前筛选条件下没有图片。")).toBeInTheDocument();
+    expect(await screen.findByText("当前没有待审核照片")).toBeInTheDocument();
     expect(screen.getByText("共 0 项")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "提交删除" })).not.toBeInTheDocument();
   });

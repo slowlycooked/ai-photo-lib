@@ -210,7 +210,7 @@ export function PhotoFacesSection({
     <div>
       <div className="flex items-center justify-between gap-3 mb-3">
         <div className="flex items-center gap-2">
-          <UserRound className="w-4 h-4 text-primary" />
+          <UserRound className="w-4 h-4 text-link" />
           <span className="text-body-sm font-semibold text-ink">人脸识别</span>
           {facesLoading && <Loader2 className="w-3.5 h-3.5 animate-spin text-mute" />}
         </div>
@@ -232,7 +232,7 @@ export function PhotoFacesSection({
       {faceMessage && <p className="text-caption-sm text-mute mb-2">{faceMessage}</p>}
 
       {facesError ? (
-        <p className="text-caption-sm text-amber-700">{(facesError as Error).message}</p>
+        <p className="text-caption-sm text-warning">{(facesError as Error).message}</p>
       ) : facesData && facesData.total > 0 ? (
         <div className="space-y-2">
           <div className="flex items-center gap-2 text-caption-sm text-mute">
@@ -240,7 +240,7 @@ export function PhotoFacesSection({
             <button
               type="button"
               onClick={() => refreshFaces()}
-              className="inline-flex items-center gap-1 text-primary hover:text-primary-pressed"
+              className="inline-flex items-center gap-1 text-link hover:text-link-pressed"
             >
               <RefreshCw className="w-3 h-3" />
               刷新
@@ -299,7 +299,7 @@ export function PhotoFacesSection({
                       <p className="text-caption-sm text-danger break-all">{face.error_message}</p>
                     )}
                     {tagMessage?.faceId === face.id && (
-                      <p className="text-caption-sm text-green-700">{tagMessage.text}</p>
+                      <p className="text-caption-sm text-success">{tagMessage.text}</p>
                     )}
                   </div>
                 </div>

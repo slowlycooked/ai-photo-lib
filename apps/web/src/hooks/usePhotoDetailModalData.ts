@@ -15,7 +15,6 @@ export function usePhotoDetailModalData({
   onDeleted,
 }: UsePhotoDetailModalDataOptions) {
   const [faceMessage, setFaceMessage] = useState<string | null>(null);
-  const [deleteOriginal, setDeleteOriginal] = useState(false);
   const [deleteMessage, setDeleteMessage] = useState<string | null>(null);
   const projectId = photo.project_id;
   const queryClient = useQueryClient();
@@ -69,7 +68,8 @@ export function usePhotoDetailModalData({
   });
 
   const deletePhotoMutation = useMutation({
-    mutationFn: () => api.projectPhotos.deleteRecord(projectId, photo.id, deleteOriginal),
+    mutationFn: (queueOriginal: boolean) =>
+      api.projectPhotos.deleteRecord(projectId, photo.id, queueOriginal),
     onSuccess: (result) => {
       setDeleteMessage(
         result.queued_original_for_trash
@@ -90,21 +90,20 @@ export function usePhotoDetailModalData({
     },
   });
 
-  function handleDeleteRecord() {
-    const actionText = deleteOriginal
-      ? "删除库记录和缩略图，并把原图写入 NAS 垃圾箱清单"
-      : "仅删除库记录和缩略图";
+  function handleDeleteRecord(queueOriginal: boolean) {
+    const actionText = queueOriginal
+      ? "移除这张照片的库记录和缩略图，并把原图写入 NAS 垃圾箱清单（原图不会被直接删除）"
+      : "移除这张照片的库记录和缩略图（原图保留）";
     if (!window.confirm(`确认${actionText}吗？`)) {
       return;
     }
-    deletePhotoMutation.mutate();
+    deletePhotoMutation.mutate(queueOriginal);
   }
 
   return {
     aiData,
     aiLoading,
     deleteMessage,
-    deleteOriginal,
     deletePhotoMutation,
     detail,
     faceMessage,
@@ -115,6 +114,5 @@ export function usePhotoDetailModalData({
     handleDeleteRecord,
     projectId,
     refreshFaces,
-    setDeleteOriginal,
   };
 }

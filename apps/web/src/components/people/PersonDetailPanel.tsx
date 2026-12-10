@@ -481,7 +481,7 @@ export function PersonDetailPanel({
                 {detail.name_tags.map((tag) => (
                   <span
                     key={tag}
-                    className="rounded-full bg-primary/10 px-2 py-0.5 text-caption-sm font-medium text-primary"
+                    className="rounded-full bg-primary/10 px-2 py-0.5 text-caption-sm font-medium text-link"
                   >
                     #{tag}
                   </span>

@@ -61,20 +61,20 @@ export function ProjectTaskFailureDetails({
           <div
             key={item.key}
             className={[
-              "rounded-md border border-rose-200 bg-rose-50 px-3 py-2 space-y-1",
+              "rounded-md border border-danger/30 bg-danger/10 px-3 py-2 space-y-1",
               compact ? "text-caption-sm" : "",
             ].join(" ")}
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-caption-sm font-medium text-rose-900">{item.message}</p>
-              <span className="text-caption-sm text-rose-700">{item.source}</span>
+              <p className="text-caption-sm font-medium text-danger">{item.message}</p>
+              <span className="text-caption-sm text-danger">{item.source}</span>
             </div>
-            {item.path && <p className="text-caption-sm text-rose-800 break-all">path={item.path}</p>}
-            <p className="text-caption-sm text-rose-700">
+            {item.path && <p className="text-caption-sm text-danger break-all">path={item.path}</p>}
+            <p className="text-caption-sm text-danger">
               status={item.status ?? "-"} · time={formatTaskTime(item.timestamp)}
             </p>
             {item.details && Object.keys(item.details).length > 0 && (
-              <pre className="max-h-40 overflow-auto rounded-md bg-white/70 border border-rose-100 px-3 py-2 text-caption-sm text-rose-900 whitespace-pre-wrap break-all">
+              <pre className="max-h-40 overflow-auto rounded-md bg-canvas/70 border border-danger/20 px-3 py-2 text-caption-sm text-danger whitespace-pre-wrap break-all">
                 {formatTaskJson(item.details)}
               </pre>
             )}

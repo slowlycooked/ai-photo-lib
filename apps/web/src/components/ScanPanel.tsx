@@ -238,13 +238,13 @@ export function ScanPanel({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           {status.running ? (
-            <Loader2 className="w-4 h-4 animate-spin text-primary" />
+            <Loader2 className="w-4 h-4 animate-spin text-link" />
           ) : status.message === "cancelled" ? (
             <XCircle className="w-4 h-4 text-mute" />
           ) : status.message === "done" && !hasScanErrors ? (
-            <CheckCircle2 className="w-4 h-4 text-green-600" />
+            <CheckCircle2 className="w-4 h-4 text-success" />
           ) : showError || hasScanErrors ? (
-            <AlertCircle className="w-4 h-4 text-amber-500" />
+            <AlertCircle className="w-4 h-4 text-warning" />
           ) : (
             <FolderSearch className="w-4 h-4 text-mute" />
           )}
@@ -255,7 +255,7 @@ export function ScanPanel({
           <button
             onClick={onCancel}
             disabled={isCancelPending}
-            className="text-btn-sm font-bold text-danger hover:text-red-800 disabled:text-stone transition-colors"
+            className="text-btn-sm font-bold text-danger hover:text-danger disabled:text-stone transition-colors"
           >
             {isCancelPending ? "取消中…" : "取消任务"}
           </button>
@@ -287,7 +287,7 @@ export function ScanPanel({
                   onClick={() => onReindex("missing_location")}
                   disabled={isReindexPending || isPending}
                   title="仅对已有 GPS 但缺少地点名的照片补全地点信息"
-                  className="text-btn-sm font-bold text-emerald-700 hover:text-emerald-900 disabled:text-stone transition-colors"
+                  className="text-btn-sm font-bold text-success hover:text-success disabled:text-stone transition-colors"
                 >
                   {isReindexPending ? "处理中…" : "补地点"}
                 </button>
@@ -296,7 +296,7 @@ export function ScanPanel({
             <button
               onClick={handleStart}
               disabled={isPending || isReindexPending}
-              className="min-h-11 text-btn-sm font-bold text-primary transition-colors hover:text-primary-pressed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-outer disabled:text-stone"
+              className="min-h-11 text-btn-sm font-bold text-link transition-colors hover:text-link-pressed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-outer disabled:text-stone"
             >
               {isPending ? "启动中…" : rebuild ? "重建并扫描" : full ? "全量扫描" : "重新扫描"}
             </button>
@@ -311,14 +311,14 @@ export function ScanPanel({
       )}
 
       {suspectRoots.length > 0 && (
-        <div className="flex flex-wrap items-start justify-between gap-3 rounded-md border border-amber-300 bg-amber-50 px-3 py-2">
+        <div className="flex flex-wrap items-start justify-between gap-3 rounded-md border border-warning/30 bg-warning/10 px-3 py-2">
           <div className="flex items-start gap-2 min-w-0">
-            <ShieldAlert className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+            <ShieldAlert className="w-4 h-4 text-warning shrink-0 mt-0.5" />
             <div className="space-y-0.5 min-w-0">
-              <p className="text-body-sm font-semibold text-amber-800">
+              <p className="text-body-sm font-semibold text-warning">
                 增量基线存疑（{suspectRoots.length} 个库根）
               </p>
-              <p className="text-caption-sm leading-relaxed text-amber-700 break-all">
+              <p className="text-caption-sm leading-relaxed text-warning break-all">
                 验证扫描发现目录修改时间不可信，该库根已改为始终全量扫描。排查后可重置基线重新验证。
                 {suspectRoots[0]?.suspect_reason ? ` 首条差异：${suspectRoots[0].suspect_reason}` : ""}
               </p>
@@ -329,7 +329,7 @@ export function ScanPanel({
               type="button"
               onClick={handleResetState}
               disabled={isResetStatePending || status.running}
-              className="min-h-11 text-btn-sm font-bold text-amber-800 hover:text-amber-900 disabled:text-stone transition-colors"
+              className="min-h-11 text-btn-sm font-bold text-warning hover:text-warning disabled:text-stone transition-colors"
             >
               {isResetStatePending ? "重置中…" : "重置扫描基线"}
             </button>
@@ -480,7 +480,7 @@ export function ScanPanel({
                 <button
                   onClick={handleSaveSchedule}
                   disabled={isScheduleSavePending || scheduleDays.length === 0 || !parseTimeValue(scheduleTime)}
-                  className="min-h-11 text-btn-sm font-bold text-primary transition-colors hover:text-primary-pressed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-outer disabled:text-stone"
+                  className="min-h-11 text-btn-sm font-bold text-link transition-colors hover:text-link-pressed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-outer disabled:text-stone"
                 >
                   {isScheduleSavePending ? "保存中…" : "保存定时配置"}
                 </button>
@@ -495,9 +495,9 @@ export function ScanPanel({
 
       {/* Error alert */}
       {showError && (
-        <div className="flex items-start gap-2 rounded-md bg-red-50 border border-red-200 px-3 py-2">
-          <AlertCircle className="w-4 h-4 text-red-500 shrink-0 mt-0.5" />
-          <p className="text-caption-sm text-red-700 break-all">{showError}</p>
+        <div className="flex items-start gap-2 rounded-md bg-danger/10 border border-danger/30 px-3 py-2">
+          <AlertCircle className="w-4 h-4 text-danger shrink-0 mt-0.5" />
+          <p className="text-caption-sm text-danger break-all">{showError}</p>
         </div>
       )}
 
@@ -552,7 +552,7 @@ export function ScanPanel({
       {recentFiles.length > 0 && (
         <section className="space-y-2 pt-1 border-t border-hairline">
           <div className="flex items-center gap-2">
-            <FolderSearch className="w-4 h-4 text-primary" />
+            <FolderSearch className="w-4 h-4 text-link" />
             <h3 className="text-body-sm font-semibold text-ink">最近文件进度</h3>
             <span className="text-caption-sm text-mute">{recentFiles.length} 条</span>
           </div>
@@ -572,7 +572,7 @@ export function ScanPanel({
                     <span
                       className={[
                         "text-caption-sm font-medium whitespace-nowrap",
-                        isFailed ? "text-danger" : "text-green-700",
+                        isFailed ? "text-danger" : "text-success",
                       ].join(" ")}
                     >
                       {isFailed ? "失败" : "成功"}

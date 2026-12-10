@@ -10,7 +10,7 @@ export function PhotoAiSection({ aiData, isLoading }: PhotoAiSectionProps) {
   return (
     <div className="pt-2 border-t border-hairline">
       <div className="flex items-center gap-2 mb-3">
-        <Brain className="w-4 h-4 text-primary" />
+        <Brain className="w-4 h-4 text-link" />
         <span className="text-body-sm font-semibold text-ink">AI 分析结果</span>
         {isLoading && <Loader2 className="w-3.5 h-3.5 animate-spin text-mute" />}
       </div>
@@ -70,7 +70,7 @@ export function PhotoAiSection({ aiData, isLoading }: PhotoAiSectionProps) {
           </div>
         </div>
       ) : (
-        <p className="text-caption-sm text-mute">尚未分析 — 请点击「开始分析」按钮。</p>
+        <p className="text-caption-sm text-mute">尚未分析。可在「任务 → AI 分析」中启动分析。</p>
       )}
     </div>
   );

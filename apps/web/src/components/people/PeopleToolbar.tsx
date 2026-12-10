@@ -97,7 +97,7 @@ export function PeopleToolbar({
         <div className="flex flex-wrap items-center gap-2 border-t border-hairline bg-surface-soft px-3 py-2">
           {selectedPersonCount > 0 && (
             <>
-              <span className="text-caption-sm font-medium text-primary">已选择 {selectedPersonCount} 人</span>
+              <span className="text-caption-sm font-medium text-link">已选择 {selectedPersonCount} 人</span>
               <button
                 type="button"
                 disabled={actionBusy}

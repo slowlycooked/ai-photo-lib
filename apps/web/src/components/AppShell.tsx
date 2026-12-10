@@ -1,14 +1,15 @@
-import { useEffect, useMemo, useState } from "react";
-import { Search, X, Images, Tag, ListTodo, Settings, Users, LogOut, Trash2, Menu, PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Search, X, Images, Tag, ListTodo, Settings, Users, LogOut, Trash2, Menu, PanelLeftClose, PanelLeftOpen, Sun, Moon, type LucideIcon } from "lucide-react";
 import { NavLink, useNavigate, useSearchParams, useLocation } from "react-router-dom";
 import { ProjectSelector } from "./ProjectSelector";
 import { useProjectContext } from "@/contexts/ProjectContext";
 import { useAuth } from "@/contexts/AuthContext";
+import { useTheme } from "@/contexts/ThemeContext";
 import { AI_MODELS_SECTION } from "@/lib/settingsPaths";
 import type { ReactNode } from "react";
 
 /**
- * framed-sheet 外壳：石色相框（侧栏 + 顶栏）+ 内缩 8px 的白色工作面板。
+ * framed-sheet 外壳：深色相框（侧栏 + 顶栏）+ 内缩 8px 的工作面板。
  * 相框与面板之间无分割线，靠色调分层；色彩只落在数据与状态上。
  */
 
@@ -24,9 +25,9 @@ function readNavCollapsed(): boolean {
 
 function BrandMark() {
   return (
-    <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
-      <rect x="2.4" y="2.4" width="15.2" height="15.2" rx="4.5" fill="none" stroke="#1d1f20" strokeWidth="1.6" />
-      <circle cx="10" cy="10" r="3.2" fill="#1b6c80" />
+    <svg width="20" height="20" viewBox="0 0 20 20" className="text-ink" aria-hidden="true">
+      <rect x="2.4" y="2.4" width="15.2" height="15.2" rx="4.5" fill="none" stroke="currentColor" strokeWidth="1.6" />
+      <circle cx="10" cy="10" r="3.2" fill="rgb(var(--c-accent))" />
     </svg>
   );
 }
@@ -34,11 +35,24 @@ function BrandMark() {
 export function AppShell({ children }: { children: ReactNode }) {
   const { currentProjectId } = useProjectContext();
   const auth = useAuth();
+  const { theme, toggleTheme } = useTheme();
   const [params] = useSearchParams();
   const location = useLocation();
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
   const [navCollapsed, setNavCollapsed] = useState(readNavCollapsed);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        searchInputRef.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, []);
 
   const toggleNavCollapsed = () => {
     setNavCollapsed((prev) => {
@@ -52,9 +66,9 @@ export function AppShell({ children }: { children: ReactNode }) {
     });
   };
 
-  const navItems = useMemo(
+  const navGroups = useMemo(
     () => {
-      const items = [
+      const daily: Array<{ to: string; label: string; icon: LucideIcon }> = [
         { to: "/photos", label: "照片", icon: Images },
         {
           to: currentProjectId != null ? `/projects/${currentProjectId}/people` : "/photos",
@@ -62,25 +76,30 @@ export function AppShell({ children }: { children: ReactNode }) {
           icon: Users,
         },
         { to: "/tags", label: "标签", icon: Tag },
+      ];
+      const management: Array<{ to: string; label: string; icon: LucideIcon }> = [
         { to: "/tasks", label: "任务", icon: ListTodo },
       ];
       if (currentProjectId != null) {
-        items.push({
+        management.push({
           to: `/projects/${currentProjectId}/photo-quarantine`,
-          label: "待删除",
+          label: "清理审核",
           icon: Trash2,
         });
       }
       if (auth.session?.role === "admin") {
-        items.push({ to: "/settings", label: "设置", icon: Settings });
+        management.push({ to: "/settings", label: "设置", icon: Settings });
       } else if (auth.session?.role === "project_manager" && currentProjectId != null) {
-        items.push({
+        management.push({
           to: `/projects/${currentProjectId}/settings/${AI_MODELS_SECTION}`,
           label: "AI 模型",
           icon: Settings,
         });
       }
-      return items;
+      return [
+        { label: "日常", items: daily },
+        { label: "管理", items: management },
+      ];
     },
     [auth.session?.role, currentProjectId],
   );
@@ -123,25 +142,42 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const renderNavList = (collapsed: boolean) => (
     <nav className="flex flex-col gap-0.5" aria-label="主导航">
-      {navItems.map(({ to, label, icon: Icon }) => (
-        <NavLink
-          key={`${label}:${to}`}
-          to={to}
-          title={collapsed ? label : undefined}
-          aria-label={collapsed ? label : undefined}
-          className={({ isActive }) =>
-            [
-              "flex items-center h-[34px] rounded-sm transition-colors text-body-sm",
-              collapsed ? "justify-center w-9 mx-auto" : "gap-2.5 px-2.5",
-              isActive || (label === "设置" && isSettingsRoute) || (label === "AI 模型" && isSettingsRoute)
-                ? "bg-secondary-bg text-ink font-medium"
-                : "text-mute hover:text-ink hover:bg-secondary-bg/60",
-            ].join(" ")
-          }
-        >
-          <Icon className="w-4 h-4 flex-shrink-0" strokeWidth={1.5} />
-          {collapsed ? null : label}
-        </NavLink>
+      {navGroups.map((group, groupIndex) => (
+        <div key={group.label}>
+          {collapsed ? (
+            groupIndex > 0 ? <div className="my-2 border-t border-hairline" /> : null
+          ) : (
+            <p
+              className={`px-2.5 pb-1 text-[11px] font-medium uppercase tracking-wide text-ash ${
+                groupIndex > 0 ? "mt-2 border-t border-hairline pt-2" : "pt-1"
+              }`}
+            >
+              {group.label}
+            </p>
+          )}
+          <div className="flex flex-col gap-0.5">
+            {group.items.map(({ to, label, icon: Icon }) => (
+              <NavLink
+                key={`${label}:${to}`}
+                to={to}
+                title={collapsed ? label : undefined}
+                aria-label={collapsed ? label : undefined}
+                className={({ isActive }) =>
+                  [
+                    "flex items-center h-[34px] rounded-sm transition-colors text-body-sm",
+                    collapsed ? "justify-center w-9 mx-auto" : "gap-2.5 px-2.5",
+                    isActive || (label === "设置" && isSettingsRoute) || (label === "AI 模型" && isSettingsRoute)
+                      ? "bg-secondary-bg text-ink font-medium"
+                      : "text-mute hover:text-ink hover:bg-secondary-bg/60",
+                  ].join(" ")
+                }
+              >
+                <Icon className="w-4 h-4 flex-shrink-0" strokeWidth={1.5} />
+                {collapsed ? null : label}
+              </NavLink>
+            ))}
+          </div>
+        </div>
       ))}
     </nav>
   );
@@ -191,6 +227,15 @@ export function AppShell({ children }: { children: ReactNode }) {
           </span>
           <button
             type="button"
+            onClick={toggleTheme}
+            className="w-[30px] h-[30px] flex items-center justify-center rounded-sm text-mute hover:text-ink hover:bg-secondary-bg transition-colors"
+            aria-label={theme === "dark" ? "切换到浅色主题" : "切换到深色主题"}
+            title={theme === "dark" ? "切换到浅色主题" : "切换到深色主题"}
+          >
+            {theme === "dark" ? <Sun className="w-4 h-4" strokeWidth={1.5} /> : <Moon className="w-4 h-4" strokeWidth={1.5} />}
+          </button>
+          <button
+            type="button"
             onClick={handleLogout}
             className="w-[30px] h-[30px] flex items-center justify-center rounded-sm text-mute hover:text-ink hover:bg-secondary-bg transition-colors"
             aria-label="退出登录"
@@ -218,8 +263,17 @@ export function AppShell({ children }: { children: ReactNode }) {
             </span>
             <button
               type="button"
-              onClick={handleLogout}
+              onClick={toggleTheme}
               className="ml-auto w-[30px] h-[30px] flex items-center justify-center rounded-sm text-mute hover:text-ink hover:bg-secondary-bg transition-colors"
+              aria-label={theme === "dark" ? "切换到浅色主题" : "切换到深色主题"}
+              title={theme === "dark" ? "切换到浅色主题" : "切换到深色主题"}
+            >
+              {theme === "dark" ? <Sun className="w-4 h-4" strokeWidth={1.5} /> : <Moon className="w-4 h-4" strokeWidth={1.5} />}
+            </button>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="w-[30px] h-[30px] flex items-center justify-center rounded-sm text-mute hover:text-ink hover:bg-secondary-bg transition-colors"
               aria-label="退出登录"
               title="退出登录"
             >
@@ -292,10 +346,11 @@ export function AppShell({ children }: { children: ReactNode }) {
             <div className="relative flex items-center">
               <Search className="absolute left-3 w-4 h-4 text-ash pointer-events-none" strokeWidth={1.5} />
               <input
+                ref={searchInputRef}
                 type="search"
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
-                placeholder="搜索照片、人物、地点…"
+                placeholder="搜索照片、人物、地点或标签…"
                 className={[
                   "w-full h-8 pl-9 pr-12 rounded-sm bg-canvas text-body-sm text-ink",
                   "placeholder:text-ash border border-hairline",
@@ -324,7 +379,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </form>
         </header>
 
-        {/* 白色工作面板：右/下内缩 8px，圆角 16，1px 边，无阴影 */}
+        {/* 工作面板：右/下内缩 8px，圆角 16，1px 边，无阴影 */}
         <div className="min-h-0 flex-1 pr-2 pb-2">
           <main className="h-full overflow-y-auto rounded-lg border border-hairline bg-canvas">{children}</main>
         </div>

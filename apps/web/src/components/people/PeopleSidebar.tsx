@@ -46,7 +46,7 @@ export function PeopleSidebar({
       <div className="sticky top-0 z-10 rounded-lg border border-hairline bg-canvas/95 p-3 shadow-sm backdrop-blur-sm">
         <div className="flex min-h-9 items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Users className="h-4 w-4 text-primary" aria-hidden="true" />
+            <Users className="h-4 w-4 text-link" aria-hidden="true" />
             <h2 id="people-list-title" className="text-body-sm font-semibold text-ink">人物列表</h2>
           </div>
           <div className="flex items-center gap-1">
@@ -76,7 +76,7 @@ export function PeopleSidebar({
           </div>
         </div>
         {selectedPersonIds.length > 0 && (
-          <p className="mt-1 text-caption-sm text-primary" role="status" aria-atomic="true">
+          <p className="mt-1 text-caption-sm text-link" role="status" aria-atomic="true">
             已选择 {selectedPersonIds.length} 人，可在上方批量管理
           </p>
         )}

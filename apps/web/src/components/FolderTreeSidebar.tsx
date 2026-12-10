@@ -12,6 +12,8 @@ interface FolderTreeSidebarProps {
   onClearFolder?: () => void;
   isCollapsed?: boolean;
   onToggleCollapsed?: (collapsed: boolean) => void;
+  /** Mobile drawer: replaces the collapse toggle with a close button. */
+  onClose?: () => void;
 }
 
 interface FolderNodeState {
@@ -26,6 +28,7 @@ export function FolderTreeSidebar({
   onClearFolder,
   isCollapsed = false,
   onToggleCollapsed,
+  onClose,
 }: FolderTreeSidebarProps) {
   const { data, isLoading } = useFolderTree(projectId);
   const [expandedFolders, setExpandedFolders] = useState<FolderNodeState>({});
@@ -39,6 +42,7 @@ export function FolderTreeSidebar({
 
   const handleSelectFolder = (folderId: number) => {
     onSelectFolder?.(folderId, folderScope);
+    onClose?.();
   };
 
   const renderFolderNode = (node: FolderNode, depth: number = 0) => {
@@ -108,14 +112,26 @@ export function FolderTreeSidebar({
       <div className="flex items-center justify-between px-1 py-1.5">
         <h3 className="text-caption-md text-ash">目录</h3>
         <div className="flex items-center gap-0.5">
-          <button
-            onClick={() => onToggleCollapsed?.(true)}
-            className="p-1.5 text-ash hover:text-ink hover:bg-surface-card rounded-sm"
-            aria-label="折叠文件夹树"
-            title="折叠文件夹树"
-          >
-            <PanelLeftClose className="w-4 h-4" strokeWidth={1.5} />
-          </button>
+          {onClose ? (
+            <button
+              onClick={onClose}
+              autoFocus
+              className="p-1.5 text-ash hover:text-ink hover:bg-surface-card rounded-sm"
+              aria-label="关闭目录"
+              title="关闭目录"
+            >
+              <XIcon className="w-4 h-4" strokeWidth={1.5} />
+            </button>
+          ) : (
+            <button
+              onClick={() => onToggleCollapsed?.(true)}
+              className="p-1.5 text-ash hover:text-ink hover:bg-surface-card rounded-sm"
+              aria-label="折叠文件夹树"
+              title="折叠文件夹树"
+            >
+              <PanelLeftClose className="w-4 h-4" strokeWidth={1.5} />
+            </button>
+          )}
           {selectedFolderId != null && (
             <button
               onClick={() => onClearFolder?.()}

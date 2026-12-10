@@ -2,12 +2,12 @@ import type { CapabilityMaturityItem } from "@/lib/capabilityMaturity";
 
 function badgeClass(level: CapabilityMaturityItem["level"]): string {
   if (level === "stable") {
-    return "bg-green-50 border-green-200 text-green-700";
+    return "bg-success/10 border-success/30 text-success";
   }
   if (level === "experimental") {
-    return "bg-amber-50 border-amber-200 text-amber-700";
+    return "bg-warning/10 border-warning/30 text-warning";
   }
-  return "bg-sky-50 border-sky-200 text-sky-700";
+  return "bg-accent/10 border-accent/30 text-accent";
 }
 
 export function CapabilityMaturityBadge({

@@ -1,15 +1,18 @@
 import { useState } from "react";
-import { LockKeyhole, LogIn } from "lucide-react";
+import { Eye, EyeOff, Images, LogIn, Moon, Sun } from "lucide-react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { ApiError } from "@/api";
 import { useAuth } from "@/contexts/AuthContext";
+import { useTheme } from "@/contexts/ThemeContext";
 
 export function LoginPage() {
   const auth = useAuth();
+  const { theme, toggleTheme } = useTheme();
   const location = useLocation();
   const navigate = useNavigate();
   const [username, setUsername] = useState("admin");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -39,13 +42,22 @@ export function LoginPage() {
     <main className="min-h-screen bg-surface-soft flex items-center justify-center px-4">
       <section className="w-full max-w-sm bg-canvas border border-hairline rounded-md shadow-sm p-6">
         <div className="flex items-center gap-3 mb-6">
-          <div className="w-10 h-10 rounded-full bg-primary flex items-center justify-center">
-            <LockKeyhole className="w-5 h-5 text-white" />
+          <div className="w-10 h-10 rounded-md bg-accent-tint text-accent flex items-center justify-center">
+            <Images className="w-5 h-5" strokeWidth={1.5} />
           </div>
           <div>
-            <h1 className="text-heading-md text-ink">登录</h1>
-            <p className="text-body-sm text-mute">AI Photo Library</p>
+            <h1 className="text-heading-md text-ink">AI 照片库</h1>
+            <p className="text-body-sm text-mute">登录以继续</p>
           </div>
+          <button
+            type="button"
+            onClick={toggleTheme}
+            className="ml-auto w-8 h-8 flex items-center justify-center rounded-sm text-mute hover:text-ink hover:bg-secondary-bg"
+            aria-label={theme === "dark" ? "切换到浅色主题" : "切换到深色主题"}
+            title={theme === "dark" ? "切换到浅色主题" : "切换到深色主题"}
+          >
+            {theme === "dark" ? <Sun className="w-4 h-4" strokeWidth={1.5} /> : <Moon className="w-4 h-4" strokeWidth={1.5} />}
+          </button>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
@@ -60,16 +72,27 @@ export function LoginPage() {
           </label>
           <label className="block">
             <span className="block text-caption-md text-mute mb-1.5">密码</span>
-            <input
-              type="password"
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              autoComplete="current-password"
-              className="w-full rounded-sm border border-hairline bg-surface-card px-3 py-2 text-body-sm text-ink focus:outline-none focus:ring-2 focus:ring-focus-outer"
-            />
+            <div className="relative">
+              <input
+                type={showPassword ? "text" : "password"}
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                autoComplete="current-password"
+                className="w-full rounded-sm border border-hairline bg-surface-card px-3 py-2 pr-10 text-body-sm text-ink focus:outline-none focus:ring-2 focus:ring-focus-outer"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((visible) => !visible)}
+                className="absolute right-2 top-1/2 -translate-y-1/2 w-7 h-7 flex items-center justify-center rounded-sm text-mute hover:text-ink"
+                aria-label={showPassword ? "隐藏密码" : "显示密码"}
+                title={showPassword ? "隐藏密码" : "显示密码"}
+              >
+                {showPassword ? <EyeOff className="w-4 h-4" strokeWidth={1.5} /> : <Eye className="w-4 h-4" strokeWidth={1.5} />}
+              </button>
+            </div>
           </label>
 
-          {error && <p className="text-body-sm text-primary">{error}</p>}
+          {error && <p className="text-body-sm text-link">{error}</p>}
 
           <button
             type="submit"

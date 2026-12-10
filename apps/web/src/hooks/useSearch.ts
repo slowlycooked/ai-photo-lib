@@ -1,4 +1,4 @@
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/api";
 import type { SearchMode, TagField } from "@/api/types";
 
@@ -22,6 +22,7 @@ export function useSearch(
   projectId: number | null,
   options: UseSearchOptions = {},
 ) {
+  const queryClient = useQueryClient();
   const {
     mode = "auto",
     debug = false,
@@ -37,7 +38,7 @@ export function useSearch(
 
   const isTagFilter = tagField != null && tagValue != null;
 
-  return useInfiniteQuery({
+  const result = useInfiniteQuery({
     queryKey: [
       "search",
       query,
@@ -93,4 +94,10 @@ export function useSearch(
     },
     staleTime: 60_000,
   });
+
+  return {
+    ...result,
+    cancel: () =>
+      queryClient.cancelQueries({ queryKey: ["search", query, projectId] }),
+  };
 }

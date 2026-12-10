@@ -12,12 +12,12 @@ export function FolderBreadcrumb({ items, onSelectFolder }: FolderBreadcrumbProp
   }
 
   return (
-    <div className="flex items-center gap-1 text-sm text-gray-600 mb-4">
+    <div className="flex items-center gap-1 text-caption-sm text-mute">
       {items.map((item, index) => (
         <div key={item.id} className="flex items-center gap-1">
           <button
             onClick={() => onSelectFolder?.(item.id)}
-            className="text-blue-600 hover:text-blue-800 hover:underline truncate max-w-xs"
+            className="text-accent hover:text-accent hover:underline truncate max-w-xs"
             title={item.relative_path || "全部照片"}
           >
             {item.name || "全部照片"}

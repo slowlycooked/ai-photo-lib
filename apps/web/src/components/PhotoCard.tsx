@@ -1,14 +1,8 @@
-import { lazy, memo, Suspense, useMemo, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import { ImageIcon, LocateFixed, MapPin, Play } from "lucide-react";
 import type { Photo } from "@/api";
 import { api } from "@/api";
 import { formatLocationAddress, formatLocationSummary } from "@/lib/utils";
-
-const PhotoDetailModal = lazy(() =>
-  import("./photo-card/PhotoDetailModal").then((module) => ({
-    default: module.PhotoDetailModal,
-  })),
-);
 
 interface PhotoCardProps {
   photo: Photo;
@@ -16,7 +10,7 @@ interface PhotoCardProps {
   selectMode?: boolean;
   selected?: boolean;
   onToggleSelect?: (photoId: number, checked: boolean) => void;
-  onDeleted?: (photoId: number) => void;
+  onOpen?: (photo: Photo) => void;
   highlighted?: boolean;
 }
 
@@ -26,13 +20,12 @@ export const PhotoCard = memo(function PhotoCard({
   selectMode = false,
   selected = false,
   onToggleSelect,
-  onDeleted,
+  onOpen,
   highlighted = false,
 }: PhotoCardProps) {
   const [loaded, setLoaded] = useState(false);
   const [errored, setErrored] = useState(false);
   const [retryNonce, setRetryNonce] = useState(0);
-  const [showDetail, setShowDetail] = useState(false);
   const dateLabel = useMemo(() => photo.taken_at
     ? new Date(photo.taken_at).toLocaleDateString("zh-CN", { month: "short", year: "numeric" })
     : null, [photo.taken_at]);
@@ -57,14 +50,14 @@ export const PhotoCard = memo(function PhotoCard({
           "masonry-item cursor-pointer group relative bg-surface-card rounded-md focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2",
           highlighted ? "ring-4 ring-accent ring-offset-2" : "",
         ].join(" ")}
-        onClick={() => setShowDetail(true)}
+        onClick={() => onOpen?.(photo)}
         role="button"
         tabIndex={0}
-        onKeyDown={(e) => e.key === "Enter" && setShowDetail(true)}
+        onKeyDown={(e) => e.key === "Enter" && onOpen?.(photo)}
         aria-label={`${isVideo ? "查看视频" : "查看照片"} ${photo.file_name}`}
       >
         {highlighted && (
-          <span className="absolute left-2 bottom-2 z-10 inline-flex items-center gap-1 rounded-full bg-accent px-2.5 py-1 text-[11px] font-semibold text-white">
+          <span className="absolute left-2 bottom-2 z-10 inline-flex items-center gap-1 rounded-full bg-accent px-2.5 py-1 text-[11px] font-semibold text-canvas">
             <LocateFixed className="h-3.5 w-3.5" />定位目标
           </span>
         )}
@@ -159,22 +152,6 @@ export const PhotoCard = memo(function PhotoCard({
           </div>
         )}
       </div>
-
-      {showDetail && (
-        <Suspense
-          fallback={
-            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 text-white">
-              <span className="text-body-sm">正在加载照片详情…</span>
-            </div>
-          }
-        >
-          <PhotoDetailModal
-            photo={photo}
-            onClose={() => setShowDetail(false)}
-            onDeleted={onDeleted}
-          />
-        </Suspense>
-      )}
     </>
   );
 });

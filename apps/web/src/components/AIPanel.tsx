@@ -80,9 +80,9 @@ export function AIPanel({ projectId }: { projectId: number }) {
           {isLoading ? (
             <Loader2 className="w-4 h-4 animate-spin text-mute" />
           ) : isRunning ? (
-            <Loader2 className="w-4 h-4 animate-spin text-primary" />
+            <Loader2 className="w-4 h-4 animate-spin text-link" />
           ) : (
-            <Brain className="w-4 h-4 text-primary" />
+            <Brain className="w-4 h-4 text-link" />
           )}
           <span className="text-body-sm font-semibold text-ink">
             {isRunning ? "AI 分析进行中…" : "AI 图片分析"}
@@ -95,7 +95,7 @@ export function AIPanel({ projectId }: { projectId: number }) {
               type="button"
               onClick={() => retryMutation.mutate()}
               disabled={retryMutation.isPending}
-              className="flex items-center gap-1 text-btn-sm font-bold text-amber-600 hover:text-amber-700 disabled:text-stone transition-colors"
+              className="flex items-center gap-1 text-btn-sm font-bold text-warning hover:text-warning disabled:text-stone transition-colors"
             >
               <RefreshCw className="w-3.5 h-3.5" />
               {retryMutation.isPending ? "重试中…" : "重试失败"}
@@ -109,7 +109,7 @@ export function AIPanel({ projectId }: { projectId: number }) {
                 forceStopMutation.mutate();
               }}
               disabled={forceStopMutation.isPending}
-              className="flex items-center gap-1 text-btn-sm font-bold text-danger hover:text-red-700 disabled:text-stone transition-colors"
+              className="flex items-center gap-1 text-btn-sm font-bold text-danger hover:text-danger disabled:text-stone transition-colors"
             >
               <RefreshCw className="w-3.5 h-3.5" />
               {forceStopMutation.isPending ? "停止中…" : "强制停止"}
@@ -119,7 +119,7 @@ export function AIPanel({ projectId }: { projectId: number }) {
             type="button"
             onClick={() => startMutation.mutate()}
             disabled={startMutation.isPending}
-            className="flex items-center gap-1 text-btn-sm font-bold text-primary hover:text-primary-pressed disabled:text-stone transition-colors"
+            className="flex items-center gap-1 text-btn-sm font-bold text-link hover:text-link-pressed disabled:text-stone transition-colors"
           >
             <Play className="w-3.5 h-3.5" />
             {startMutation.isPending ? "启动中…" : "开始分析"}

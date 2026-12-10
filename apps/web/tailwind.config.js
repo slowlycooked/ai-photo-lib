@@ -1,41 +1,39 @@
 /** @type {import('tailwindcss').Config} */
 export default {
   content: ["./index.html", "./src/**/*.{js,ts,jsx,tsx}"],
+  darkMode: ["class", '[data-theme="dark"]'],
   theme: {
     extend: {
       colors: {
-        // framed-sheet 设计令牌（样稿审定版 seed 948287548）
-        // 主操作：近黑；唯一强调色（数据/选中）为深青 accent
-        primary: "#1d1f20",
-        "primary-pressed": "#33363a",
-        // 语义
-        danger: "#c4242a",
-        "danger-pressed": "#a11d22",
-        accent: "#1b6c80",
-        "accent-tint": "#e3eef1",
-        positive: "#1e7b4f",
-        // 语义色（修复存量未定义类名）
-        secondary: "#5d5a53",
-        success: "#1e7b4f",
-        warning: "#92400e",
-        // 表面：石色相框 + 白色工作面板
-        canvas: "#ffffff",
-        "surface-soft": "#f5f5f3",
-        "surface-card": "#f4f4f1",
-        "secondary-bg": "#eae9e4",
-        "secondary-pressed": "#d8d6cf",
-        "surface-dark": "#161512",
-        hairline: "#e7e6e1",
-        // 文字三级
-        ink: "#161512",
-        "ink-soft": "#2a2925",
-        body: "#33322d",
-        charcoal: "#161512",
-        mute: "#5d5a53",
-        ash: "#666460",
-        stone: "#cfcdc6",
-        // Focus
-        "focus-outer": "#1b6c80",
+        // 语义令牌：值由 index.css 的 CSS 变量按主题提供。
+        primary: "rgb(var(--c-primary) / <alpha-value>)",
+        "primary-pressed": "rgb(var(--c-primary-pressed) / <alpha-value>)",
+        link: "rgb(var(--c-link) / <alpha-value>)",
+        "link-pressed": "rgb(var(--c-link-pressed) / <alpha-value>)",
+        danger: "rgb(var(--c-danger) / <alpha-value>)",
+        "danger-pressed": "rgb(var(--c-danger-pressed) / <alpha-value>)",
+        accent: "rgb(var(--c-accent) / <alpha-value>)",
+        "accent-tint": "rgb(var(--c-accent-tint) / <alpha-value>)",
+        positive: "rgb(var(--c-positive) / <alpha-value>)",
+        secondary: "rgb(var(--c-secondary) / <alpha-value>)",
+        success: "rgb(var(--c-success) / <alpha-value>)",
+        warning: "rgb(var(--c-warning) / <alpha-value>)",
+        canvas: "rgb(var(--c-canvas) / <alpha-value>)",
+        "surface-soft": "rgb(var(--c-surface-soft) / <alpha-value>)",
+        "surface-card": "rgb(var(--c-surface-card) / <alpha-value>)",
+        "secondary-bg": "rgb(var(--c-secondary-bg) / <alpha-value>)",
+        "secondary-pressed": "rgb(var(--c-secondary-pressed) / <alpha-value>)",
+        "surface-dark": "rgb(var(--c-surface-dark) / <alpha-value>)",
+        hairline: "rgb(var(--c-hairline) / <alpha-value>)",
+        rule: "rgb(var(--c-hairline) / <alpha-value>)",
+        ink: "rgb(var(--c-ink) / <alpha-value>)",
+        "ink-soft": "rgb(var(--c-ink-soft) / <alpha-value>)",
+        body: "rgb(var(--c-body) / <alpha-value>)",
+        charcoal: "rgb(var(--c-charcoal) / <alpha-value>)",
+        mute: "rgb(var(--c-mute) / <alpha-value>)",
+        ash: "rgb(var(--c-ash) / <alpha-value>)",
+        stone: "rgb(var(--c-stone) / <alpha-value>)",
+        "focus-outer": "rgb(var(--c-focus) / <alpha-value>)",
       },
       borderRadius: {
         // 三档圆角：控件 6 / 卡片与照片 8 / 面板与浮层 16

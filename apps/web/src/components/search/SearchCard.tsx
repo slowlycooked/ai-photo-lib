@@ -59,7 +59,7 @@ export function SearchCard({ item, debug, onPreview, showMatchState = false }: S
         </div>
 
         <div className="p-3 space-y-2">
-          {item.caption && <p className="text-body-sm text-ink line-clamp-2">{item.caption}</p>}
+          {item.caption && <p className="text-body-sm text-ink line-clamp-1">{item.caption}</p>}
 
           {showMatchState && item.match_group ? (
             <p
@@ -74,7 +74,7 @@ export function SearchCard({ item, debug, onPreview, showMatchState = false }: S
           {(locationSummary || takenAtLabel) && (
             <div className="flex flex-wrap gap-1.5">
               {locationSummary && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-medium text-emerald-800">
+                <span className="inline-flex items-center gap-1 rounded-full bg-success/10 px-2.5 py-1 text-[11px] font-medium text-success">
                   <MapPin className="h-3.5 w-3.5" />
                   <span className="max-w-[180px] truncate" title={locationAddress ?? locationSummary}>
                     {locationSummary}
@@ -95,7 +95,7 @@ export function SearchCard({ item, debug, onPreview, showMatchState = false }: S
               {item.matched_tags.slice(0, 6).map((tag) => (
                 <span
                   key={tag}
-                  className="px-2 py-0.5 rounded-full bg-primary/10 text-primary text-caption-md font-medium"
+                  className="px-2 py-0.5 rounded-full bg-primary/10 text-link text-caption-md font-medium"
                 >
                   {tag}
                 </span>
@@ -107,7 +107,7 @@ export function SearchCard({ item, debug, onPreview, showMatchState = false }: S
           <Link
             to={`/photos?photo_id=${item.photo_id}`}
             aria-label={`在原文件夹中查看 ${item.file_name}`}
-            className="inline-flex items-center gap-1.5 text-caption-sm font-semibold text-primary hover:text-primary-pressed"
+            className="inline-flex items-center gap-1.5 text-caption-sm font-semibold text-link hover:text-link-pressed"
           >
             <FolderSearch className="h-3.5 w-3.5" />
             查看原文件夹
@@ -147,7 +147,7 @@ export function SearchCard({ item, debug, onPreview, showMatchState = false }: S
                 </>
               )}
               {item.explain?.keyword && (
-                <div className="text-[9px] text-blue-600 dark:text-blue-400">
+                <div className="text-[9px] text-accent dark:text-blue-400">
                   kw_rank:{item.explain.keyword.rank ?? "?"}{" "}
                   fields:{Object.keys(item.explain.keyword.matched_fields ?? {}).join(",")}
                 </div>

@@ -18,14 +18,14 @@ const STAGE_LABELS: Record<string, string> = {
 const STAGE_COLORS: Record<string, string> = {
   input: "text-sky-700 dark:text-sky-300",
   query_plan: "text-violet-700 dark:text-violet-300",
-  settings: "text-slate-600 dark:text-slate-300",
+  settings: "text-mute dark:text-ash",
   folder_filter: "text-teal-700 dark:text-teal-300",
-  keyword_recall: "text-blue-700 dark:text-blue-300",
+  keyword_recall: "text-accent dark:text-blue-300",
   concept_recall: "text-indigo-700 dark:text-indigo-300",
   people_visual_recall: "text-fuchsia-700 dark:text-fuchsia-300",
   vector_recall: "text-purple-700 dark:text-purple-300",
-  rrf_merge: "text-orange-700 dark:text-orange-300",
-  result: "text-green-700 dark:text-green-300",
+  rrf_merge: "text-warning dark:text-orange-300",
+  result: "text-success dark:text-green-300",
 };
 
 function TraceStepRow({ step }: { step: SearchTraceStep }) {
@@ -58,7 +58,7 @@ function TraceStepRow({ step }: { step: SearchTraceStep }) {
   })();
 
   return (
-    <div className="border-b border-amber-200/40 dark:border-amber-700/30 last:border-0 py-1">
+    <div className="border-b border-warning/30 dark:border-amber-700/30 last:border-0 py-1">
       <button
         className="flex items-start gap-1.5 w-full text-left"
         onClick={() => hasDetails && setOpen((v) => !v)}
@@ -70,10 +70,10 @@ function TraceStepRow({ step }: { step: SearchTraceStep }) {
         )}
         <span className={`font-semibold ${color} w-28 shrink-0`}>{label}</span>
         <span className="opacity-75 break-all">{summary}</span>
-        {(rest as { error?: string }).error && <span className="ml-1 text-red-500">⚠</span>}
+        {(rest as { error?: string }).error && <span className="ml-1 text-danger">⚠</span>}
       </button>
       {open && hasDetails && (
-        <div className="ml-6 mt-0.5 grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5 text-[10px] text-amber-800/80 dark:text-amber-300/70">
+        <div className="ml-6 mt-0.5 grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5 text-[10px] text-warning/80 dark:text-amber-300/70">
           {Object.entries(rest).map(([k, v]) => (
             <>
               <span key={`k-${k}`} className="opacity-60 text-right whitespace-nowrap">{k}:</span>
@@ -109,7 +109,7 @@ export function SearchTraceViewer({ trace }: SearchTraceViewerProps) {
         <span className="font-semibold">搜索流水线 ({trace.length} 步)</span>
       </button>
       {showTrace && (
-        <div className="border border-amber-300/40 dark:border-amber-700/40 rounded px-2 py-1 space-y-0 text-[10px]">
+        <div className="border border-warning/30 dark:border-amber-700/40 rounded px-2 py-1 space-y-0 text-[10px]">
           {trace.map((step, i) => (
             <TraceStepRow key={i} step={step} />
           ))}

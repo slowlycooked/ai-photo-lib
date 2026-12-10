@@ -59,7 +59,7 @@ function FailedJobRow({ job }: { job: AIJob }) {
             {errorInfo.detail && (
               <button
                 onClick={() => setExpanded((v) => !v)}
-                className="text-caption-sm text-primary hover:text-primary-pressed"
+                className="text-caption-sm text-link hover:text-link-pressed"
               >
                 {expanded ? "收起" : "展开详情"}
               </button>
@@ -72,7 +72,7 @@ function FailedJobRow({ job }: { job: AIJob }) {
                     {job.parse_error && (
                       <button
                         onClick={() => handleCopy(job.parse_error || "")}
-                        className="text-caption-sm text-primary hover:text-primary-pressed"
+                        className="text-caption-sm text-link hover:text-link-pressed"
                       >
                         复制
                       </button>
@@ -89,7 +89,7 @@ function FailedJobRow({ job }: { job: AIJob }) {
                     {job.raw_model_output && (
                       <button
                         onClick={() => handleCopy(job.raw_model_output || "")}
-                        className="text-caption-sm text-primary hover:text-primary-pressed"
+                        className="text-caption-sm text-link hover:text-link-pressed"
                       >
                         复制
                       </button>
@@ -173,7 +173,7 @@ export function FailedJobsSection({
           <button
             onClick={() => retryMutation.mutate()}
             disabled={retryMutation.isPending}
-            className="flex items-center gap-1 text-btn-sm font-bold text-primary hover:text-primary-pressed disabled:text-stone transition-colors"
+            className="flex items-center gap-1 text-btn-sm font-bold text-link hover:text-link-pressed disabled:text-stone transition-colors"
           >
             <RefreshCw className="w-3.5 h-3.5" />
             {retryMutation.isPending ? "重试中…" : "全部重试"}
@@ -199,7 +199,7 @@ export function FailedJobsSection({
       {items.length > 5 && (
         <button
           onClick={() => setShowAll((v) => !v)}
-          className="text-btn-sm text-primary hover:text-primary-pressed"
+          className="text-btn-sm text-link hover:text-link-pressed"
         >
           {showAll ? "收起" : `显示全部 ${items.length} 个`}
         </button>

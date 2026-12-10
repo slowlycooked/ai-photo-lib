@@ -1,5 +1,7 @@
 import { useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Navigate } from "react-router-dom";
+import { api } from "@/api";
 import { PeopleHeader } from "@/components/people/PeopleHeader";
 import { PeopleSidebar } from "@/components/people/PeopleSidebar";
 import { PeopleToolbar } from "@/components/people/PeopleToolbar";
@@ -70,10 +72,20 @@ export function PeoplePage() {
     personRematchRunning,
   } = usePeoplePage();
 
-  const reviewPendingCount = useMemo(
+  const loadedReviewPendingCount = useMemo(
     () => people.reduce((sum, person) => sum + (person.review_pending_count ?? 0), 0),
     [people],
   );
+  // 人物列表最多加载 200 人，逐人相加会低估；审核入口使用项目总量。
+  const { data: reviewTotalData } = useQuery({
+    queryKey: ["project-review-total", selectedProjectId],
+    queryFn: ({ signal }) =>
+      api.projectPeople.reviewPending(selectedProjectId!, null, 1, 0, signal),
+    enabled: selectedProjectId != null,
+    staleTime: 30_000,
+  });
+  const reviewPendingCount = reviewTotalData?.total ?? loadedReviewPendingCount;
+  const reviewPendingIsTotal = reviewTotalData != null;
 
   if (selectedProjectId == null) {
     return (
@@ -100,6 +112,7 @@ export function PeoplePage() {
         namedCount={namedCount}
         unnamedCount={unnamedCount}
         reviewPendingCount={reviewPendingCount}
+        reviewPendingIsTotal={reviewPendingIsTotal}
       />
 
       <PeopleToolbar

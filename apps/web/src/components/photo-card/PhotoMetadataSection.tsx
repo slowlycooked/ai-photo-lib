@@ -65,16 +65,16 @@ export function PhotoMetadataSection({ photo, detail }: PhotoMetadataSectionProp
       {detail && (locationSummary || detail.gps_latitude != null || detail.camera_make || detail.aperture) && (
         <div className="space-y-3 pt-1 border-t border-hairline">
           {locationSummary && (
-            <div className="rounded-md border border-emerald-200 bg-emerald-50/70 p-3">
+            <div className="rounded-md border border-success/30 bg-success/10 p-3">
               <div className="flex items-start gap-2">
-                <span className="mt-0.5 text-emerald-700">
+                <span className="mt-0.5 text-success">
                   <MapPin className="h-4 w-4" />
                 </span>
                 <div className="min-w-0">
-                  <p className="text-caption-sm text-emerald-700">拍摄地点</p>
-                  <p className="text-body-sm font-semibold text-emerald-950">{locationSummary}</p>
+                  <p className="text-caption-sm text-success">拍摄地点</p>
+                  <p className="text-body-sm font-semibold text-success">{locationSummary}</p>
                   {locationAddress && locationAddress !== locationSummary && (
-                    <p className="mt-1 break-words text-caption-sm text-emerald-800">{locationAddress}</p>
+                    <p className="mt-1 break-words text-caption-sm text-success">{locationAddress}</p>
                   )}
                 </div>
               </div>
@@ -93,7 +93,7 @@ export function PhotoMetadataSection({ photo, detail }: PhotoMetadataSectionProp
                     href={`https://maps.apple.com/?ll=${detail.gps_latitude},${detail.gps_longitude}`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="text-primary underline underline-offset-2"
+                    className="text-link underline underline-offset-2"
                     onClick={(e) => e.stopPropagation()}
                   >
                     {detail.gps_latitude.toFixed(5)}, {detail.gps_longitude.toFixed(5)}

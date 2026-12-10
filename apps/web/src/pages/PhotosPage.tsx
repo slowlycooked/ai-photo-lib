@@ -3,10 +3,12 @@ import { useQuery } from "@tanstack/react-query";
 import { ImageOff, Loader2 } from "lucide-react";
 import { TimelineGrid } from "@/components/TimelineGrid";
 import { PhotoBrowseLayout } from "@/components/PhotoBrowseLayout";
+import { FolderBreadcrumb } from "@/components/FolderBreadcrumb";
 import { useProjectContext } from "@/contexts/ProjectContext";
 import type { FolderScope } from "@/api";
 import { api } from "@/api";
 import { queryKeys } from "@/api/queryKeys";
+import { useFolderBreadcrumb } from "@/hooks/useFolders";
 
 export function PhotosPage() {
   const { currentProjectId } = useProjectContext();
@@ -29,6 +31,7 @@ export function PhotosPage() {
   const effectiveFolderScope: FolderScope = targetPhotoId != null && location
     ? "direct"
     : folderScope;
+  const breadcrumbQuery = useFolderBreadcrumb(currentProjectId, effectiveFolderId);
 
   const handleSelectFolder = (folderId: number, scope: FolderScope) => {
     setSearchParams({
@@ -52,6 +55,14 @@ export function PhotosPage() {
 
   return (
     <main className="w-full px-4 py-6 sm:px-6">
+      {effectiveFolderId != null && breadcrumbQuery.data?.items?.length ? (
+        <div className="mb-4">
+          <FolderBreadcrumb
+            items={breadcrumbQuery.data.items}
+            onSelectFolder={(folderId) => handleSelectFolder(folderId, "subtree")}
+          />
+        </div>
+      ) : null}
       <div>
         <PhotoBrowseLayout
           projectId={currentProjectId}
@@ -69,7 +80,7 @@ export function PhotosPage() {
             <div className="flex flex-col items-center justify-center gap-3 py-24 text-mute">
               <ImageOff className="h-8 w-8" />
               <p className="text-body-sm">无法定位这张照片，它可能已从图库中移除</p>
-              <button type="button" onClick={handleClearTarget} className="text-primary hover:text-primary-pressed">
+              <button type="button" onClick={handleClearTarget} className="text-link hover:text-link-pressed">
                 返回图库
               </button>
             </div>

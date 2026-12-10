@@ -23,6 +23,7 @@ export function PeopleHeader({
   namedCount,
   unnamedCount,
   reviewPendingCount,
+  reviewPendingIsTotal,
 }: {
   projectId: number;
   projectName: string;
@@ -30,6 +31,7 @@ export function PeopleHeader({
   namedCount: number;
   unnamedCount: number;
   reviewPendingCount: number;
+  reviewPendingIsTotal: boolean;
 }) {
   return (
     <header className="space-y-4">
@@ -57,13 +59,15 @@ export function PeopleHeader({
         </nav>
       </div>
 
-      {/* KPI 条：待确认为首屏答案（唯一强调色），其余墨色；数字全部来自列表真实统计 */}
+      {/* KPI 条：待确认为首屏答案（唯一强调色），其余墨色；数字标注统计范围 */}
       <div
         className="grid grid-cols-2 border border-hairline rounded-md bg-canvas sm:grid-cols-4"
-        aria-label={`待确认 ${reviewPendingCount} 张，人物分组 ${peopleCount}，已命名 ${namedCount} 人，未命名 ${unnamedCount} 人`}
+        aria-label={`${reviewPendingIsTotal ? "全项目" : "当前列表"}待确认 ${reviewPendingCount} 条人脸，人物分组 ${peopleCount}，已命名 ${namedCount} 人，未命名 ${unnamedCount} 人`}
       >
         <div className="px-4 py-3">
-          <p className="text-caption-md text-mute">待确认人脸</p>
+          <p className="text-caption-md text-mute">
+            待确认人脸（{reviewPendingIsTotal ? "全项目" : "当前列表"}）
+          </p>
           <p className={`text-[24px] leading-8 tabular-nums ${reviewPendingCount > 0 ? "text-accent" : "text-ink"}`}>
             {reviewPendingCount.toLocaleString()}
           </p>

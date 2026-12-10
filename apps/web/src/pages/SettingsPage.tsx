@@ -96,7 +96,7 @@ function RuntimeMetric({
 }) {
   return (
     <div className="flex min-w-0 items-center gap-3 rounded-xl border border-hairline bg-surface-card p-4">
-      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-canvas text-primary shadow-sm">
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-canvas text-link shadow-sm">
         {icon}
       </span>
       <div className="min-w-0">
@@ -122,12 +122,12 @@ export function GeneralRuntimeOverview({
       title="任务处理"
       description="后台任务的全局运行参数"
       icon={
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-link">
           <Gauge className="h-4 w-4" aria-hidden="true" />
         </span>
       }
       action={
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-caption-sm font-medium text-emerald-700">
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-success/10 px-2.5 py-1 text-caption-sm font-medium text-success">
           <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
           已载入
         </span>
@@ -202,7 +202,7 @@ function ProjectReadinessCard({ projectId }: { projectId: number }) {
               <span className="text-body-sm text-mute">当前项目整体状态</span>
               <span
                 className={`inline-flex items-center gap-1 text-body-sm font-semibold ${
-                  data.ready ? "text-green-600" : "text-amber-600"
+                  data.ready ? "text-success" : "text-warning"
                 }`}
               >
                 {data.ready ? <CheckCircle2 className="w-4 h-4" /> : <AlertTriangle className="w-4 h-4" />}
@@ -218,7 +218,7 @@ function ProjectReadinessCard({ projectId }: { projectId: number }) {
                     <div className="mt-2">
                       <Link
                         to={resolveReadinessFixPath(projectId, check.name)}
-                        className="text-caption-sm text-primary hover:underline"
+                        className="text-caption-sm text-link hover:underline"
                       >
                         去修复
                       </Link>
@@ -228,8 +228,8 @@ function ProjectReadinessCard({ projectId }: { projectId: number }) {
                 <span
                   className={`text-caption-sm font-semibold px-2 py-0.5 rounded ${
                     check.ready
-                      ? "bg-green-50 text-green-700"
-                      : "bg-amber-50 text-amber-700"
+                      ? "bg-success/10 text-success"
+                      : "bg-warning/10 text-warning"
                   }`}
                 >
                   {check.ready ? "READY" : "NOT READY"}
@@ -477,14 +477,14 @@ function LibraryRow({
 
   return (
     <div className="group flex flex-wrap items-center gap-3 border-b border-hairline py-4 last:border-0">
-      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-link">
         <FolderOpen className="h-5 w-5" aria-hidden="true" />
       </span>
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
           <span className="truncate text-body-sm font-semibold text-ink">{project.name}</span>
           {project.is_default && (
-            <span className="rounded-full bg-primary/10 px-2 py-0.5 text-caption-sm font-medium text-primary">
+            <span className="rounded-full bg-primary/10 px-2 py-0.5 text-caption-sm font-medium text-link">
               默认
             </span>
           )}
@@ -509,7 +509,7 @@ function LibraryRow({
             onClick={onSetDefault}
             title="设为默认"
             aria-label={`将 ${project.name} 设为默认图片库`}
-            className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg text-mute transition-colors hover:bg-primary/10 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+            className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg text-mute transition-colors hover:bg-primary/10 hover:text-link focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
           >
             <Star className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -587,7 +587,7 @@ function LibraryManagementCard() {
       title="图片库"
       description={isLoading ? "正在读取…" : `${projects.length} 个图片库${projects.some((project) => project.is_default) ? " · 已设默认" : ""}`}
       icon={
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-link">
           <FolderOpen className="h-4 w-4" aria-hidden="true" />
         </span>
       }
@@ -659,7 +659,7 @@ function LibraryManagementCard() {
                 type="button"
                 disabled={deleteProject.isPending}
                 onClick={() => handleDelete(project.id)}
-                className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl bg-danger px-3 text-body-sm font-medium text-white transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger/40 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl bg-danger px-3 text-body-sm font-medium text-canvas transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger/40 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {deleteProject.isPending ? (
                   <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />
@@ -873,7 +873,7 @@ export function DebugLogSettingsCard() {
     >
       <div className="py-4 space-y-4">
         {loadErrorMessage && (
-          <div className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-amber-700">
+          <div className="flex items-start gap-2 rounded-md border border-warning/30 bg-warning/10 px-3 py-2 text-warning">
             <AlertCircle className="mt-0.5 h-4 w-4 flex-shrink-0" />
             <p className="text-caption-sm">加载失败：{loadErrorMessage}。页面已回退到 BASIC 预设，避免白屏。</p>
           </div>
@@ -889,7 +889,7 @@ export function DebugLogSettingsCard() {
                 onClick={() => applyMode(option.value)}
                 className={`rounded-md border px-3 py-2 text-body-sm transition-colors ${
                   form.debugMode === option.value
-                    ? "border-primary bg-primary/10 text-primary"
+                    ? "border-primary bg-primary/10 text-link"
                     : "border-hairline text-ink hover:bg-secondary-bg"
                 }`}
               >
@@ -929,7 +929,7 @@ export function DebugLogSettingsCard() {
         </div>
 
         {form.debugMode === "TRACE" && (
-          <p className="text-caption-sm text-amber-600 bg-amber-50 border border-amber-200 rounded-md px-3 py-2">
+          <p className="text-caption-sm text-warning bg-warning/10 border border-warning/30 rounded-md px-3 py-2">
             <span className="inline-flex items-center gap-1.5">
               <AlertTriangle className="h-4 w-4" />
               TRACE 模式可能产生大量日志，并可能包含 AI 输入输出内容。
@@ -943,10 +943,10 @@ export function DebugLogSettingsCard() {
         </div>
 
         {successMessage && (
-          <p className="text-caption-sm text-green-600">{successMessage}</p>
+          <p className="text-caption-sm text-success">{successMessage}</p>
         )}
         {saveMutation.isError && (
-          <p className="text-caption-sm text-red-500">
+          <p className="text-caption-sm text-danger">
             保存失败：{(saveMutation.error as Error)?.message ?? "未知错误"}
           </p>
         )}
@@ -956,7 +956,7 @@ export function DebugLogSettingsCard() {
 }
 
 export function SystemHealthCard() {
-  const { data, isLoading, isError, error, refetch, isFetching } = useQuery({
+  const { data, isLoading, isError, error, refetch, isFetching, dataUpdatedAt } = useQuery({
     queryKey: ["system-health"],
     queryFn: api.settings.health,
     staleTime: 15_000,
@@ -964,24 +964,31 @@ export function SystemHealthCard() {
   });
 
   const statusClass = {
-    ok: "text-green-700",
-    warn: "text-amber-600",
-    fail: "text-red-600",
+    ok: "text-success",
+    warn: "text-warning",
+    fail: "text-danger",
   } as const;
 
   return (
     <SettingsCard
       title="运行状态"
       action={
-        <button
-          type="button"
-          onClick={() => refetch()}
-          disabled={isFetching}
-          className="flex items-center gap-1.5 px-2.5 py-1 text-body-sm rounded-md border border-hairline text-ink hover:bg-secondary-bg disabled:opacity-50 transition-colors"
-        >
-          {isFetching ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Activity className="w-3.5 h-3.5" />}
-          检查
-        </button>
+        <div className="flex items-center gap-2">
+          {dataUpdatedAt ? (
+            <span className="text-caption-sm text-mute">
+              最近检查 {new Date(dataUpdatedAt).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" })}
+            </span>
+          ) : null}
+          <button
+            type="button"
+            onClick={() => refetch()}
+            disabled={isFetching}
+            className="flex items-center gap-1.5 px-2.5 py-1 text-body-sm rounded-md border border-hairline text-ink hover:bg-secondary-bg disabled:opacity-50 transition-colors"
+          >
+            {isFetching ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Activity className="w-3.5 h-3.5" />}
+            检查
+          </button>
+        </div>
       }
     >
       {isLoading && (
@@ -991,7 +998,7 @@ export function SystemHealthCard() {
         </div>
       )}
       {isError && (
-        <div className="flex items-center gap-2 text-red-600 py-6 justify-center">
+        <div className="flex items-center gap-2 text-danger py-6 justify-center">
           <AlertCircle className="w-4 h-4" />
           <span className="text-body-sm">{error instanceof Error ? error.message : "健康检查失败"}</span>
         </div>
@@ -1143,14 +1150,14 @@ function UsersManagementCard() {
         </div>
 
         {createMutation.isError && (
-          <p className="text-caption-sm text-red-500">创建失败：{(createMutation.error as Error).message}</p>
+          <p className="text-caption-sm text-danger">创建失败：{(createMutation.error as Error).message}</p>
         )}
         {deleteMutation.isError && (
-          <p className="text-caption-sm text-red-500">删除失败：{(deleteMutation.error as Error).message}</p>
+          <p className="text-caption-sm text-danger">删除失败：{(deleteMutation.error as Error).message}</p>
         )}
 
         {isLoading && <div className="py-6 text-body-sm text-mute">加载用户中…</div>}
-        {isError && <div className="py-6 text-body-sm text-red-500">无法加载用户列表</div>}
+        {isError && <div className="py-6 text-body-sm text-danger">无法加载用户列表</div>}
         {data && (
           <div className="overflow-x-auto rounded-md border border-hairline">
             <table className="min-w-full text-body-sm">
@@ -1204,7 +1211,7 @@ function UsersManagementCard() {
                             deleteMutation.mutate(user.id);
                           }}
                           disabled={deleteMutation.isPending}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-red-200 text-red-600 hover:bg-red-50 disabled:opacity-50"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-danger/30 text-danger hover:bg-danger/10 disabled:opacity-50"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                           删除
@@ -1248,7 +1255,7 @@ function UsersManagementCard() {
             {!selectedAccessUser && <div className="text-body-sm text-mute">选择一个用户后，可以为他配置可查看的项目。</div>}
 
             {selectedAccessUser && accessLoading && <div className="text-body-sm text-mute">加载项目权限中…</div>}
-            {selectedAccessUser && accessError && <div className="text-body-sm text-red-500">无法加载项目权限</div>}
+            {selectedAccessUser && accessError && <div className="text-body-sm text-danger">无法加载项目权限</div>}
 
             {selectedAccessUser && projectsData && (
               <div className="overflow-hidden rounded-md border border-hairline">
@@ -1281,7 +1288,7 @@ function UsersManagementCard() {
                         <button
                           onClick={() => projectAccessDeleteMutation.mutate(project.id)}
                           disabled={projectAccessDeleteMutation.isPending || !access}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-red-200 text-red-600 hover:bg-red-50 disabled:opacity-50"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-danger/30 text-danger hover:bg-danger/10 disabled:opacity-50"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                           移除
@@ -1372,7 +1379,7 @@ function ProjectMembersCard({ projectId }: { projectId: number | null }) {
         </div>
 
         {isLoading && <div className="py-4 text-body-sm text-mute">加载项目成员中…</div>}
-        {isError && <div className="py-4 text-body-sm text-red-500">无法加载项目成员</div>}
+        {isError && <div className="py-4 text-body-sm text-danger">无法加载项目成员</div>}
         {data && (
           <div className="rounded-md border border-hairline overflow-hidden">
             {data.items.map((member) => (
@@ -1383,7 +1390,7 @@ function ProjectMembersCard({ projectId }: { projectId: number | null }) {
                 </div>
                 <button
                   onClick={() => deleteMutation.mutate(member.user_id)}
-                  className="px-2.5 py-1 rounded-md border border-hairline text-mute hover:text-red-500 hover:bg-secondary-bg"
+                  className="px-2.5 py-1 rounded-md border border-hairline text-mute hover:text-danger hover:bg-secondary-bg"
                 >
                   移除
                 </button>

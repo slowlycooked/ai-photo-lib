@@ -477,7 +477,8 @@ describe("PeoplePage", () => {
     );
     renderPage("/projects/1/people");
     await screen.findByText(/当前人物仍有 1 张待确认人脸/);
-    expect(reviewPendingMock).not.toHaveBeenCalled();
+    // The project-wide total is still fetched; no person-scoped review page is.
+    expect(reviewPendingMock.mock.calls.every((call) => call[1] == null)).toBe(true);
   });
 
   it("creates a person and switches detail to the new record", async () => {

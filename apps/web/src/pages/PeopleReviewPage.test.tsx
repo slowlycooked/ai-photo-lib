@@ -292,8 +292,8 @@ describe("PeopleReviewPage", () => {
     expect(screen.getByText(/当前页待确认 2 张/)).toBeInTheDocument();
     expect(screen.getByText("face #501")).toBeInTheDocument();
     expect(screen.getByText("face #502")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "archive" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "delete" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "归档人物" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "删除人物" })).toBeInTheDocument();
   });
 
   it("opens the original photo lightbox from a face card", async () => {
@@ -323,7 +323,7 @@ describe("PeopleReviewPage", () => {
       "href",
       "/projects/1/people?person_id=101",
     );
-    expect(screen.getByRole("link", { name: "查看全部 review" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "查看全部待确认" })).toHaveAttribute(
       "href",
       "/projects/1/people/review",
     );
@@ -334,7 +334,7 @@ describe("PeopleReviewPage", () => {
     window.localStorage.setItem("people-manual-archive-v1:1", JSON.stringify([101]));
     renderPage();
 
-    expect(await screen.findByText("当前没有 review_pending 人脸")).toBeInTheDocument();
+    expect(await screen.findByText("当前没有待确认人脸")).toBeInTheDocument();
     expect(screen.queryByText("人物 #101 · 爸爸")).not.toBeInTheDocument();
     expect(screen.queryByText("face #501")).not.toBeInTheDocument();
     expect(screen.queryByText("face #502")).not.toBeInTheDocument();

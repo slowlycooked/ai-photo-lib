@@ -2,6 +2,70 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Semantic color tokens. index.html sets data-theme before paint. */
+:root {
+  --c-primary: 29 31 32;
+  --c-primary-pressed: 51 54 58;
+  --c-link: 29 31 32;
+  --c-link-pressed: 51 54 58;
+  --c-danger: 196 36 42;
+  --c-danger-pressed: 161 29 34;
+  --c-accent: 27 108 128;
+  --c-accent-tint: 227 238 241;
+  --c-positive: 30 123 79;
+  --c-secondary: 93 90 83;
+  --c-success: 30 123 79;
+  --c-warning: 146 64 14;
+  --c-canvas: 255 255 255;
+  --c-surface-soft: 245 245 243;
+  --c-surface-card: 244 244 241;
+  --c-secondary-bg: 234 233 228;
+  --c-secondary-pressed: 216 214 207;
+  --c-surface-dark: 22 21 18;
+  --c-hairline: 231 230 225;
+  --c-ink: 22 21 18;
+  --c-ink-soft: 42 41 37;
+  --c-body: 51 50 45;
+  --c-charcoal: 22 21 18;
+  --c-mute: 93 90 83;
+  --c-ash: 102 100 96;
+  --c-stone: 207 205 198;
+  --c-focus: 27 108 128;
+  color-scheme: light;
+}
+
+/* Dark gallery: near-black chrome, lifted panels, cool gray text, blue accent. */
+[data-theme="dark"] {
+  --c-primary: 47 111 237;
+  --c-primary-pressed: 72 137 245;
+  --c-link: 139 186 255;
+  --c-link-pressed: 167 203 255;
+  --c-danger: 255 107 107;
+  --c-danger-pressed: 255 140 140;
+  --c-accent: 139 186 255;
+  --c-accent-tint: 27 39 53;
+  --c-positive: 91 217 154;
+  --c-secondary: 169 178 188;
+  --c-success: 91 217 154;
+  --c-warning: 240 180 91;
+  --c-canvas: 25 28 32;
+  --c-surface-soft: 17 19 21;
+  --c-surface-card: 32 36 42;
+  --c-secondary-bg: 38 43 49;
+  --c-secondary-pressed: 48 55 64;
+  --c-surface-dark: 11 13 15;
+  --c-hairline: 42 47 54;
+  --c-ink: 233 237 241;
+  --c-ink-soft: 214 219 225;
+  --c-body: 201 208 216;
+  --c-charcoal: 11 13 15;
+  --c-mute: 139 148 158;
+  --c-ash: 118 127 137;
+  --c-stone: 107 116 128;
+  --c-focus: 139 186 255;
+  color-scheme: dark;
+}
+
 @layer base {
   body {
     @apply bg-surface-soft text-body font-sans antialiased;

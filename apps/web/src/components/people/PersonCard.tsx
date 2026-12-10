@@ -47,7 +47,7 @@ export function PersonCard({
               type="checkbox"
               checked={checked}
               onChange={(e) => onToggleChecked?.(e.target.checked)}
-              className="h-5 w-5 rounded border-hairline text-primary focus:ring-focus-outer"
+              className="h-5 w-5 rounded border-hairline text-link focus:ring-focus-outer"
               aria-label={`选择人物 ${person.display_name}`}
             />
           </label>
@@ -101,7 +101,7 @@ export function PersonCard({
                 {person.name_tags.map((tag) => (
                   <span
                     key={tag}
-                    className="rounded-full bg-primary/10 px-1.5 py-0.5 text-[11px] font-medium text-primary"
+                    className="rounded-full bg-primary/10 px-1.5 py-0.5 text-[11px] font-medium text-link"
                   >
                     #{tag}
                   </span>

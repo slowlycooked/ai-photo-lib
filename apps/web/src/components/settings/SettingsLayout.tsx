@@ -24,7 +24,7 @@ function navClass(isActive: boolean) {
     "group flex min-w-0 items-center gap-3 rounded-xl border px-3 py-2.5 text-body-sm transition-colors",
     "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-2",
     isActive
-      ? "border-primary/25 bg-primary/10 text-primary font-semibold"
+      ? "border-primary/25 bg-primary/10 text-link font-semibold"
       : "border-transparent text-ink hover:border-hairline hover:bg-surface-card",
   ].join(" ");
 }
@@ -93,7 +93,7 @@ export function SettingsLayout({
     <main className="mx-auto max-w-[1440px] space-y-5 px-4 py-5 sm:px-6 sm:py-7">
       <header className="flex flex-col gap-4 rounded-2xl border border-hairline bg-canvas p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:p-5">
         <div className="flex min-w-0 items-start gap-3">
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-link">
             <Settings2 className="h-5 w-5" aria-hidden="true" />
           </span>
           <div className="min-w-0">

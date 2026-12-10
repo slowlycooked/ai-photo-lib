@@ -4,6 +4,7 @@ import { AppShell } from "@/components/AppShell";
 import { PhotosPage } from "@/pages/PhotosPage";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import { ProjectProvider } from "@/contexts/ProjectContext";
+import { ThemeProvider } from "@/contexts/ThemeContext";
 import { api } from "@/api";
 import { configureFrontendLogger, logger } from "@/lib/logger";
 import { LegacyScanRouteRedirect } from "@/components/LegacyScanRouteRedirect";
@@ -53,9 +54,11 @@ function RouteLoading() {
 export default function App() {
   return (
     <BrowserRouter>
-      <AuthProvider>
-        <AppRoutes />
-      </AuthProvider>
+      <ThemeProvider>
+        <AuthProvider>
+          <AppRoutes />
+        </AuthProvider>
+      </ThemeProvider>
     </BrowserRouter>
   );
 }

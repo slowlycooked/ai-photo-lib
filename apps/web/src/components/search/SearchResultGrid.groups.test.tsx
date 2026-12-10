@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import type { ReactNode } from "react";
@@ -124,6 +124,28 @@ describe("SearchResultGrid · 分组与状态", () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+  });
+
+  it("shows the query and a placeholder immediately, then offers cancel", () => {
+    vi.useFakeTimers();
+    const cancel = vi.fn();
+    useSearchMock.mockReturnValue(searchResult({ isLoading: true, cancel }));
+
+    render(<SearchResultGrid query="上海夜景" projectId={4} />);
+
+    expect(screen.getByRole("heading", { name: "“上海夜景”" })).toBeInTheDocument();
+    expect(screen.getByText(/正在搜索/)).toBeInTheDocument();
+    expect(document.querySelectorAll(".animate-pulse").length).toBeGreaterThan(0);
+
+    act(() => {
+      vi.advanceTimersByTime(3500);
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "取消搜索" }));
+    expect(cancel).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("已取消搜索")).toBeInTheDocument();
+
+    vi.useRealTimers();
   });
 
   it("shows full matches first, then possible matches, each with only its own photos", () => {

@@ -1,23 +1,23 @@
 import { useState } from "react";
-import { Download, ImageIcon, Loader2, Trash2, Video, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, ImageIcon, Maximize2, Video, X } from "lucide-react";
 import { api, type Photo } from "@/api";
 
 interface PhotoDetailHeaderProps {
   photo: Photo;
-  canDelete: boolean;
-  deleteOriginal: boolean;
-  isDeleting: boolean;
   onClose: () => void;
-  onDeleteRecord: () => void;
+  onPrev?: () => void;
+  onNext?: () => void;
+  hasPrev?: boolean;
+  hasNext?: boolean;
 }
 
 export function PhotoDetailHeader({
   photo,
-  canDelete,
-  deleteOriginal,
-  isDeleting,
   onClose,
-  onDeleteRecord,
+  onPrev,
+  onNext,
+  hasPrev,
+  hasNext,
 }: PhotoDetailHeaderProps) {
   const [loaded, setLoaded] = useState(false);
   const projectId = photo.project_id;
@@ -55,6 +55,30 @@ export function PhotoDetailHeader({
           onLoad={() => setLoaded(true)}
         />
       )}
+      {hasPrev !== undefined && (
+        <button
+          type="button"
+          onClick={onPrev}
+          disabled={!hasPrev}
+          className="absolute top-3 left-3 flex h-9 w-9 items-center justify-center rounded-full bg-black/60 shadow-md transition-colors hover:bg-black/80 disabled:opacity-40"
+          aria-label="上一张"
+          title="上一张"
+        >
+          <ChevronLeft className="h-4 w-4 text-white" />
+        </button>
+      )}
+      {hasNext !== undefined && (
+        <button
+          type="button"
+          onClick={onNext}
+          disabled={!hasNext}
+          className="absolute top-3 left-14 flex h-9 w-9 items-center justify-center rounded-full bg-black/60 shadow-md transition-colors hover:bg-black/80 disabled:opacity-40"
+          aria-label="下一张"
+          title="下一张"
+        >
+          <ChevronRight className="h-4 w-4 text-white" />
+        </button>
+      )}
       <button
         onClick={onClose}
         className="absolute top-3 right-3 w-9 h-9 rounded-full bg-black/60 flex items-center justify-center shadow-md hover:bg-black/80 transition-colors"
@@ -72,22 +96,17 @@ export function PhotoDetailHeader({
       >
         <Download className="w-4 h-4 text-white" />
       </a>
-      {canDelete && (
-        <button
-          type="button"
-          onClick={onDeleteRecord}
-          disabled={isDeleting}
-          className="absolute top-3 right-24 w-9 h-9 rounded-full bg-black/60 flex items-center justify-center shadow-md hover:bg-black/80 transition-colors disabled:opacity-60"
-          aria-label="删除库记录"
-          title={deleteOriginal ? "删除库记录、缩略图和本地原图" : "仅删除库记录和缩略图"}
-        >
-          {isDeleting ? (
-            <Loader2 className="w-4 h-4 text-danger animate-spin" />
-          ) : (
-            <Trash2 className="w-4 h-4 text-danger" />
-          )}
-        </button>
-      )}
+      <a
+        href={api.projectPhotos.originalUrl(projectId, photo.id)}
+        target="_blank"
+        rel="noreferrer"
+        onClick={(e) => e.stopPropagation()}
+        className="absolute top-3 right-24 w-9 h-9 rounded-full bg-black/60 flex items-center justify-center shadow-md hover:bg-black/80 transition-colors"
+        aria-label="在新窗口查看原图"
+        title="在新窗口查看原图"
+      >
+        <Maximize2 className="w-4 h-4 text-white" />
+      </a>
     </div>
   );
 }
