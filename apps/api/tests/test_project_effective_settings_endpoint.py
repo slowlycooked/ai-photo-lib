@@ -370,6 +370,7 @@ class ProjectEffectiveSettingsEndpointTest(unittest.TestCase):
             "vision",
             "embedding",
             "query_planner",
+            "search",
         ]
 
         vision = _capability(payload, "vision")
@@ -399,6 +400,29 @@ class ProjectEffectiveSettingsEndpointTest(unittest.TestCase):
         assert _parameter(planner, "max_tokens")["value"] == 333
         assert _parameter(planner, "temperature")["value"] == 0
         assert _parameter(planner, "temperature")["source"] == "system_default"
+
+    def test_snapshot_reports_the_active_search_engine(self) -> None:
+        payload = self.client.get("/projects/2/settings/effective").json()
+        search = _capability(payload, "search")
+
+        assert search["status"] == "configured"
+        assert search["model_id"] == "v2"
+        assert search["source"] == "system_default"
+        assert _parameter(search, "search_engine_version")["value"] == "v2"
+
+        # A stored project value wins over the built-in default.
+        with self._engine.begin() as conn:
+            conn.execute(
+                sa.text(
+                    "UPDATE project_search_settings"
+                    " SET search_quality_settings = '{\"search_engine_version\": \"v3\"}'"
+                    " WHERE project_id = 2"
+                )
+            )
+        override = _capability(self.client.get("/projects/2/settings/effective").json(), "search")
+        assert override["model_id"] == "v3"
+        assert override["source"] == "project_override"
+        assert _parameter(override, "search_engine_version")["value"] == "v3"
 
     def test_snapshot_names_the_winning_layer_of_each_embedding_value(self) -> None:
         embedding = _capability(self.client.get("/projects/2/settings/effective").json(), "embedding")
@@ -501,6 +525,7 @@ class ProjectEffectiveSettingsEndpointTest(unittest.TestCase):
             "vision",
             "embedding",
             "query_planner",
+            "search",
         ]
         planner = _capability(payload, "query_planner")
         assert planner["model_id"] == "Qwen3.8-27B-Query-Planner"

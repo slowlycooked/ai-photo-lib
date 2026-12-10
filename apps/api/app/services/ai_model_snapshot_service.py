@@ -44,7 +44,9 @@ from .project_query_planner_settings_service import (
     get_system_planner_route_profile,
     planner_prompt_preset_for_profile,
 )
+from .project_search_settings_service import get_or_create_project_search_settings
 from .search.settings_resolver import SearchSettingsResolver
+from .search.v3.settings import DEFAULT_SEARCH_ENGINE_VERSION
 from .semantic_index_service import DEFAULT_EMBEDDING_BATCH_SIZE, resolve_semantic_embedding_batch_size
 from .vlm_client import VLM_REQUEST_TIMEOUT_SECONDS
 
@@ -55,11 +57,13 @@ SNAPSHOT_VERSION = 1
 CAPABILITY_VISION = "vision"
 CAPABILITY_EMBEDDING = "embedding"
 CAPABILITY_QUERY_PLANNER = "query_planner"
+CAPABILITY_SEARCH = "search"
 
 CAPABILITY_LABELS = {
     CAPABILITY_VISION: "图片理解",
     CAPABILITY_EMBEDDING: "向量检索",
     CAPABILITY_QUERY_PLANNER: "查询理解",
+    CAPABILITY_SEARCH: "搜索引擎",
 }
 
 # How the configuration read went. "configured" only says the configuration
@@ -148,6 +152,7 @@ def build_capability_snapshots(db: Session, project_id: int) -> List[Dict[str, A
         (CAPABILITY_VISION, _project_vision),
         (CAPABILITY_EMBEDDING, _project_embedding),
         (CAPABILITY_QUERY_PLANNER, _project_planner),
+        (CAPABILITY_SEARCH, _project_search),
     )
     snapshots: List[Dict[str, Any]] = []
     for capability, builder in builders:
@@ -187,6 +192,7 @@ def build_system_defaults(db: Session) -> Dict[str, Any]:
             _finish(_system_vision()),
             _finish(_system_embedding()),
             _finish(_system_planner(route)),
+            _finish(_system_search()),
         ],
         "ai_services": [_ai_service_entry(profile) for profile in profiles],
         "planner_route": (
@@ -399,6 +405,28 @@ def _project_embedding(db: Session, project_id: int) -> Dict[str, Any]:
     )
 
 
+def _project_search(db: Session, project_id: int) -> Dict[str, Any]:
+    """Which engine answers searches, and where the value was configured."""
+    stored = get_or_create_project_search_settings(db, project_id).search_quality_settings
+    stored = stored if isinstance(stored, dict) else {}
+    stored_version = str(stored.get("search_engine_version") or "").strip().lower()
+    if stored_version:
+        version, source, detail = stored_version, SOURCE_PROJECT_OVERRIDE, "项目搜索设置"
+    else:
+        version = DEFAULT_SEARCH_ENGINE_VERSION
+        source, detail = SOURCE_SYSTEM_DEFAULT, "V2 为默认引擎，项目未单独配置"
+    notes = ["单次请求可用 engine=v2/v3 临时覆盖。"]
+    return _capability(
+        CAPABILITY_SEARCH,
+        status=STATUS_CONFIGURED,
+        model_id=version,
+        source=source,
+        source_detail=detail,
+        parameters=[_parameter("search_engine_version", "搜索引擎", version, source, detail)],
+        notes=notes,
+    )
+
+
 def _project_planner(db: Session, project_id: int) -> Dict[str, Any]:
     # Search resolves the planner through the search settings; read the same
     # object so the page shows what a search would call.
@@ -551,6 +579,20 @@ def _system_vision() -> Dict[str, Any]:
         source_detail=_ENV_DEFAULT_DETAIL,
         parameters=parameters,
         notes=["未绑定 AI 服务、也未保存自己配置的项目使用这些值。"],
+    )
+
+
+def _system_search() -> Dict[str, Any]:
+    version = DEFAULT_SEARCH_ENGINE_VERSION
+    return _capability(
+        CAPABILITY_SEARCH,
+        status=STATUS_CONFIGURED,
+        model_id=version,
+        source=SOURCE_SYSTEM_DEFAULT,
+        source_detail="内置默认引擎",
+        parameters=[
+            _parameter("search_engine_version", "搜索引擎", version, SOURCE_SYSTEM_DEFAULT, "内置默认值"),
+        ],
     )
 
 

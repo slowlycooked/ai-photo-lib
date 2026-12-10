@@ -7,7 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 SystemRole = Literal["admin", "project_manager", "viewer"]
 ProjectRole = Literal["manager", "viewer"]
-AICapability = Literal["vision", "embedding", "query_planner"]
+AICapability = Literal["vision", "embedding", "query_planner", "search"]
 
 
 class CurrentUser(BaseModel):

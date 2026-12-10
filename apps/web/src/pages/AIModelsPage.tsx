@@ -25,7 +25,7 @@ const ACTION_BASE =
 const ACTION_PRIMARY = `${ACTION_BASE} bg-primary text-white hover:opacity-90`;
 const ACTION_SECONDARY = `${ACTION_BASE} border border-hairline text-ink hover:bg-secondary-bg`;
 
-const SKELETON_KEYS = ["vision", "embedding", "query_planner"];
+const SKELETON_KEYS = ["vision", "embedding", "query_planner", "search"];
 
 function LoadingRows() {
   return (
