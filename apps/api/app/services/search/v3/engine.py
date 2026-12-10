@@ -172,9 +172,15 @@ class V3SearchEngine:
         now = self._now or datetime.now(dt_timezone.utc)
 
         # 1. Plan.
+        # R12: the planner (route fallback and repair included) must finish
+        # inside the search budget, leaving execution its guaranteed window.
+        planner_settings = dict(self._planner_settings)
+        cap = float(self._settings.execution_timeout_seconds) - float(self._settings.execution_min_seconds)
+        route_timeout = float(planner_settings.get("timeout_seconds") or cap)
+        planner_settings["timeout_seconds"] = max(1.0, min(route_timeout, cap))
         outcome: PlannerOutcome = self._planner.plan(
             query,
-            settings=self._planner_settings,
+            settings=planner_settings,
             now=now,
             timezone=self._timezone,
             project_id=self._project_id,

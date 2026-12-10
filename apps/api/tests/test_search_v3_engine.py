@@ -351,6 +351,19 @@ def test_execution_gets_the_rest_of_the_budget_but_never_less_than_the_guarantee
     assert allowed[0] == pytest.approx(window)
 
 
+def test_the_planner_timeout_never_outlasts_the_search_budget(world) -> None:
+    """R12: a 30 s route timeout is capped at budget - execution window (15 - 5)."""
+    clock = ManualClock()
+    transport = TimedTransport(clock, QUERY_PLAN, seconds=0.1)
+    engine = V3SearchEngine(
+        world["db"], project_id=1, settings=V3SearchSettings(), planner=pl.V3QueryPlanner(transport=transport),
+        planner_settings=dict(PLANNER_SETTINGS, timeout_seconds=30), embed_cfg=CFG, now=NOW,
+        self_person_resolver=lambda project_id: 15, embed_fn=world["embedder"], legacy_fallback=False, clock=clock,
+    )
+    engine.search("q")
+    assert transport.calls and transport.calls[0]["timeout_seconds"] <= 10.0
+
+
 def test_an_embedding_call_that_cannot_finish_in_time_is_never_started(world) -> None:
     clock = ManualClock()
     started: List[dict] = []
