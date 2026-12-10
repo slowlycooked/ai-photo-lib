@@ -3,10 +3,10 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
-from ..api.deps import get_db, require_project
+from ..api.deps import get_db, require_project_manager
 from ..models.project import Project
 from ..schemas.project_effective_settings import ProjectEffectiveSettingsResponse
-from ..services.search.settings_resolver import SearchSettingsResolver
+from ..services.ai_model_snapshot_service import build_project_effective_settings
 
 router = APIRouter(prefix="/projects", tags=["project-effective-settings"])
 
@@ -17,10 +17,15 @@ router = APIRouter(prefix="/projects", tags=["project-effective-settings"])
 )
 def get_effective_project_settings(
     project_id: int,
-    project: Project = Depends(require_project),
+    project: Project = Depends(require_project_manager),
     db: Session = Depends(get_db),
 ) -> ProjectEffectiveSettingsResponse:
-    """Return resolved project settings with per-field source metadata."""
+    """Return the read-only AI model snapshot of a project with per-value sources.
+
+    Nothing is written and no service is probed. Project managers and admins
+    only: the snapshot names the endpoints and parameters of the project's
+    model services. Credentials are never part of the response.
+    """
     return ProjectEffectiveSettingsResponse.model_validate(
-        SearchSettingsResolver.resolve_effective_with_sources(db, project_id)
+        build_project_effective_settings(db, project)
     )

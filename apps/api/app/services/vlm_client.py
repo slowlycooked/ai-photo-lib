@@ -28,6 +28,11 @@ _DEFAULT_SYSTEM_TEXT = (
 )
 
 
+#: Request timeout of one vision call. It is fixed in code rather than
+#: configurable per project; the settings snapshot reports this value so the
+#: model page shows the timeout that is actually in effect.
+VLM_REQUEST_TIMEOUT_SECONDS = 180.0
+
 class VLMRequestError(RuntimeError):
     """Structured VLM request error with retryability information."""
 
@@ -106,7 +111,7 @@ def _send_chat_completion(
             )
         )
 
-    with httpx.Client(timeout=180.0) as client:
+    with httpx.Client(timeout=VLM_REQUEST_TIMEOUT_SECONDS) as client:
         try:
             response = client.post(url, json=payload, headers=headers)
             response.raise_for_status()
@@ -141,7 +146,7 @@ async def _send_chat_completion_cancellable(
     if should_cancel():
         raise VLMRequestCancelled("VLM request cancelled before dispatch")
 
-    async with httpx.AsyncClient(timeout=180.0) as client:
+    async with httpx.AsyncClient(timeout=VLM_REQUEST_TIMEOUT_SECONDS) as client:
         request_task = asyncio.create_task(
             _send_chat_completion_async(
                 client=client,
@@ -472,7 +477,7 @@ def analyze_image(
         ) from exc
     except httpx.TimeoutException as exc:
         raise VLMRequestError(
-            "API request timed out after 180 seconds.",
+            f"API request timed out after {int(VLM_REQUEST_TIMEOUT_SECONDS)} seconds.",
             retryable=True,
             code="timeout",
         ) from exc
