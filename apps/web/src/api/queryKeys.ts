@@ -19,6 +19,8 @@ export const queryKeys = {
     ["project-people", projectId, includeUnnamed ?? true] as const,
   projectPerson: (projectId: number | null, personId: number | null) =>
     ["project-person", projectId, personId] as const,
+  personPhotos: (projectId: number | null, personId: number | null) =>
+    ["person-photos", projectId, personId] as const,
   projectScanStatus: (projectId: number | null) => ["project-scan-status", projectId] as const,
   projectScanState: (projectId: number | null) => ["project-scan-state", projectId] as const,
   projectScanSchedule: (projectId: number | null) =>

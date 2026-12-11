@@ -13,7 +13,9 @@ import {
   ZoomIn,
 } from "lucide-react";
 import { Link } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import { api, type PersonDetail, type PersonSummary } from "@/api";
+import { queryKeys } from "@/api/queryKeys";
 import { OriginalPhotoLightbox } from "@/components/people/OriginalPhotoLightbox";
 import { formatDateTime } from "./formatDateTime";
 
@@ -159,15 +161,19 @@ export function PersonDetailPanel({
     null,
   );
 
-  const personPhotos = useMemo(() => {
-    const byPhoto = new Map<number, PersonDetail["assignments"][number]>();
-    for (const assignment of detail?.assignments ?? []) {
-      if (!byPhoto.has(assignment.face_detection.photo_id)) {
-        byPhoto.set(assignment.face_detection.photo_id, assignment);
-      }
-    }
-    return Array.from(byPhoto.values());
-  }, [detail?.assignments]);
+  // 人物关联照片：走服务端去重接口（G-03），不再受已加载样本分页限制
+  const personPhotosServer = useQuery({
+    queryKey: queryKeys.personPhotos(projectId, detail?.id ?? null),
+    queryFn: ({ signal }) =>
+      api.projectPeople.personPhotos(projectId!, detail!.id, 200, 0, signal),
+    enabled: projectId != null && detail != null,
+    staleTime: 30_000,
+  });
+  const personPhotos = useMemo(
+    () => personPhotosServer.data?.items ?? [],
+    [personPhotosServer.data],
+  );
+  const personPhotosTotal = personPhotosServer.data?.total ?? 0;
 
   useEffect(() => {
     setRenameValue(detail?.display_name ?? "");
@@ -664,20 +670,30 @@ export function PersonDetailPanel({
           </div>
           <span className="text-caption-sm text-mute">
             {personView === "photos"
-              ? `共 ${personPhotos.length.toLocaleString()} 张照片`
+              ? `共 ${personPhotosTotal.toLocaleString()} 张照片${
+                  personPhotos.length < personPhotosTotal
+                    ? ` · 已加载 ${personPhotos.length.toLocaleString()} 张`
+                    : ""
+                }`
               : `已加载 ${loadedAssignmentCount} / ${totalAssignmentCount} 条`}
           </span>
         </div>
 
         {personView === "photos" ? (
-          personPhotos.length === 0 ? (
+          personPhotosServer.isError ? (
+            <div className="rounded-md border border-danger/30 bg-danger/5 p-4 text-body-sm text-danger" role="alert">
+              关联照片加载失败，请稍后重试。
+            </div>
+          ) : personPhotosServer.isLoading ? (
+            <div className="rounded-md border border-hairline p-6 text-center text-mute">正在加载关联照片…</div>
+          ) : personPhotos.length === 0 ? (
             <div className="rounded-lg border border-dashed border-hairline p-6 text-center text-mute">
               这个人物还没有可显示的照片
             </div>
           ) : (
             <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
-              {personPhotos.map((assignment) => {
-                const photoId = assignment.face_detection.photo_id;
+              {personPhotos.map((photo) => {
+                const photoId = photo.photo_id;
                 return (
                   <Link
                     key={photoId}
@@ -689,7 +705,7 @@ export function PersonDetailPanel({
                       src={api.projectPhotos.thumbnailUrl(
                         projectId,
                         photoId,
-                        assignment.face_detection.updated_at,
+                        photo.updated_at,
                       )}
                       alt={`照片 ${photoId}`}
                       loading="lazy"

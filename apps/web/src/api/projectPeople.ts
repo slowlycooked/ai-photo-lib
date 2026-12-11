@@ -12,6 +12,7 @@ import type {
   PersonMergeResponse,
   PersonMoveFaceRequest,
   PersonMoveFaceResponse,
+  PersonPhotosResponse,
   PersonReviewListResponse,
   PersonSplitRequest,
   PersonSplitResponse,
@@ -26,6 +27,18 @@ export interface ProjectPeopleFilters {
 }
 
 export const projectPeopleApi = {
+  personPhotos: (
+    projectId: number,
+    personId: number,
+    limit = 200,
+    offset = 0,
+    signal?: AbortSignal,
+  ) =>
+    request<PersonPhotosResponse>(
+      `/projects/${projectId}/people/${personId}/photos${qs({ limit, offset })}`,
+      { signal },
+    ),
+
   list: (
     projectId: number,
     includeUnnamed = true,

@@ -920,6 +920,18 @@ export interface PersonFaceAssignment {
   updated_at: string;
   explanation?: PersonMatchExplanation;
   face_detection: FaceDetection;
+  /** 审核场景内嵌候选人物摘要 */
+  person?: PersonSummary;
+}
+
+export interface PersonPhotoItem {
+  photo_id: number;
+  updated_at: string | null;
+}
+
+export interface PersonPhotosResponse {
+  total: number;
+  items: PersonPhotoItem[];
 }
 
 export interface PersonMatchExplanation {

@@ -71,6 +71,8 @@ export type {
   PersonMergeResponse,
   PersonMoveFaceRequest,
   PersonMoveFaceResponse,
+  PersonPhotoItem,
+  PersonPhotosResponse,
   PersonReviewListResponse,
   PersonSplitRequest,
   PersonSplitResponse,
@@ -158,6 +160,7 @@ export {
 } from "./settings.helpers";
 export { foldersApi } from "./folders";
 export { projectAiJobsApi } from "./projectAiJobs";
+export { projectPipelineApi } from "./projectPipeline";
 export { projectCoreApi } from "./projectCore";
 export { projectFacesApi } from "./projectFaces";
 export { projectPeopleApi } from "./projectPeople";
@@ -176,6 +179,7 @@ import * as authApi from "./auth";
 import { adminApi } from "./admin";
 import { foldersApi } from "./folders";
 import { projectAiJobsApi } from "./projectAiJobs";
+import { projectPipelineApi } from "./projectPipeline";
 import { projectCoreApi } from "./projectCore";
 import { projectFacesApi } from "./projectFaces";
 import { projectPeopleApi } from "./projectPeople";
@@ -209,6 +213,7 @@ export const api = {
   auth: authApi,
   projectCore: projectCoreApi,
   projectAiJobs: projectAiJobsApi,
+  projectPipeline: projectPipelineApi,
   projectFaces: projectFacesApi,
   projectPeople: projectPeopleApi,
   projectPhotos: projectPhotosApi,
