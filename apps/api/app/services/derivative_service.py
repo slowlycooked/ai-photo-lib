@@ -221,6 +221,34 @@ class DerivativeService:
             force=force,
         )
 
+    def get_or_create_ai_input_profile(
+        self,
+        photo: Photo,
+        *,
+        profile: str,
+    ) -> DerivativeResult:
+        """Generate a dedicated VLM input without replacing the UI thumbnail."""
+        profile_sizes = {
+            "light": 512,
+            "balanced": 768,
+            "detail": 1024,
+        }
+        try:
+            max_edge = profile_sizes[profile]
+        except KeyError as exc:
+            raise ValueError(
+                f"Unknown AI input profile '{profile}'; expected "
+                f"{', '.join(profile_sizes)} or 'original'"
+            ) from exc
+        return self._get_or_create(
+            photo=photo,
+            kind=f"ai_input_{profile}",
+            max_edge=max_edge,
+            min_edge=None,
+            jpeg_quality=85,
+            force=False,
+        )
+
     def get_or_create_face_work_image(
         self,
         photo: Photo,

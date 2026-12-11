@@ -17,8 +17,10 @@ import os
 import socket
 import signal
 import sys
+import threading
 import time
 from concurrent.futures import Future, ThreadPoolExecutor
+from sqlalchemy import func
 from pathlib import Path
 from typing import Optional, Set
 
@@ -52,6 +54,7 @@ from app.services.project_task_app_service import ProjectTaskAppService
 from app.services.embedding_client import close_all as close_all_embedding_clients
 from app.services.face_auto_rematch_scheduler import FaceAutoRematchScheduler
 from app.services.library_scan_scheduler import LibraryScanScheduler
+from app.services.job_heartbeat_service import JobHeartbeat
 from app.services.photo_quarantine_scheduler import PhotoQuarantineScheduler
 from app.services.preview_cache_cleanup import PreviewCacheCleanup
 from app.services.runtime_settings_service import (
@@ -83,6 +86,7 @@ _last_auto_rematch_scan: float = 0.0
 _last_photo_quarantine_schedule_scan: float = 0.0
 _last_library_scan_schedule_scan: float = 0.0
 _last_preview_cache_cleanup: float = 0.0
+_maintenance_stop = threading.Event()
 
 
 def _handle_signal(signum, frame):
@@ -167,6 +171,15 @@ def _process_claimed_task(kind: str, item_id: int) -> None:
             tok_proj = project_id_ctx.set(str(job.project_id) if job.project_id else None)
             tok_task = task_id_ctx.set(str(job.id))
             tok_photo = photo_id_ctx.set(str(job.photo_id) if job.photo_id else None)
+            heartbeat: JobHeartbeat | None = None
+            if job.locked_by and job.claim_generation:
+                heartbeat = JobHeartbeat(
+                    SessionLocal,
+                    job_id=int(job.id),
+                    worker_id=str(job.locked_by),
+                    claim_generation=int(job.claim_generation),
+                )
+                heartbeat.start()
             try:
                 AIJobAppService(db).process_job(job)
                 db.commit()
@@ -179,6 +192,8 @@ def _process_claimed_task(kind: str, item_id: int) -> None:
                     job.photo_id,
                 )
             finally:
+                if heartbeat is not None:
+                    heartbeat.stop()
                 project_id_ctx.reset(tok_proj)
                 task_id_ctx.reset(tok_task)
                 photo_id_ctx.reset(tok_photo)
@@ -285,6 +300,53 @@ def _maybe_run_preview_cache_cleanup(db) -> None:
         )
 
 
+def _count_pending_index_jobs(db) -> int:
+    return int(
+        db.query(func.count(AIJob.id))
+        .filter(
+            AIJob.job_type == "semantic_index",
+            AIJob.status.in_(["queued", "running"]),
+        )
+        .scalar()
+        or 0
+    )
+
+
+def _maintenance_loop() -> None:
+    """Run low-priority work on its own session so claims never wait on it."""
+    global _last_debug_config_refresh, _last_recovery_scan
+    global _last_auto_rematch_scan, _last_photo_quarantine_schedule_scan
+    global _last_library_scan_schedule_scan, _last_preview_cache_cleanup
+
+    while not _maintenance_stop.is_set() and not _shutdown:
+        try:
+            with SessionLocal() as db:
+                _maybe_refresh_debug_config(db)
+                claim_service = TaskClaimService(db)
+                now = time.monotonic()
+                if now - _last_recovery_scan >= _RECOVERY_SCAN_INTERVAL:
+                    recovered = claim_service.recover_stuck_running_tasks()
+                    _last_recovery_scan = now
+                    if recovered["project_tasks"] or recovered["ai_jobs"]:
+                        logger.warning(
+                            "maintenance_recovered_stuck_tasks project_tasks=%d ai_jobs=%d",
+                            recovered["project_tasks"],
+                            recovered["ai_jobs"],
+                        )
+                _maybe_schedule_auto_face_rematch(db)
+                _maybe_schedule_photo_quarantine(db)
+                _maybe_schedule_library_scan(db)
+                _maybe_run_preview_cache_cleanup(db)
+        except OperationalError as exc:
+            logger.error("Maintenance database connection error: %s", exc)
+        except Exception:  # noqa: BLE001
+            logger.exception("Maintenance scheduler iteration failed")
+        for _ in range(10):
+            if _maintenance_stop.is_set() or _shutdown:
+                break
+            time.sleep(1)
+
+
 def run() -> None:
     global _last_recovery_scan
 
@@ -306,6 +368,15 @@ def run() -> None:
         max_workers=worker_concurrency,
         thread_name_prefix="ai-worker",
     )
+    maintenance_thread: threading.Thread | None = None
+    if settings.maintenance_scheduler_v2_enabled:
+        _maintenance_stop.clear()
+        maintenance_thread = threading.Thread(
+            target=_maintenance_loop,
+            name="ai-worker-maintenance",
+            daemon=True,
+        )
+        maintenance_thread.start()
 
     try:
         while not _shutdown:
@@ -316,23 +387,33 @@ def run() -> None:
             if available_slots > 0:
                 try:
                     with SessionLocal() as db:
-                        _maybe_refresh_debug_config(db)
-
                         claim_service = TaskClaimService(db, worker_id=worker_id)
-                        now = time.monotonic()
-                        if now - _last_recovery_scan >= _RECOVERY_SCAN_INTERVAL:
-                            recovered = claim_service.recover_stuck_running_tasks()
-                            _last_recovery_scan = now
-                            if recovered["project_tasks"] or recovered["ai_jobs"]:
-                                logger.warning(
-                                    "worker_recovered_stuck_tasks project_tasks=%d ai_jobs=%d",
-                                    recovered["project_tasks"],
-                                    recovered["ai_jobs"],
-                                )
-                        _maybe_schedule_auto_face_rematch(db)
-                        _maybe_schedule_photo_quarantine(db)
-                        _maybe_schedule_library_scan(db)
-                        _maybe_run_preview_cache_cleanup(db)
+                        if not settings.maintenance_scheduler_v2_enabled:
+                            _maybe_refresh_debug_config(db)
+                            now = time.monotonic()
+                            if now - _last_recovery_scan >= _RECOVERY_SCAN_INTERVAL:
+                                recovered = claim_service.recover_stuck_running_tasks()
+                                _last_recovery_scan = now
+                                if recovered["project_tasks"] or recovered["ai_jobs"]:
+                                    logger.warning(
+                                        "worker_recovered_stuck_tasks project_tasks=%d ai_jobs=%d",
+                                        recovered["project_tasks"],
+                                        recovered["ai_jobs"],
+                                    )
+                            _maybe_schedule_auto_face_rematch(db)
+                            _maybe_schedule_photo_quarantine(db)
+                            _maybe_schedule_library_scan(db)
+                            _maybe_run_preview_cache_cleanup(db)
+
+                        pending_index_jobs = _count_pending_index_jobs(db)
+                        if pending_index_jobs >= max(
+                            1, int(settings.index_queue_high_watermark)
+                        ):
+                            claim_service.index_backpressure_paused = True
+                        elif pending_index_jobs <= max(
+                            0, int(settings.index_queue_low_watermark)
+                        ):
+                            claim_service.index_backpressure_paused = False
 
                         for _ in range(available_slots):
                             claimed = claim_service.claim_next()
@@ -374,6 +455,9 @@ def run() -> None:
                 break
             time.sleep(1)
     finally:
+        _maintenance_stop.set()
+        if maintenance_thread is not None and maintenance_thread.is_alive():
+            maintenance_thread.join(timeout=3)
         executor.shutdown(wait=True)
         close_all_embedding_clients()
         logger.info("Worker shut down cleanly.")

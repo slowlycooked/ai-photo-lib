@@ -40,6 +40,7 @@ from app.services.startup_schema_service import (
 
 _API_ROOT = Path(__file__).resolve().parents[1]
 _MIGRATION_PATH = _API_ROOT / "alembic" / "versions" / "046_photo_understanding_v3.py"
+_V31_MIGRATION_PATH = _API_ROOT / "alembic" / "versions" / "048_pipeline_v31_execution_control.py"
 
 _V3_TABLES = ("photo_semantic_documents", "photo_semantic_embeddings", "photo_object_person_bindings")
 _ANALYSIS_V3_COLUMNS = (
@@ -89,14 +90,47 @@ def downgrade_sql(migration) -> str:
     return _render(migration, "downgrade")
 
 
-def test_migration_is_the_single_head_chained_after_045() -> None:
+def test_migration_is_the_single_head_chained_after_046() -> None:
     config = Config(str(_API_ROOT / "alembic.ini"))
     config.set_main_option("script_location", str(_API_ROOT / "alembic"))
     script = ScriptDirectory.from_config(config)
 
-    assert script.get_heads() == ["047_project_self_persons"]
+    assert script.get_heads() == ["048_pipeline_v31_execution_control"]
     assert script.get_revision("047_project_self_persons").down_revision == "046_photo_understanding_v3"
+    assert (
+        script.get_revision("048_pipeline_v31_execution_control").down_revision
+        == "047_project_self_persons"
+    )
     assert script.get_revision("046_photo_understanding_v3").down_revision == "045_add_project_tag_counts"
+
+
+def test_v31_upgrade_is_additive_and_has_a_downgrade() -> None:
+    buffer = io.StringIO()
+    context = MigrationContext.configure(
+        dialect_name="postgresql",
+        opts={"as_sql": True, "output_buffer": buffer},
+    )
+    spec = importlib.util.spec_from_file_location(
+        "migration_048_pipeline_v31_execution_control",
+        _V31_MIGRATION_PATH,
+    )
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    with Operations.context(context):
+        module.upgrade()
+    upgrade_sql = buffer.getvalue()
+    assert "CREATE TABLE ai_backfill_campaigns" in upgrade_sql
+    assert "CREATE TABLE ai_backfill_campaign_items" in upgrade_sql
+    assert "ALTER TABLE ai_jobs ADD COLUMN claim_generation" in upgrade_sql
+    assert "ALTER TABLE ai_jobs ADD COLUMN priority" in upgrade_sql
+    buffer.seek(0)
+    buffer.truncate(0)
+    with Operations.context(context):
+        module.downgrade()
+    downgrade_sql = buffer.getvalue()
+    assert "DROP TABLE ai_backfill_campaign_items" in downgrade_sql
+    assert "ALTER TABLE ai_jobs DROP COLUMN claim_generation" in downgrade_sql
 
 
 def test_upgrade_adds_analysis_lifecycle_columns(upgrade_sql: str) -> None:

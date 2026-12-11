@@ -4,6 +4,7 @@ import asyncio
 import base64
 import io
 import logging
+import time
 from pathlib import Path
 from typing import Any, Callable
 
@@ -40,6 +41,10 @@ class VLMRequestError(RuntimeError):
         super().__init__(message)
         self.retryable = retryable
         self.code = code
+        self.vlm_attempt_metrics: tuple[dict[str, Any], ...] = ()
+        self.parse_ms = 0
+        self.parse_attempt_codes: tuple[str, ...] = ()
+        self.input_hash_ms = 0
 
 
 class VLMRequestCancelled(RuntimeError):
@@ -359,6 +364,7 @@ def analyze_image(
     top_p: float | None = None,
     max_tokens: int | None = None,
     should_cancel: Callable[[], bool] | None = None,
+    metrics: dict[str, Any] | None = None,
 ) -> str:
     """Analyze an image or sampled video frames via OpenAI-compatible chat.
 
@@ -370,12 +376,16 @@ def analyze_image(
     if not path.exists():
         raise FileNotFoundError(f"Media not found: {image_path}")
 
+    client_started_at = time.perf_counter()
+
     effective_system_text = system_text or _DEFAULT_SYSTEM_TEXT
     effective_prompt_text = prompt_text or _DEFAULT_PROMPT
     user_content, media_kind, visual_count = _build_user_content(
         path,
         effective_prompt_text,
     )
+    if metrics is not None:
+        metrics["client_prepare_ms"] = int((time.perf_counter() - client_started_at) * 1000)
     if media_kind == "video":
         effective_system_text += (
             " 当前输入是同一视频的连续关键帧；请输出对整个视频的综合分析。"
@@ -428,6 +438,7 @@ def analyze_image(
     url = _normalize_chat_url(endpoint_url or settings.openai_base_url)
     headers = {"Authorization": f"Bearer {settings.openai_api_key}"}
 
+    request_started_at = time.perf_counter()
     try:
         response = _send_chat_completion(
             url=url,
@@ -436,12 +447,17 @@ def analyze_image(
             should_cancel=should_cancel,
         )
     except httpx.ConnectError as exc:
+        if metrics is not None:
+            metrics["request_ms"] = int((time.perf_counter() - request_started_at) * 1000)
+            metrics["error_code"] = "connect_error"
         raise VLMRequestError(
             f"Cannot connect to OpenAI-compatible API at {settings.openai_base_url}. "
             "Make sure the service is running.",
             retryable=True,
         ) from exc
     except httpx.HTTPStatusError as exc:
+        if metrics is not None:
+            metrics["request_ms"] = int((time.perf_counter() - request_started_at) * 1000)
         response = exc.response
         status = response.status_code
         payload_json = _safe_json(response)
@@ -449,6 +465,8 @@ def analyze_image(
         err: dict[str, Any] = payload_json.get("error", {}) if payload_json else {}
         err_type = str(err.get("type") or "")
         err_message = str(err.get("message") or response.text[:500])
+        if metrics is not None:
+            metrics["error_code"] = err_type or f"http_{status}"
 
         if status == 400 and err_type == "exceed_context_size_error":
             prompt_tokens = err.get("n_prompt_tokens")
@@ -476,6 +494,9 @@ def analyze_image(
             code=err_type or None,
         ) from exc
     except httpx.TimeoutException as exc:
+        if metrics is not None:
+            metrics["request_ms"] = int((time.perf_counter() - request_started_at) * 1000)
+            metrics["error_code"] = "timeout"
         raise VLMRequestError(
             f"API request timed out after {int(VLM_REQUEST_TIMEOUT_SECONDS)} seconds.",
             retryable=True,
@@ -485,6 +506,9 @@ def analyze_image(
     data = response.json()
     choices = data.get("choices") or []
     if not choices or not isinstance(choices[0], dict):
+        if metrics is not None:
+            metrics["request_ms"] = int((time.perf_counter() - request_started_at) * 1000)
+            metrics["error_code"] = "invalid_response"
         raise VLMRequestError(
             "API response did not include any choices.",
             retryable=False,
@@ -500,6 +524,16 @@ def analyze_image(
         )
 
     text = _extract_message_text(message)
+    if metrics is not None:
+        usage = data.get("usage") if isinstance(data.get("usage"), dict) else {}
+        metrics.update(
+            {
+                "request_ms": int((time.perf_counter() - request_started_at) * 1000),
+                "finish_reason": choices[0].get("finish_reason"),
+                "prompt_tokens": usage.get("prompt_tokens"),
+                "completion_tokens": usage.get("completion_tokens"),
+            }
+        )
     if should_log_ai_raw_payload():
         logger.trace("VLM raw response text: %s", text)
     return text

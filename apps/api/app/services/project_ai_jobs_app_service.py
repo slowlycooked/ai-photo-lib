@@ -41,6 +41,7 @@ class ProjectAIJobsAppService:
             project_id,
             photo_ids,
             job_type="analyze",
+            priority=80,
         )
 
         self._uow.commit()
@@ -83,13 +84,6 @@ class ProjectAIJobsAppService:
                 project_id=project_id, photo_ids=selected_photo_ids
             )
 
-        if selected_photo_ids:
-            self._uow.ai_jobs.delete_by_project_photo_ids(
-                project_id,
-                selected_photo_ids,
-                statuses=["success", "failed"],
-            )
-
         for photo in photos:
             photo.status = "indexed"
 
@@ -97,6 +91,7 @@ class ProjectAIJobsAppService:
             project_id,
             selected_photo_ids,
             job_type="reanalyze",
+            priority=60,
         )
 
         self._uow.commit()

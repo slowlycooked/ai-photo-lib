@@ -12,6 +12,7 @@ import pytest
 from sqlalchemy.orm import Session
 
 import v3_test_db
+from app.config import settings
 from app.models.ai import AIJob, PhotoAIAnalysis, ProjectAISettings, ProjectPromptTemplate
 from app.models.semantic_index import PhotoObjectPersonBinding, PhotoSemanticDocument, PhotoSemanticEmbedding
 from app.photo_understanding.contract import normalize_concept
@@ -195,6 +196,12 @@ def _analysis(db: Session, photo_id: int = 101):
     return db.query(PhotoAIAnalysis).filter_by(project_id=1, photo_id=photo_id).one()
 
 
+def _analysis_photo_status(db: Session, photo_id: int = 101):
+    from app.models.photo import Photo
+
+    return db.get(Photo, photo_id).status
+
+
 def test_v3_job_stores_evidence_documents_vectors_and_derived_tags(db: Session) -> None:
     _enable(db)
     job = _job(db)
@@ -226,6 +233,15 @@ def test_v3_job_stores_evidence_documents_vectors_and_derived_tags(db: Session) 
     assert run.legacy_embedding_calls == [101]  # the V2 composite vectors are still built
     assert job.model_params["understanding_schema_version"] == "3.0"
     assert job.model_params["duration_ms"] >= 0 and job.model_params["output_chars"] == len(_V3_OUTPUT)
+    metrics = job.model_params["performance_metrics"]
+    assert metrics["metrics_version"] == "1.0"
+    assert metrics["settings_resolve_ms"] >= 0
+    assert metrics["image_hash_ms"] >= 0
+    assert metrics["inference"]["attempts"] == 1 and metrics["inference"]["request_ms"] >= 0
+    assert metrics["parse_ms"] >= 0 and metrics["analysis_persist_ms"] >= 0
+    assert metrics["embedding_ms"] >= 0 and metrics["semantic_index_ms"] >= 0
+    assert metrics["cache_invalidate_ms"] >= 0 and metrics["processing_total_ms"] >= 0
+    assert metrics["vlm_attempt_metrics"][0]["max_tokens"] >= 2048
     # Prompt: the real JSON contract is injected and no file/path/time facts are sent.
     system_text = vlm.calls[0]["system_text"]
     assert '"PhotoUnderstandingV3"' in system_text and "people" in system_text
@@ -310,6 +326,11 @@ def test_invalid_output_is_retried_once_then_fails_without_touching_the_last_goo
     assert "people.visible_count" in vlm.calls[1]["prompt_text"] or "完整" in vlm.calls[1]["prompt_text"]
     assert job.status == "queued" and job.last_error_code == "retryable_error"
     assert job.parse_error.startswith("VLMRequestError") and "understanding_schema_invalid" in job.parse_error
+    metrics = job.model_params["performance_metrics"]
+    assert metrics["inference"]["attempts"] == 2
+    assert metrics["parse_attempt_codes"] == ["json_not_found", "schema_invalid"]
+    assert len(metrics["vlm_attempt_metrics"]) == 2
+    assert metrics["processing_total_ms"] >= 0
     assert analysis.caption == "last good analysis" and analysis.analysis_revision == 4
     assert analysis.semantic_payload == {"caption": "last good analysis"}
     assert db.query(PhotoSemanticDocument).filter_by(photo_id=101).count() == 0
@@ -352,6 +373,31 @@ def test_older_job_never_overwrites_a_newer_analysis(db: Session) -> None:
     assert _analysis(db).caption == "newer analysis" and _analysis(db).analysis_revision == 3
     assert run.legacy_embedding_calls == []  # nothing derived from the discarded result
     assert db.query(PhotoSemanticDocument).count() == 0
+
+
+def test_lost_claim_generation_cannot_persist_a_result(db: Session) -> None:
+    _enable(db)
+    job = _job(db)
+    job.status = "running"
+    job.locked_by = "worker-a"
+    job.claim_generation = 7
+    db.flush()
+
+    def another_worker_reclaims():
+        job.claim_generation = 8
+        job.locked_by = "worker-b"
+        db.flush()
+
+    settings.revision_fencing_enabled = True
+    try:
+        with _Run(db, FakeVLM([_V3_OUTPUT], hook=another_worker_reclaims)):
+            AIJobAppService(db).process_job(job)
+            db.flush()
+    finally:
+        settings.revision_fencing_enabled = False
+
+    assert job.status == "running" and job.claim_generation == 8
+    assert db.query(PhotoAIAnalysis).count() == 0
 
 
 def test_reanalysis_replaces_evidence_in_place_and_bumps_the_revision(db: Session) -> None:
@@ -398,6 +444,84 @@ def test_embedding_failure_keeps_the_analysis_and_leaves_vectors_non_ready(db: S
     statuses = {row.status for row in db.query(PhotoSemanticEmbedding).filter_by(project_id=1, photo_id=101)}
     assert statuses == {"failed"}
     assert run.embedder.attempts >= 1  # the embedding was attempted
+
+
+def test_async_mode_persists_an_index_task_and_never_reloads_the_vlm(db: Session) -> None:
+    _enable(db)
+    job = _job(db)
+    settings.pipeline_v31_enabled = True
+    settings.async_semantic_index_enabled = True
+    try:
+        with _Run(db, FakeVLM([_V3_OUTPUT])) as run:
+            AIJobAppService(db).process_job(job)
+            db.flush()
+
+        assert job.status == "success"
+        assert run.vlm.calls and run.legacy_embedding_calls == []
+        assert run.embedder.attempts == 0
+        assert _analysis(db).analysis_revision == 1
+        assert _analysis_photo_status(db) == "ai_analyzed"
+        index_jobs = (
+            db.query(AIJob)
+            .filter(AIJob.job_type == "semantic_index", AIJob.status == "queued")
+            .all()
+        )
+        assert len(index_jobs) == 1
+        assert index_jobs[0].model_params["analysis_revision"] == 1
+        assert db.query(PhotoSemanticDocument).count() == 0
+
+        # The index worker does not need the VLM: it reads the committed L1.
+        with patch(
+            "app.services.aijob_app_service.resolve_embedding_settings_strict",
+            return_value=dict(EMBED_CFG),
+        ), patch(
+            "app.services.aijob_app_service.upsert_photo_embeddings",
+            run.legacy_embedding,
+        ), patch("app.services.semantic_index_service.embed_texts", run.embedder):
+            AIJobAppService(db).process_job(index_jobs[0])
+            db.flush()
+    finally:
+        settings.pipeline_v31_enabled = False
+        settings.async_semantic_index_enabled = False
+
+    assert index_jobs[0].status == "success"
+    assert _analysis_photo_status(db) == "ai_indexed"
+    assert db.query(PhotoSemanticDocument).count() > 0
+    assert db.query(PhotoSemanticEmbedding).filter_by(photo_id=101).count() > 0
+
+
+def test_async_embedding_failure_retries_index_without_reloading_the_vlm(db: Session) -> None:
+    _enable(db)
+    job = _job(db)
+    settings.pipeline_v31_enabled = True
+    settings.async_semantic_index_enabled = True
+    try:
+        with _Run(db, FakeVLM([_V3_OUTPUT])) as run:
+            AIJobAppService(db).process_job(job)
+            db.flush()
+
+        index_job = (
+            db.query(AIJob)
+            .filter(AIJob.job_type == "semantic_index", AIJob.status == "queued")
+            .one()
+        )
+        with patch(
+            "app.services.aijob_app_service.resolve_embedding_settings_strict",
+            side_effect=EmbeddingRequestError(
+                "embedding service down", retryable=True, code="connect_error"
+            ),
+        ):
+            AIJobAppService(db).process_job(index_job)
+            db.flush()
+    finally:
+        settings.pipeline_v31_enabled = False
+        settings.async_semantic_index_enabled = False
+
+    assert job.status == "success"
+    assert index_job.status == "queued" and index_job.retry_count == 1
+    assert index_job.last_error_code == "retryable_error"
+    assert _analysis(db).analysis_revision == 1
+    assert db.query(PhotoSemanticDocument).count() == 0
 
 
 def test_semantic_index_failure_never_fails_a_successful_analysis(db: Session) -> None:

@@ -15,15 +15,19 @@ The ``db`` session must be managed externally (commit / rollback by caller).
 """
 
 import logging
+import os
+import time
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Optional
+from typing import Any, Optional
 
 from sqlalchemy.orm import Session
 
 from ..config import settings as global_settings
-from ..models.ai import AIJob, PhotoAIAnalysis
+from ..models.ai import AIBackfillCampaignItem, AIJob, PhotoAIAnalysis
 from ..models.photo import Photo
+from ..models.project import Project
+from ..repositories.aijob_repository import AIJobRepository
 from ..services.embedding_client import EmbeddingRequestError
 from ..services.embedding_service import upsert_photo_embeddings
 from ..services.face_scan_service import FaceScanDisabledError, FaceScanService
@@ -32,6 +36,7 @@ from ..services.concept_normalizer import (
     attach_semantic_concepts_to_raw_result,
     normalize_concepts_from_payload,
 )
+from ..services.derivative_service import DerivativeService
 from ..services.json_parser import parse_model_json_output
 from ..services.project_ai_service import (
     TASK_IMAGE_ANALYSIS,
@@ -61,6 +66,7 @@ from ..photo_understanding.prompts import (
     UNDERSTANDING_MIN_MAX_TOKENS,
     build_understanding_system_prompt,
     build_understanding_user_prompt,
+    resolve_understanding_token_budget,
 )
 from .semantic_index_service import SemanticIndexService
 from ..services.vlm_client import VLMRequestError, analyze_image
@@ -69,6 +75,10 @@ from ..face.providers import FaceRecognitionProviderUnavailableError
 logger = logging.getLogger(__name__)
 
 _MAX_ERROR_LEN = 12000
+
+
+class StaleClaimError(RuntimeError):
+    """An older execution lost its claim and must not write its result."""
 
 
 def _merge_unique_str_list(*values: object) -> list[str]:
@@ -127,6 +137,19 @@ def _merge_location_into_search_keywords(
     return merged
 
 
+def _file_size(path: str | None) -> int | None:
+    if not path:
+        return None
+    try:
+        return os.stat(path).st_size
+    except OSError:
+        return None
+
+
+def _elapsed_ms(started_at: float) -> int:
+    return int((time.perf_counter() - started_at) * 1000)
+
+
 class AIJobAppService:
     """Application service that processes a single AI job.
 
@@ -146,12 +169,100 @@ class AIJobAppService:
         self._db = db
         self._claim_service = TaskClaimService(db)
 
+    def _ensure_job_claim_fresh(
+        self,
+        job: AIJob,
+        *,
+        claim_generation: int,
+        worker_id: str | None,
+    ) -> None:
+        """Atomically recheck ownership before another execution can overwrite it."""
+        if not global_settings.revision_fencing_enabled:
+            return
+        current = (
+            self._db.query(AIJob)
+            .filter(
+                AIJob.id == job.id,
+                AIJob.status == "running",
+                AIJob.locked_by == worker_id,
+                AIJob.claim_generation == claim_generation,
+            )
+            .with_for_update()
+            .first()
+        )
+        if current is None:
+            raise StaleClaimError(
+                f"job {job.id} lease or claim generation changed; "
+                f"expected generation {claim_generation} owned by {worker_id}"
+            )
+
     def _invalidate_project_search_cache(self, project_id: int, reason: str) -> None:
         bump_project_search_cache_epoch(
             self._db,
             project_id,
             reason=reason,
         )
+
+    @staticmethod
+    def _new_performance_metrics(job: AIJob) -> dict[str, Any]:
+        return {
+            "metrics_version": "1.0",
+            "pipeline_version": "3.1.0",
+            "campaign_id": None,
+            "worker_id": job.locked_by,
+            "attempt": int(job.retry_count or 0) + 1,
+            "claim_generation": int(job.claim_generation or 0),
+            "prompt_variant": None,
+            "queue_wait_ms": None,
+            "claim_ms": None,
+            "settings_resolve_ms": None,
+            "image": {
+                "source": None,
+                "width": None,
+                "height": None,
+                "bytes": None,
+                "load_ms": None,
+                "prepare_ms": None,
+            },
+            "image_hash_ms": None,
+            "inference": {
+                "request_ms": None,
+                "model_load_ms": None,
+                "prompt_eval_ms": None,
+                "generation_ms": None,
+                "prompt_tokens": None,
+                "completion_tokens": None,
+                "tokens_per_second": None,
+                "attempts": None,
+            },
+            "parse_ms": None,
+            "parse_attempts": None,
+            "parse_attempt_codes": [],
+            "analysis_persist_ms": None,
+            "embedding_ms": None,
+            "semantic_index_ms": None,
+            "object_binding_ms": None,
+            "db_commit_ms": None,
+            "cache_invalidate_ms": None,
+            "processing_total_ms": None,
+            "end_to_end_ms": None,
+            "error_code": None,
+        }
+
+    @staticmethod
+    def _record_performance_metrics(job: AIJob, metrics: dict[str, Any]) -> None:
+        job.model_params = {
+            **(job.model_params or {}),
+            "performance_metrics": metrics,
+        }
+
+    def _mark_campaign_item_outcome(self, job: AIJob, outcome: str) -> None:
+        if job.campaign_item_id is None:
+            return
+        item = self._db.get(AIBackfillCampaignItem, int(job.campaign_item_id))
+        if item is not None and item.campaign_id == job.campaign_id:
+            item.status = outcome
+            item.updated_at = datetime.now(timezone.utc)
 
     # ── public entry point ────────────────────────────────────────────────────
 
@@ -186,6 +297,8 @@ class AIJobAppService:
             self._process_embedding_job(job, photo, project_id)
         elif job.job_type == "face_scan":
             self._process_face_scan_job(job, photo, project_id)
+        elif job.job_type == "semantic_index":
+            self._process_semantic_index_job(job, photo, project_id)
         else:
             self._process_analysis_job(job, photo, project_id)
 
@@ -227,7 +340,14 @@ class AIJobAppService:
 
     # ── private: image path resolution ───────────────────────────────────────
 
-    def _pick_image_path(self, photo: Photo) -> str:
+    def _pick_image_path(
+        self,
+        photo: Photo,
+        *,
+        project_id: Optional[int] = None,
+        input_profile: Optional[str] = None,
+        metrics: dict[str, Any] | None = None,
+    ) -> str:
         """Return the path to send to the VLM.
 
         Videos always use the original so the VLM can sample multiple frames.
@@ -239,14 +359,55 @@ class AIJobAppService:
             or suffix in VIDEO_SUFFIXES
         )
         if is_video:
+            if metrics is not None:
+                metrics["image"]["source"] = "original"
+                metrics["image"]["bytes"] = _file_size(photo.file_path)
+                metrics["image"]["prepare_ms"] = 0
             if Path(photo.file_path).exists():
                 return photo.file_path
             raise FileNotFoundError(
                 f"No accessible video for photo {photo.id}: original={photo.file_path!r}"
             )
 
+        resolved_profile = input_profile or global_settings.ai_input_profile
+        if global_settings.ai_input_profiles_enabled and resolved_profile not in ("existing", "original"):
+            project = (
+                self._db.query(Project).filter(Project.id == int(project_id)).first()
+                if project_id is not None
+                else None
+            )
+            try:
+                derivative = DerivativeService(
+                    self._db,
+                    thumbnail_root=project.thumbnail_path if project else None,
+                ).get_or_create_ai_input_profile(photo, profile=resolved_profile)
+                if metrics is not None:
+                    metrics["image"].update(
+                        {
+                            "source": f"profile:{resolved_profile}",
+                            "width": int(derivative.width or 0),
+                            "height": int(derivative.height or 0),
+                            "bytes": _file_size(derivative.path),
+                            "prepare_ms": 0,
+                        }
+                    )
+                return str(derivative.path)
+            except Exception as exc:  # noqa: BLE001
+                logger.warning(
+                    "AI input profile %s failed for photo %s; using the existing input path. error=%s",
+                    resolved_profile,
+                    photo.id,
+                    exc,
+                )
+
         if photo.thumbnail_path and Path(photo.thumbnail_path).exists():
+            if metrics is not None:
+                metrics["image"]["source"] = "thumbnail"
+                metrics["image"]["bytes"] = _file_size(photo.thumbnail_path)
+                metrics["image"]["prepare_ms"] = 0
             return photo.thumbnail_path
+
+        prepare_started = time.perf_counter()
 
         thumbnail_error: ThumbnailGenerationError | None = None
         try:
@@ -267,6 +428,10 @@ class AIJobAppService:
             )
             photo.thumbnail_path = new_thumb
             self._db.flush()
+            if metrics is not None:
+                metrics["image"]["source"] = "generated"
+                metrics["image"]["bytes"] = _file_size(new_thumb)
+                metrics["image"]["prepare_ms"] = _elapsed_ms(prepare_started)
             return new_thumb
 
         if suffix in (".heic", ".heif"):
@@ -283,6 +448,10 @@ class AIJobAppService:
             )
 
         if Path(photo.file_path).exists():
+            if metrics is not None:
+                metrics["image"]["source"] = "original"
+                metrics["image"]["bytes"] = _file_size(photo.file_path)
+                metrics["image"]["prepare_ms"] = _elapsed_ms(prepare_started)
             return photo.file_path
 
         raise FileNotFoundError(
@@ -295,56 +464,89 @@ class AIJobAppService:
     def _process_analysis_job(
         self, job: AIJob, photo: Photo, project_id: int
     ) -> None:
+        metrics = self._new_performance_metrics(job)
+        execution_generation = int(job.claim_generation or 0)
+        execution_worker_id = job.locked_by
+        processing_started = time.perf_counter()
         try:
+            settings_started = time.perf_counter()
             ai_settings = resolve_project_ai_runtime_settings(self._db, project_id)
+            settings_resolve_ms = _elapsed_ms(settings_started)
+            metrics["settings_resolve_ms"] = settings_resolve_ms
+            mode_started = time.perf_counter()
             mode = resolve_understanding_mode(self._db, project_id)
+            metrics["settings_resolve_ms"] += _elapsed_ms(mode_started)
             # The revision this job starts from. Its result may only replace
             # that analysis; a newer one that lands meanwhile is kept.
             base_revision = read_analysis_revision(self._db, project_id, photo.id)
-            image_path = self._pick_image_path(photo)
+            self._ensure_job_claim_fresh(
+                job,
+                claim_generation=execution_generation,
+                worker_id=execution_worker_id,
+            )
+            image_path = self._pick_image_path(
+                photo,
+                project_id=project_id,
+                input_profile=global_settings.ai_input_profile,
+                metrics=metrics,
+            )
 
             if mode.is_v3:
                 analysis = self._analyze_with_understanding_v3(
-                    job, photo, ai_settings, mode, image_path, base_revision
+                    job, photo, ai_settings, mode, image_path, base_revision, metrics
                 )
             else:
                 analysis = self._analyze_with_legacy_prompt(
                     job, photo, project_id, ai_settings, image_path, base_revision
                 )
 
-            try:
-                embed_cfg = resolve_embedding_settings_strict(self._db, project_id)
-                embed_endpoint = embed_cfg["endpoint_url"]
-                embed_api_key = embed_cfg.get("api_key")
-                embed_model = embed_cfg["model_name"]
-                embed_timeout = embed_cfg.get("timeout_seconds")
-                embed_document_prefix = embed_cfg.get("input_prefix_document")
-                upsert_photo_embeddings(
-                    self._db,
-                    project_id=project_id,
-                    photo_id=photo.id,
-                    ai=analysis,
-                    endpoint_url=embed_endpoint,
-                    api_key=embed_api_key,
-                    model_name=embed_model,
-                    timeout_seconds=embed_timeout,
-                    photo=photo,
-                    input_prefix_document=embed_document_prefix,
-                )
-            except EmbeddingRequestError as exc:
-                logger.warning(
-                    "Embedding generation failed after analysis. "
-                    "project_id=%d task_id=%d photo_id=%d error=%s",
-                    project_id,
-                    job.id,
-                    photo.id,
-                    exc,
-                )
+            async_index = (
+                global_settings.pipeline_v31_enabled
+                and global_settings.async_semantic_index_enabled
+                and str(analysis.schema_version) == PHOTO_UNDERSTANDING_SCHEMA_VERSION
+            )
+            if async_index:
+                self._enqueue_semantic_index(project_id, photo, analysis, source_job=job)
+                metrics["indexing_state"] = "pending"
+                self._mark_campaign_item_outcome(job, "analyzed")
+                photo.status = "ai_analyzed"
+            else:
+                embedding_started = time.perf_counter()
+                try:
+                    embed_cfg = resolve_embedding_settings_strict(self._db, project_id)
+                    embed_endpoint = embed_cfg["endpoint_url"]
+                    embed_api_key = embed_cfg.get("api_key")
+                    embed_model = embed_cfg["model_name"]
+                    embed_timeout = embed_cfg.get("timeout_seconds")
+                    embed_document_prefix = embed_cfg.get("input_prefix_document")
+                    upsert_photo_embeddings(
+                        self._db,
+                        project_id=project_id,
+                        photo_id=photo.id,
+                        ai=analysis,
+                        endpoint_url=embed_endpoint,
+                        api_key=embed_api_key,
+                        model_name=embed_model,
+                        timeout_seconds=embed_timeout,
+                        photo=photo,
+                        input_prefix_document=embed_document_prefix,
+                    )
+                except EmbeddingRequestError as exc:
+                    logger.warning(
+                        "Embedding generation failed after analysis. "
+                        "project_id=%d task_id=%d photo_id=%d error=%s",
+                        project_id,
+                        job.id,
+                        photo.id,
+                        exc,
+                    )
 
-            self._index_semantic_layers(project_id, photo, analysis)
+                metrics["embedding_ms"] = _elapsed_ms(embedding_started)
+                self._index_semantic_layers(project_id, photo, analysis, metrics=metrics)
 
-            photo.status = "ai_indexed"
-            photo.updated_at = datetime.now(timezone.utc)
+            if not async_index:
+                photo.status = "ai_indexed"
+                photo.updated_at = datetime.now(timezone.utc)
 
             job.status = "success"
             job.finished_at = datetime.now(timezone.utc)
@@ -358,15 +560,50 @@ class AIJobAppService:
             job.heartbeat_at = None
             job.lease_expires_at = None
 
-            self._db.flush()
+            cache_started = time.perf_counter()
             self._invalidate_project_search_cache(project_id, "ai_analysis_completed")
+            metrics["cache_invalidate_ms"] = _elapsed_ms(cache_started)
+            metrics["processing_total_ms"] = _elapsed_ms(processing_started)
+            self._mark_campaign_item_outcome(job, "success")
+            self._record_performance_metrics(job, metrics)
+            self._db.flush()
             logger.info("Photo %d analyzed successfully.", photo.id)
 
         except StaleAnalysisError as exc:
+            metrics["error_code"] = "superseded_stale_analysis"
+            metrics["processing_total_ms"] = _elapsed_ms(processing_started)
             self._mark_job_superseded(job, exc)
+            self._mark_campaign_item_outcome(job, "failed")
+            self._record_performance_metrics(job, metrics)
             self._db.flush()
+        except StaleClaimError as exc:
+            logger.warning(
+                "Discarding stale execution for job %d without touching the job row: %s",
+                job.id,
+                exc,
+            )
+            return
         except Exception as exc:  # noqa: BLE001
+            metrics["error_code"] = type(exc).__name__
+            if isinstance(exc, VLMRequestError):
+                metrics["vlm_attempt_metrics"] = [dict(item) for item in exc.vlm_attempt_metrics]
+                metrics["parse_ms"] = exc.parse_ms
+                metrics["parse_attempt_codes"] = list(exc.parse_attempt_codes)
+                metrics["image_hash_ms"] = exc.input_hash_ms
+                metrics["parse_attempts"] = len(exc.vlm_attempt_metrics)
+                metrics["inference"].update(
+                    {
+                        "request_ms": sum(
+                            int(item.get("request_ms") or 0) for item in exc.vlm_attempt_metrics
+                        ),
+                        "attempts": len(exc.vlm_attempt_metrics),
+                    }
+                )
+            metrics["processing_total_ms"] = _elapsed_ms(processing_started)
             self._handle_job_error(job, photo, exc)
+            if job.status == "failed":
+                self._mark_campaign_item_outcome(job, "failed")
+            self._record_performance_metrics(job, metrics)
             self._db.flush()
 
     def _stamp_job_request(
@@ -376,6 +613,7 @@ class AIJobAppService:
         *,
         template_id: Optional[int],
         max_tokens: int,
+        retry_max_tokens: Optional[int] = None,
         extra: Optional[dict] = None,
     ) -> None:
         job.prompt_template_id = template_id
@@ -386,6 +624,7 @@ class AIJobAppService:
             "temperature": ai_settings["temperature"],
             "top_p": ai_settings["top_p"],
             "max_tokens": max_tokens,
+            "retry_max_tokens": retry_max_tokens,
             "json_parse_strategy": ai_settings["json_parse_strategy"],
             **(extra or {}),
         }
@@ -528,6 +767,7 @@ class AIJobAppService:
         mode: UnderstandingMode,
         image_path: str,
         base_revision: int,
+        metrics: dict[str, Any],
     ) -> PhotoAIAnalysis:
         template = mode.template
         template_id = template.id if template is not None else None
@@ -543,15 +783,21 @@ class AIJobAppService:
             custom_instructions=(template.user_prompt or "") if template is not None else ""
         )
         # A V3 payload is larger than the tag JSON; never truncate it silently.
-        max_tokens = max(int(ai_settings["max_tokens"]), UNDERSTANDING_MIN_MAX_TOKENS[mode.variant])
+        initial_max_tokens, retry_max_tokens = resolve_understanding_token_budget(
+            mode.variant,
+            max_tokens=int(ai_settings["max_tokens"]),
+        )
+        max_tokens = initial_max_tokens
         self._stamp_job_request(
             job,
             ai_settings,
             template_id=template_id,
-            max_tokens=max_tokens,
+            max_tokens=initial_max_tokens,
+            retry_max_tokens=retry_max_tokens,
             extra={
                 "understanding_schema_version": PHOTO_UNDERSTANDING_SCHEMA_VERSION,
                 "understanding_prompt_variant": mode.variant,
+                "performance_metrics": metrics,
             },
         )
 
@@ -577,12 +823,20 @@ class AIJobAppService:
             user_text=user_text,
             temperature=ai_settings["temperature"],
             top_p=ai_settings["top_p"],
-            max_tokens=max_tokens,
+            max_tokens=initial_max_tokens,
+            max_retry_tokens=retry_max_tokens,
+            max_parse_retries=1,
+            max_total_vlm_attempts=2,
             variant=mode.variant,
             template_id=template_id,
             template_version=template_version,
         )
         self._claim_service.touch_ai_job_lease(job)
+        self._ensure_job_claim_fresh(
+            job,
+            claim_generation=int(metrics["claim_generation"]),
+            worker_id=str(metrics["worker_id"]),
+        )
         job.raw_model_output = outcome.raw_text[:_MAX_ERROR_LEN]
         job.model_params = {
             **(job.model_params or {}),
@@ -590,7 +844,29 @@ class AIJobAppService:
             "duration_ms": outcome.duration_ms,
             "parse_attempts": outcome.parse_attempts,
         }
-        return persist_understanding_analysis(
+        attempt_metrics = [dict(item) for item in outcome.vlm_attempt_metrics]
+        metrics["prompt_variant"] = mode.variant
+        metrics["image_hash_ms"] = outcome.input_hash_ms
+        metrics["parse_ms"] = outcome.parse_ms
+        metrics["parse_attempts"] = outcome.parse_attempts
+        metrics["parse_attempt_codes"] = list(outcome.parse_attempt_codes)
+        metrics["vlm_attempt_metrics"] = attempt_metrics
+        metrics["inference"].update(
+            {
+                "request_ms": outcome.vlm_request_ms,
+                "model_load_ms": None,
+                "prompt_eval_ms": None,
+                "generation_ms": None,
+                "attempts": outcome.parse_attempts,
+            }
+        )
+        if attempt_metrics:
+            last_attempt = attempt_metrics[-1]
+            metrics["inference"]["prompt_tokens"] = last_attempt.get("prompt_tokens")
+            metrics["inference"]["completion_tokens"] = last_attempt.get("completion_tokens")
+
+        persist_started = time.perf_counter()
+        analysis = persist_understanding_analysis(
             self._db,
             project_id=int(job.project_id),
             photo_id=photo.id,
@@ -601,21 +877,30 @@ class AIJobAppService:
             location_merger=_merge_gps_into_location_clues,
             keyword_merger=_merge_location_into_search_keywords,
         )
+        metrics["analysis_persist_ms"] = _elapsed_ms(persist_started)
+        return analysis
 
     @staticmethod
     def _project_id_of(job: AIJob) -> int:
         return int(job.project_id) if job.project_id is not None else 0
 
     def _index_semantic_layers(
-        self, project_id: int, photo: Photo, analysis: PhotoAIAnalysis
-    ) -> None:
+        self,
+        project_id: int,
+        photo: Photo,
+        analysis: PhotoAIAnalysis,
+        *,
+        metrics: dict[str, Any] | None = None,
+    ) -> bool:
         """Build facet documents + vectors and refresh object↔person links.
 
         The analysis itself is already stored: a problem here must never turn a
         successful analysis into a failed job. Vectors that could not be built
         simply stay non-ready and are retried by the index tool.
         """
+        index_ready = True
         try:
+            semantic_started = time.perf_counter()
             embed_cfg = resolve_embedding_settings_strict(self._db, project_id)
             result = SemanticIndexService(self._db).index_analysis(
                 project_id=project_id,
@@ -634,6 +919,9 @@ class AIJobAppService:
                 result.embeddings_updated,
                 result.embeddings_failed,
             )
+            if metrics is not None:
+                metrics["semantic_index_ms"] = _elapsed_ms(semantic_started)
+                index_ready = int(result.embeddings_failed or 0) == 0
         except EmbeddingRequestError as exc:
             logger.warning(
                 "Semantic embeddings failed after analysis; they stay non-ready. "
@@ -642,6 +930,7 @@ class AIJobAppService:
                 photo.id,
                 exc,
             )
+            index_ready = False
         except Exception as exc:  # noqa: BLE001
             logger.exception(
                 "Semantic indexing failed after analysis (legacy search is unaffected). "
@@ -650,9 +939,148 @@ class AIJobAppService:
                 photo.id,
                 exc,
             )
+            index_ready = False
+        finally:
+            if metrics is not None and metrics.get("semantic_index_ms") is None:
+                metrics["semantic_index_ms"] = _elapsed_ms(semantic_started)
 
         if str(getattr(analysis, "schema_version", "") or "") == PHOTO_UNDERSTANDING_SCHEMA_VERSION:
+            binding_started = time.perf_counter()
             self._refresh_object_bindings(project_id, photo.id, photo=photo, analysis=analysis)
+            if metrics is not None:
+                metrics["object_binding_ms"] = _elapsed_ms(binding_started)
+        self._db.flush()
+        return index_ready
+
+    def _enqueue_semantic_index(
+        self,
+        project_id: int,
+        photo: Photo,
+        analysis: PhotoAIAnalysis,
+        source_job: AIJob,
+    ) -> AIJob | None:
+        repository = AIJobRepository(self._db)
+        index_job = repository.enqueue_semantic_index(
+            project_id,
+            photo.id,
+            analysis=analysis,
+            source_job=source_job,
+        )
+        logger.info(
+            "Semantic index queued. project_id=%d photo_id=%d index_job_id=%s revision=%d",
+            project_id,
+            photo.id,
+            index_job.id if index_job is not None else None,
+            int(analysis.analysis_revision or 0),
+        )
+        return index_job
+
+    def _process_semantic_index_job(
+        self,
+        job: AIJob,
+        photo: Photo,
+        project_id: int,
+    ) -> None:
+        metrics = self._new_performance_metrics(job)
+        processing_started = time.perf_counter()
+        expected_revision = int((job.model_params or {}).get("analysis_revision") or 0)
+        analysis = (
+            self._db.query(PhotoAIAnalysis)
+            .filter(
+                PhotoAIAnalysis.project_id == project_id,
+                PhotoAIAnalysis.photo_id == photo.id,
+            )
+            .first()
+        )
+        if analysis is None:
+            self._handle_job_error(
+                job,
+                photo,
+                RuntimeError("No AI analysis found for semantic index task"),
+            )
+            self._record_performance_metrics(job, metrics)
+            self._db.flush()
+            return
+        if expected_revision != int(analysis.analysis_revision or 0):
+            self._mark_job_superseded(
+                job,
+                StaleAnalysisError(
+                    f"index task expects revision {expected_revision}; "
+                    f"current analysis revision is {analysis.analysis_revision}"
+                ),
+            )
+            metrics["error_code"] = "superseded_stale_index_revision"
+            metrics["processing_total_ms"] = _elapsed_ms(processing_started)
+            self._record_performance_metrics(job, metrics)
+            self._db.flush()
+            return
+
+        embedding_started = time.perf_counter()
+        try:
+            embed_cfg = resolve_embedding_settings_strict(self._db, project_id)
+            upsert_photo_embeddings(
+                self._db,
+                project_id=project_id,
+                photo_id=photo.id,
+                ai=analysis,
+                endpoint_url=embed_cfg["endpoint_url"],
+                api_key=embed_cfg.get("api_key"),
+                model_name=embed_cfg["model_name"],
+                timeout_seconds=embed_cfg.get("timeout_seconds"),
+                photo=photo,
+                input_prefix_document=embed_cfg.get("input_prefix_document"),
+            )
+        except EmbeddingRequestError as exc:
+            metrics["embedding_ms"] = _elapsed_ms(embedding_started)
+            self._handle_job_error(job, photo, exc, is_retryable=True)
+            metrics["error_code"] = "embedding_request_error"
+            metrics["processing_total_ms"] = _elapsed_ms(processing_started)
+            self._record_performance_metrics(job, metrics)
+            self._db.flush()
+            return
+        metrics["embedding_ms"] = _elapsed_ms(embedding_started)
+
+        index_ready = self._index_semantic_layers(
+            project_id,
+            photo,
+            analysis,
+            metrics=metrics,
+        )
+        if not index_ready:
+            self._handle_job_error(
+                job,
+                photo,
+                RuntimeError("semantic_index_not_ready"),
+                is_retryable=True,
+            )
+            if job.status == "failed":
+                self._mark_campaign_item_outcome(job, "failed")
+            metrics["error_code"] = "semantic_index_not_ready"
+            metrics["processing_total_ms"] = _elapsed_ms(processing_started)
+            self._record_performance_metrics(job, metrics)
+            self._db.flush()
+            return
+
+        photo.status = "ai_indexed"
+        photo.updated_at = datetime.now(timezone.utc)
+        job.status = "success"
+        job.finished_at = datetime.now(timezone.utc)
+        job.updated_at = job.finished_at
+        job.error_message = None
+        job.parse_error = None
+        job.last_error_code = None
+        job.last_error_at = None
+        job.locked_by = None
+        job.locked_at = None
+        job.heartbeat_at = None
+        job.lease_expires_at = None
+        cache_started = time.perf_counter()
+        self._invalidate_project_search_cache(project_id, "semantic_index_ready")
+        metrics["cache_invalidate_ms"] = _elapsed_ms(cache_started)
+        metrics["processing_total_ms"] = _elapsed_ms(processing_started)
+        metrics["indexing_state"] = "ready"
+        self._mark_campaign_item_outcome(job, "success")
+        self._record_performance_metrics(job, metrics)
         self._db.flush()
 
     def _refresh_object_bindings(

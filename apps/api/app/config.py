@@ -102,6 +102,17 @@ class Settings(BaseSettings):
     ai_vision_temperature: float = 0.1
     ai_video_max_frames: int = 8
     ai_max_retries: int = 3
+    # V3.1 rollout switches. Defaults preserve the current production path.
+    pipeline_v31_enabled: bool = False
+    ai_input_profiles_enabled: bool = False
+    ai_input_profile: str = "existing"
+    async_semantic_index_enabled: bool = False
+    backfill_campaign_enabled: bool = False
+    revision_fencing_enabled: bool = False
+    maintenance_scheduler_v2_enabled: bool = False
+    index_queue_high_watermark: int = 1000
+    index_queue_low_watermark: int = 300
+    job_heartbeat_interval_seconds: int = 30
     # Used by svc.sh/worker to control AI job concurrency; not read by the API.
     ai_worker_concurrency: int = 3
     scan_thumbnail_concurrency: int = 4

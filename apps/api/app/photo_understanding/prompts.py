@@ -29,6 +29,30 @@ UNDERSTANDING_MIN_MAX_TOKENS: Dict[str, int] = {
     PROMPT_VARIANT_COMPACT: 1024,
 }
 
+# A complete V3 payload occasionally reaches the project budget. One adaptive
+# retry is enough; this stays a retry ceiling, not an invitation to unbounded
+# generation.
+UNDERSTANDING_RETRY_MAX_TOKENS: Dict[str, int] = {
+    PROMPT_VARIANT_STANDARD: 6144,
+    PROMPT_VARIANT_COMPACT: 4096,
+}
+
+
+def resolve_understanding_token_budget(
+    variant: str,
+    *,
+    max_tokens: int,
+) -> tuple[int, int]:
+    """Return ``(initial_tokens, retry_tokens)`` for one V3 analysis.
+
+    The caller's project budget is never lowered below the contract floor. If
+    it is already higher than the retry ceiling, it is retained unchanged.
+    """
+    resolved = resolve_prompt_variant(variant)
+    initial = max(int(max_tokens or 0), UNDERSTANDING_MIN_MAX_TOKENS[resolved])
+    retry = max(initial, UNDERSTANDING_RETRY_MAX_TOKENS[resolved])
+    return initial, retry
+
 #: Task type used when a project wants to override the V3 instruction text.
 #: The JSON Schema is always injected by the program and never taken from the
 #: template, so a template cannot weaken the data contract.

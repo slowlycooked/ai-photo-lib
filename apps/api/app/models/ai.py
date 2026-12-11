@@ -255,6 +255,8 @@ class AIJob(Base):
     )
     job_type: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(Text, server_default="queued", nullable=False)
+    priority: Mapped[int] = mapped_column(Integer, server_default="50", nullable=False)
+    claim_generation: Mapped[int] = mapped_column(BigInteger, server_default="0", nullable=False)
     retry_count: Mapped[int] = mapped_column(Integer, server_default="0", nullable=False)
     error_message: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     locked_by: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
@@ -271,10 +273,88 @@ class AIJob(Base):
     prompt_version: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     model_name: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     model_params: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    campaign_id: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True, index=True)
+    campaign_item_id: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True, index=True)
     raw_model_output: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     parse_error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     started_at: Mapped[Optional[datetime]] = mapped_column(TIMESTAMP, nullable=True)
     finished_at: Mapped[Optional[datetime]] = mapped_column(TIMESTAMP, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP, server_default=func.now(), nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP, server_default=func.now(), nullable=False
+    )
+
+
+class AIBackfillCampaign(Base):
+    """A durable lifecycle for a controlled re-analysis batch."""
+
+    __tablename__ = "ai_backfill_campaigns"
+    __table_args__ = (
+        sa.UniqueConstraint(
+            "project_id",
+            "name",
+            name="uq_ai_backfill_campaigns_project_name",
+        ),
+        sa.Index("ix_ai_backfill_campaigns_project_status", "project_id", "status"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    project_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    scope: Mapped[str] = mapped_column(Text, nullable=False)
+    target_schema_version: Mapped[str] = mapped_column(
+        Text, server_default="3.0", nullable=False
+    )
+    status: Mapped[str] = mapped_column(Text, server_default="created", nullable=False)
+    total_photos: Mapped[int] = mapped_column(Integer, server_default="0", nullable=False)
+    pipeline_version: Mapped[str] = mapped_column(Text, server_default="3.1", nullable=False)
+    config_snapshot: Mapped[Optional[dict]] = mapped_column(JSONBColumn, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP, server_default=func.now(), nullable=False
+    )
+    started_at: Mapped[Optional[datetime]] = mapped_column(TIMESTAMP, nullable=True)
+    paused_at: Mapped[Optional[datetime]] = mapped_column(TIMESTAMP, nullable=True)
+    completed_at: Mapped[Optional[datetime]] = mapped_column(TIMESTAMP, nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP, server_default=func.now(), nullable=False
+    )
+
+
+class AIBackfillCampaignItem(Base):
+    """The immutable per-photo membership of one campaign."""
+
+    __tablename__ = "ai_backfill_campaign_items"
+    __table_args__ = (
+        sa.UniqueConstraint(
+            "campaign_id",
+            "photo_id",
+            name="uq_ai_campaign_items_campaign_photo",
+        ),
+        sa.ForeignKeyConstraint(
+            ["campaign_id"],
+            ["ai_backfill_campaigns.id"],
+            ondelete="CASCADE",
+        ),
+        sa.ForeignKeyConstraint(
+            ["project_id", "photo_id"],
+            ["photos.project_id", "photos.id"],
+            ondelete="CASCADE",
+            name="fk_ai_backfill_campaign_items_project_photo",
+        ),
+        sa.Index("ix_ai_backfill_campaign_items_campaign_status", "campaign_id", "status"),
+        sa.Index("ix_ai_backfill_campaign_items_project_photo", "project_id", "photo_id"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    campaign_id: Mapped[int] = mapped_column(BigInteger, nullable=False, index=True)
+    project_id: Mapped[int] = mapped_column(BigInteger, nullable=False, index=True)
+    photo_id: Mapped[int] = mapped_column(BigInteger, nullable=False, index=True)
+    status: Mapped[str] = mapped_column(Text, server_default="queued", nullable=False)
+    last_job_id: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         TIMESTAMP, server_default=func.now(), nullable=False
     )

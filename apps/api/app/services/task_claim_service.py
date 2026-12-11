@@ -6,9 +6,10 @@ import os
 from typing import Literal, Optional
 
 from ..config import settings
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
-from ..models.ai import AIJob
+from ..models.ai import AIBackfillCampaign, AIBackfillCampaignItem, AIJob
 from ..models.project_task import ProjectTask
 from .project_task_service import (
     TASK_TYPE_FACE_REMATCH_UNKNOWN,
@@ -51,6 +52,7 @@ class TaskClaimService:
         # Reuse existing timeout settings to avoid introducing new config keys.
         base_timeout = max(int(settings.embedding_timeout_seconds or 60), 180)
         self._lease_seconds = int(lease_seconds or (base_timeout * 4))
+        self.index_backpressure_paused = False
 
     def claim_next(self) -> ClaimedTask | None:
         candidates = sorted(
@@ -205,6 +207,7 @@ class TaskClaimService:
     def _mark_ai_job_claimed(self, job: AIJob) -> None:
         now = datetime.utcnow()
         job.status = "running"
+        job.claim_generation = int(job.claim_generation or 0) + 1
         if job.started_at is None:
             job.started_at = now
         job.updated_at = now
@@ -213,6 +216,11 @@ class TaskClaimService:
         job.heartbeat_at = now
         job.lease_expires_at = now + timedelta(seconds=self._lease_seconds)
         job.last_error_code = None
+        if job.campaign_item_id is not None:
+            item = self._db.get(AIBackfillCampaignItem, int(job.campaign_item_id))
+            if item is not None and item.campaign_id == job.campaign_id:
+                item.status = "running"
+                item.updated_at = now
 
     def _peek_next_project_task(self) -> _QueueCandidate | None:
         # Prefer the oldest photo-quarantine task so claim_next can give it
@@ -244,12 +252,34 @@ class TaskClaimService:
         )
 
     def _peek_next_ai_job(self) -> _QueueCandidate | None:
-        row = (
-            self._db.query(AIJob.id, AIJob.created_at)
-            .filter(AIJob.status == "queued")
-            .order_by(AIJob.created_at)
-            .first()
+        # Alternate projects after preserving interactive priority. The window
+        # minimum gives every project one turn before any project gets a second.
+        oldest_per_project = func.min(AIJob.created_at).over(
+            partition_by=AIJob.project_id
         )
+        query = (
+            self._db.query(
+                AIJob.id,
+                AIJob.created_at,
+                AIJob.priority,
+                oldest_per_project.label("oldest_per_project"),
+            )
+            .outerjoin(AIBackfillCampaign, AIJob.campaign_id == AIBackfillCampaign.id)
+            .filter(
+                AIJob.status == "queued",
+                or_(
+                    AIJob.campaign_id.is_(None),
+                    AIBackfillCampaign.status.in_(["created", "running"]),
+                ),
+            )
+        )
+        if self.index_backpressure_paused:
+            query = query.filter(AIJob.priority > 20)
+        row = query.order_by(
+            AIJob.priority,
+            oldest_per_project,
+            AIJob.created_at,
+        ).first()
         if row is None:
             return None
         return _QueueCandidate(kind="ai_job", id=row.id, created_at=row.created_at)

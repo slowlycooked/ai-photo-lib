@@ -39,6 +39,7 @@ from .routers import (
     folders,
     project_scan,
     project_ai_jobs,
+    project_ai_pipeline,
     project_ai_settings,
     project_embedding_settings,
     project_prompt_templates,
@@ -304,6 +305,7 @@ app.include_router(query_planner_routes.router)
 app.include_router(project_photos.router)
 app.include_router(project_scan.router)
 app.include_router(project_ai_jobs.router)
+app.include_router(project_ai_pipeline.router)
 app.include_router(project_ai_settings.router)
 app.include_router(project_embedding_settings.router)
 app.include_router(project_prompt_templates.router)

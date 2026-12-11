@@ -23,6 +23,7 @@ from app.models import derivative as derivative_models
 from app.models import face as face_models  # noqa: F401 — registers face_detections
 from app.models import folder as _folder_models  # noqa: F401
 from app.models import photo as photo_models
+from app.models import project_task as project_task_models
 from app.models import project as project_models  # noqa: F401
 from app.models import scan_schedule as _scan_models  # noqa: F401
 from app.models import semantic_index as semantic_models
@@ -42,6 +43,9 @@ _V3_TABLES = (
     semantic_models.PhotoSemanticEmbedding.__table__,
     semantic_models.PhotoObjectPersonBinding.__table__,
     ai_models.AIJob.__table__,
+    ai_models.AIBackfillCampaign.__table__,
+    ai_models.AIBackfillCampaignItem.__table__,
+    project_task_models.ProjectTask.__table__,
     app_settings_models.AppSettings.__table__,
 )
 

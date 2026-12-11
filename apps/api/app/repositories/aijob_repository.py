@@ -52,6 +52,7 @@ class AIJobRepository:
         photo_ids: list[int],
         *,
         job_type: str = "analyze",
+        priority: int = 50,
     ) -> tuple[list[AIJob], list[int]]:
         """Create queued jobs while skipping active queued/running duplicates."""
         deduped_photo_ids = list(dict.fromkeys(photo_ids))
@@ -83,11 +84,63 @@ class AIJobRepository:
                 job_type=job_type,
                 status="queued",
                 retry_count=0,
+                priority=priority,
             )
             self._db.add(job)
             created_jobs.append(job)
         self._db.flush()
         return created_jobs, skipped_photo_ids
+
+    def enqueue_semantic_index(
+        self,
+        project_id: int,
+        photo_id: int,
+        *,
+        analysis: PhotoAIAnalysis,
+        source_job: AIJob | None = None,
+    ) -> AIJob | None:
+        """Persist one derived-index task after an analysis has been written."""
+        active = (
+            self._db.query(AIJob)
+            .filter(
+                AIJob.project_id == project_id,
+                AIJob.photo_id == photo_id,
+                AIJob.job_type == "semantic_index",
+                AIJob.status.in_(["queued", "running"]),
+            )
+            .first()
+        )
+        if active is not None:
+            expected_revision = int((active.model_params or {}).get("analysis_revision") or 0)
+            if expected_revision == int(analysis.analysis_revision or 0):
+                return active
+            if active.status == "queued":
+                now = datetime.now(timezone.utc)
+                active.status = "failed"
+                active.error_message = "superseded by a newer analysis revision"
+                active.last_error_code = "superseded_stale_index_revision"
+                active.last_error_at = now
+                active.finished_at = now
+                active.updated_at = now
+
+        job = AIJob(
+            project_id=project_id,
+            photo_id=photo_id,
+            job_type="semantic_index",
+            status="queued",
+            retry_count=0,
+            priority=40,
+            campaign_id=source_job.campaign_id if source_job is not None else None,
+            campaign_item_id=source_job.campaign_item_id if source_job is not None else None,
+            model_params={
+                "analysis_revision": int(analysis.analysis_revision or 0),
+                "analysis_schema_version": str(analysis.schema_version or ""),
+                "pipeline_version": "3.1",
+            },
+        )
+        self._db.add(job)
+        self._db.flush()
+        return job
 
     # ── claim ─────────────────────────────────────────────────────────────────
 

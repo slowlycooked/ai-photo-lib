@@ -42,6 +42,7 @@ from .prompts import (
     build_understanding_user_prompt,
     resolve_prompt_variant,
     resolve_understanding_prompt_version,
+    resolve_understanding_token_budget,
 )
 
 logger = logging.getLogger(__name__)
@@ -139,6 +140,11 @@ class UnderstandingOutcome:
     input_image_hash: Optional[str]
     duration_ms: int
     parse_attempts: int
+    input_hash_ms: int = 0
+    parse_ms: int = 0
+    vlm_request_ms: int = 0
+    vlm_attempt_metrics: tuple[dict[str, Any], ...] = ()
+    parse_attempt_codes: tuple[str, ...] = ()
 
     @property
     def output_chars(self) -> int:
@@ -158,20 +164,42 @@ def understand_photo(
     temperature: Optional[float],
     top_p: Optional[float],
     max_tokens: int,
+    max_retry_tokens: Optional[int] = None,
+    max_parse_retries: int = 1,
+    max_total_vlm_attempts: Optional[int] = None,
     variant: str,
     template_id: Optional[int] = None,
     template_version: Optional[int] = None,
     should_cancel: Optional[Callable[[], bool]] = None,
 ) -> UnderstandingOutcome:
-    """Call the vision model and parse strictly; one retry on a bad payload."""
+    """Call the vision model and parse strictly with a bounded repair retry."""
     started = time.monotonic()
+    initial_max_tokens = int(max_tokens)
+    retry_max_tokens = (
+        initial_max_tokens
+        if max_retry_tokens is None
+        else max(initial_max_tokens, int(max_retry_tokens))
+    )
+    total_attempts = max_total_vlm_attempts or (max_parse_retries + 1)
+    total_attempts = max(1, min(int(total_attempts), max_parse_retries + 1))
+    input_hash_started = time.perf_counter()
     input_hash = compute_input_image_hash(image_path, photo)
+    input_hash_ms = int((time.perf_counter() - input_hash_started) * 1000)
     attempts = 0
+    parse_ms_total = 0
     raw_text = ""
     last_error: Optional[UnderstandingParseError] = None
+    attempt_metrics: list[dict[str, Any]] = []
+    parse_attempt_codes: list[str] = []
     prompt_text = user_text
-    for _attempt in range(2):
+    for _attempt in range(total_attempts):
+        current_max_tokens = (
+            initial_max_tokens
+            if attempts == 0 or last_error is None or last_error.code != "json_truncated"
+            else retry_max_tokens
+        )
         attempts += 1
+        request_metrics: dict[str, Any] = {}
         raw_text = analyze_image_fn(
             image_path,
             provider=provider,
@@ -181,18 +209,30 @@ def understand_photo(
             system_text=system_text,
             temperature=temperature,
             top_p=top_p,
-            max_tokens=max_tokens,
+            max_tokens=current_max_tokens,
             should_cancel=should_cancel,
+            metrics=request_metrics,
         )
+        attempt_metrics.append(
+            {
+                "attempt": attempts,
+                "max_tokens": current_max_tokens,
+                **request_metrics,
+            }
+        )
+        parse_started = time.perf_counter()
         try:
             payload = parse_photo_understanding(raw_text)
         except UnderstandingParseError as exc:
+            parse_ms_total += int((time.perf_counter() - parse_started) * 1000)
             last_error = exc
+            parse_attempt_codes.append(exc.code)
             logger.warning(
                 "PhotoUnderstanding output invalid (attempt %d, code=%s): %s", attempts, exc.code, exc
             )
             prompt_text = build_understanding_retry_user_prompt(error_summary=str(exc))
             continue
+        parse_ms_total += int((time.perf_counter() - parse_started) * 1000)
         return UnderstandingOutcome(
             schema_version=PHOTO_UNDERSTANDING_SCHEMA_VERSION,
             payload=payload,
@@ -204,15 +244,27 @@ def understand_photo(
             input_image_hash=input_hash,
             duration_ms=int((time.monotonic() - started) * 1000),
             parse_attempts=attempts,
+            input_hash_ms=input_hash_ms,
+            parse_ms=parse_ms_total,
+            vlm_request_ms=sum(
+                int(item.get("request_ms") or 0) for item in attempt_metrics
+            ),
+            vlm_attempt_metrics=tuple(attempt_metrics),
+            parse_attempt_codes=tuple(parse_attempt_codes),
         )
     assert last_error is not None
     # The code travels in the message too: ai_jobs stores only the text.
     code = f"understanding_{last_error.code}"
-    raise VLMRequestError(
+    error = VLMRequestError(
         f"{code}: vision model did not return a valid PhotoUnderstanding V3 payload; {last_error}",
         retryable=True,
         code=code,
     )
+    error.vlm_attempt_metrics = tuple(attempt_metrics)
+    error.parse_ms = parse_ms_total
+    error.parse_attempt_codes = tuple(parse_attempt_codes)
+    error.input_hash_ms = input_hash_ms
+    raise error
 
 
 def _payload_items(payload: Dict[str, Any], name: str) -> List[Dict[str, Any]]:
