@@ -150,12 +150,17 @@ def get_project_photo(
 
 @router.get("/{project_id}/photos/{photo_id}/thumbnail")
 def get_project_photo_thumbnail(
-    size: Optional[Literal[160, 320, 640, 1280]] = None,
+    size: Optional[int] = None,
     project: Project = Depends(require_project),
     photo: Photo = Depends(require_project_photo),
     db: Session = Depends(get_db),
 ):
     """Serve or generate the thumbnail for a photo."""
+    if size is not None and size not in (160, 320, 640, 1280):
+        raise HTTPException(
+            status_code=422,
+            detail="size must be one of 160, 320, 640, 1280",
+        )
     try:
         asset = ProjectPhotoAssetService(db).get_thumbnail_asset(
             project=project,

@@ -7,7 +7,9 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+from fastapi import FastAPI
 from fastapi.responses import FileResponse
+from fastapi.testclient import TestClient
 
 # Required before importing app.config.Settings at module import time.
 os.environ.setdefault("DATABASE_URL", "sqlite:///ignored.db")
@@ -24,9 +26,12 @@ from app.services.project_photo_asset_service import (  # noqa: E402
     ProjectPhotoAssetService,
 )
 from app.routers.project_photos import (  # noqa: E402
+    router,
     _photo_file_response,
     get_project_photo_thumbnail,
 )
+from app.api.deps import require_project, require_project_photo  # noqa: E402
+from app.database import get_db  # noqa: E402
 
 
 class ProjectPhotoAssetServiceTest(unittest.TestCase):
@@ -188,6 +193,29 @@ class ProjectPhotoAssetServiceTest(unittest.TestCase):
             )
 
         self.assertEqual(response, "response")
+
+    def test_thumbnail_route_accepts_a_numeric_query_size(self) -> None:
+        photo_path = self._library / "inside.jpg"
+        thumb_path = self._thumbs / "thumb.jpg"
+        photo_path.write_bytes(b"original")
+        thumb_path.write_bytes(b"thumbnail")
+        photo = self._photo(file_path=photo_path, thumbnail_path=thumb_path)
+        app = FastAPI()
+        app.include_router(router)
+        app.dependency_overrides[get_db] = lambda: Mock()
+        app.dependency_overrides[require_project] = lambda: self.project
+        app.dependency_overrides[require_project_photo] = lambda: photo
+        service = Mock(return_value=FileResponse(thumb_path, media_type="image/jpeg"))
+
+        with patch(
+            "app.routers.project_photos.ProjectPhotoAssetService.get_thumbnail_asset",
+            service,
+        ):
+            with TestClient(app) as client:
+                response = client.get("/projects/1/photos/1/thumbnail?size=160")
+
+        self.assertEqual(response.status_code, 200)
+        service.assert_called_once_with(project=self.project, photo=photo, size=160)
 
 
 if __name__ == "__main__":
