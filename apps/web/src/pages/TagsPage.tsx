@@ -1,7 +1,20 @@
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowDownWideNarrow, ArrowUpWideNarrow, Loader2, Search, Tag, AlertCircle, TrendingUp, X } from "lucide-react";
+import {
+  ArrowDownAZ,
+  ArrowDownWideNarrow,
+  ArrowUpAZ,
+  ArrowUpWideNarrow,
+  LayoutGrid,
+  Loader2,
+  Search,
+  Table2,
+  Tag,
+  AlertCircle,
+  TrendingUp,
+  X,
+} from "lucide-react";
 import { api, type TagCount } from "@/api";
 import type { TagField } from "@/api/types";
 import { queryKeys } from "@/api/queryKeys";
@@ -104,8 +117,10 @@ export function TagsPage() {
   const { currentProjectId } = useProjectContext();
   const [search, setSearch] = useState("");
   const [activeSection, setActiveSection] = useState<SectionFilter>("all");
+  const [sortKey, setSortKey] = useState<"count" | "name">("count");
   const [sortAscending, setSortAscending] = useState(false);
-  const [cloudOpen, setCloudOpen] = useState(true);
+  const [viewMode, setViewMode] = useState<"grid" | "table">("grid");
+  const [cloudOpen, setCloudOpen] = useState(false);
   const { data, isLoading, isError } = useQuery({
     queryKey: queryKeys.tags(currentProjectId),
     queryFn: ({ signal }) => currentProjectId !== null ? api.projectSearch.tags(currentProjectId, signal) : Promise.resolve(null),
@@ -119,10 +134,37 @@ export function TagsPage() {
   const filterTags = (tags: TagCount[]) =>
     [...tags]
       .filter(({ tag }) => !normalizedSearch || tag.toLowerCase().includes(normalizedSearch))
-      .sort((a, b) => (sortAscending ? a.count - b.count : b.count - a.count));
+      .sort((a, b) => {
+        if (sortKey === "name") {
+          const cmp = a.tag.localeCompare(b.tag, "zh-CN");
+          return sortAscending ? cmp : -cmp;
+        }
+        return sortAscending ? a.count - b.count : b.count - a.count;
+      });
   const visibleSections = SECTIONS.filter(
     ({ key }) => activeSection === "all" || activeSection === key,
   );
+
+  // 热门 Top 30：跨分类按照片数排序
+  const hotTop = useMemo(() => {
+    if (!data) return [];
+    return SECTIONS.flatMap(({ key, label }) =>
+      data[key].map((item) => ({ ...item, category: label, field: key as TagField })),
+    )
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 30);
+  }, [data]);
+  const hotMaxCount = hotTop[0]?.count ?? 1;
+
+  // 表格视图行：分类 + 标签 + 数量
+  const tableRows = useMemo(() => {
+    if (!data) return [];
+    return visibleSections.flatMap(({ key, label }) =>
+      filterTags(data[key]).map((item) => ({ ...item, category: label, field: key as TagField })),
+    );
+    // filterTags 为普通函数，这里显式列出实际依赖
+  }, [data, visibleSections, normalizedSearch, sortKey, sortAscending, activeSection]);
+
   const visibleTagCount = data
     ? visibleSections.reduce((sum, { key }) => sum + filterTags(data[key]).length, 0)
     : 0;
@@ -144,8 +186,8 @@ export function TagsPage() {
           <h1 className="text-heading-md font-semibold text-ink">标签浏览</h1>
           {data && (
             <p className="text-body-sm text-mute">
-              共 {totalTags} 种标签
-              {activeSection !== "all" || normalizedSearch ? `，当前显示 ${visibleTagCount} 个` : ""}
+              当前展示 {totalTags} 个标签（每类最多 Top 100）
+              {activeSection !== "all" || normalizedSearch ? ` · 当前显示 ${visibleTagCount} 个` : ""}
             </p>
           )}
         </div>
@@ -199,20 +241,65 @@ export function TagsPage() {
             ))}
           </div>
 
+          <div className="flex items-center rounded-sm border border-hairline p-0.5" role="group" aria-label="排序字段">
+            <button
+              type="button"
+              onClick={() => setSortKey("count")}
+              aria-pressed={sortKey === "count"}
+              className={[
+                "h-8 rounded-sm px-2.5 text-caption-md font-medium transition-colors",
+                sortKey === "count" ? "bg-secondary-bg text-ink" : "text-mute hover:text-ink",
+              ].join(" ")}
+            >
+              数量
+            </button>
+            <button
+              type="button"
+              onClick={() => setSortKey("name")}
+              aria-pressed={sortKey === "name"}
+              className={[
+                "h-8 rounded-sm px-2.5 text-caption-md font-medium transition-colors",
+                sortKey === "name" ? "bg-secondary-bg text-ink" : "text-mute hover:text-ink",
+              ].join(" ")}
+            >
+              名称
+            </button>
+          </div>
           <button
             type="button"
             onClick={() => setSortAscending((value) => !value)}
-            className="inline-flex h-9 items-center gap-1.5 rounded-sm border border-hairline px-3 text-caption-md font-medium text-ink hover:bg-secondary-bg"
-            aria-label={sortAscending ? "按数量从低到高排序" : "按数量从高到低排序"}
-            title={sortAscending ? "按数量从低到高排序" : "按数量从高到低排序"}
+            className="inline-flex h-9 w-9 items-center justify-center rounded-sm border border-hairline text-ink hover:bg-secondary-bg"
+            aria-label={sortAscending ? "升序" : "降序"}
+            title={sortAscending ? "升序" : "降序"}
           >
-            {sortAscending ? (
-              <ArrowUpWideNarrow className="h-4 w-4" strokeWidth={1.5} />
+            {sortKey === "name" ? (
+              sortAscending ? <ArrowUpAZ className="h-4 w-4" strokeWidth={1.5} /> : <ArrowDownAZ className="h-4 w-4" strokeWidth={1.5} />
             ) : (
-              <ArrowDownWideNarrow className="h-4 w-4" strokeWidth={1.5} />
+              sortAscending ? <ArrowUpWideNarrow className="h-4 w-4" strokeWidth={1.5} /> : <ArrowDownWideNarrow className="h-4 w-4" strokeWidth={1.5} />
             )}
-            数量
           </button>
+          <div className="ml-auto flex items-center rounded-sm border border-hairline p-0.5" role="group" aria-label="视图切换">
+            <button
+              type="button"
+              onClick={() => setViewMode("grid")}
+              aria-pressed={viewMode === "grid"}
+              className={["h-8 w-8 rounded-sm inline-flex items-center justify-center transition-colors", viewMode === "grid" ? "bg-secondary-bg text-ink" : "text-mute hover:text-ink"].join(" ")}
+              aria-label="网格视图"
+              title="网格视图"
+            >
+              <LayoutGrid className="h-4 w-4" strokeWidth={1.5} />
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode("table")}
+              aria-pressed={viewMode === "table"}
+              className={["h-8 w-8 rounded-sm inline-flex items-center justify-center transition-colors", viewMode === "table" ? "bg-secondary-bg text-ink" : "text-mute hover:text-ink"].join(" ")}
+              aria-label="表格视图"
+              title="表格视图"
+            >
+              <Table2 className="h-4 w-4" strokeWidth={1.5} />
+            </button>
+          </div>
         </div>
       </header>
 
@@ -242,12 +329,47 @@ export function TagsPage() {
         </div>
       )}
 
-      {data && activeSection === "all" && !normalizedSearch && cloudItems.length > 0 && (
+      {data && activeSection === "all" && !normalizedSearch && hotTop.length > 0 && (
+        <section className="space-y-3" aria-labelledby="tag-hot-heading">
+          <div className="flex items-center gap-2">
+            <TrendingUp className="w-4 h-4 text-mute" />
+            <h2 id="tag-hot-heading" className="text-body-sm font-semibold text-ink">
+              热门 Top 30
+            </h2>
+            <span className="text-caption-sm text-mute">按照片数排序，点击浏览关联照片</span>
+          </div>
+          <ol className="space-y-1.5">
+            {hotTop.map((item, index) => (
+              <li key={`${item.field}:${item.tag}`}>
+                <button
+                  type="button"
+                  onClick={() => handleTagClick(item.field, item.tag)}
+                  className="group grid w-full grid-cols-[28px_minmax(0,120px)_1fr_56px] items-center gap-2 rounded-sm px-1 py-1 text-left hover:bg-secondary-bg/60"
+                >
+                  <span className="text-caption-sm tabular-nums text-ash">{index + 1}</span>
+                  <span className="truncate text-body-sm text-ink">{item.tag}</span>
+                  <span className="h-1.5 overflow-hidden rounded-full bg-secondary-bg">
+                    <span
+                      className="block h-full rounded-full bg-accent"
+                      style={{ width: `${Math.max(4, Math.round((item.count / hotMaxCount) * 100))}%` }}
+                    />
+                  </span>
+                  <span className="text-right text-caption-sm tabular-nums text-mute">
+                    {item.count.toLocaleString()}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
+
+      {data && viewMode === "grid" && activeSection === "all" && !normalizedSearch && cloudItems.length > 0 && (
         <section className="space-y-3" aria-labelledby="tag-cloud-heading">
           <div className="flex items-center gap-2">
             <TrendingUp className="w-4 h-4 text-mute" />
             <h2 id="tag-cloud-heading" className="text-body-sm font-semibold text-ink">
-              热门标签
+              词云
             </h2>
             <span className="text-caption-sm text-mute">
               按照片数排序的前 {cloudItems.length} 个，点击浏览
@@ -270,6 +392,7 @@ export function TagsPage() {
       )}
 
       {data &&
+        viewMode === "grid" &&
         visibleSections.map(({ key, label, color }) => (
           <TagSection
             key={`${currentProjectId}:${key}`}
@@ -281,6 +404,40 @@ export function TagsPage() {
             forceExpanded={Boolean(normalizedSearch)}
           />
         ))}
+
+      {data && viewMode === "table" && tableRows.length > 0 && (
+        <div className="overflow-x-auto rounded-md border border-hairline bg-canvas">
+          <table className="w-full border-collapse text-left">
+            <thead>
+              <tr className="border-b border-hairline text-caption-md text-mute">
+                <th className="px-3 py-2 font-medium">标签</th>
+                <th className="px-3 py-2 font-medium">分类</th>
+                <th className="px-3 py-2 text-right font-medium">照片数</th>
+              </tr>
+            </thead>
+            <tbody>
+              {tableRows.slice(0, 300).map((row) => (
+                <tr
+                  key={`${row.field}:${row.tag}`}
+                  className="cursor-pointer border-b border-hairline last:border-b-0 hover:bg-secondary-bg/50"
+                  onClick={() => handleTagClick(row.field, row.tag)}
+                >
+                  <td className="px-3 py-2 text-body-sm text-ink">{row.tag}</td>
+                  <td className="px-3 py-2 text-caption-sm text-mute">{row.category}</td>
+                  <td className="px-3 py-2 text-right text-body-sm tabular-nums text-ink">
+                    {row.count.toLocaleString()}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {tableRows.length > 300 && (
+            <p className="border-t border-hairline px-3 py-2 text-caption-sm text-mute">
+              表格最多显示前 300 行，请使用搜索缩小范围。
+            </p>
+          )}
+        </div>
+      )}
 
       {data && visibleTagCount === 0 && (
         <div className="flex flex-col items-center justify-center gap-3 py-16 text-center text-mute">

@@ -84,6 +84,10 @@ describe("TagsPage word cloud", () => {
   it("renders one cloud word per merged top tag, ranked and deduplicated", async () => {
     renderTagsPage();
 
+    // 词云默认折叠，测试先展开
+    await screen.findByText("热门 Top 30");
+    await userEvent.click(screen.getByRole("button", { name: "展开" }));
+
     const cloud = await screen.findByRole("group", { name: "热门标签" });
     const buttons = cloud.querySelectorAll("button");
     const labels = Array.from(buttons).map((button) => button.textContent);
@@ -99,6 +103,8 @@ describe("TagsPage word cloud", () => {
   it("navigates to the tag search with the word's category when clicked", async () => {
     renderTagsPage();
 
+    await screen.findByText("热门 Top 30");
+    await userEvent.click(screen.getByRole("button", { name: "展开" }));
     const word = await screen.findByRole("button", { name: "树木，物体标签，7199 张照片" });
     await userEvent.click(word);
 
