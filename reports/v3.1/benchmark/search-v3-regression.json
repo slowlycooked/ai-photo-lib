@@ -1,0 +1,6424 @@
+{
+  "meta": {
+    "mode": "full",
+    "project_id": 3,
+    "split": "all",
+    "planner_model": "Qwen3-8B-Query-Planner",
+    "planner_endpoint_configured": true,
+    "preset": "full",
+    "legacy_fallback": true,
+    "embedding_configured": true,
+    "v3_settings": {
+      "candidate_budget": 2000,
+      "retriever_top_k": 50,
+      "scope_limit": 5000,
+      "retrieval_concurrency": 4,
+      "execution_timeout_seconds": 15.0,
+      "execution_min_seconds": 5.0,
+      "match_similarity": 0.62,
+      "uncertain_similarity": 0.42,
+      "partial_min_positive_leaves": 1,
+      "partial_min_leaf_coverage": 0.0,
+      "unknown_prior": 0.2,
+      "reranker_mode": "none",
+      "reranker_allow_relation_match": false,
+      "reranker_top_k": 10,
+      "reranker_max_concurrency": 1,
+      "result_cache_ttl_seconds": 600,
+      "embedding_cache_ttl_seconds": 3600,
+      "weights": {
+        "required_strength": 0.7,
+        "weakest_semantic": 0.15,
+        "evidence_reliability": 0.05,
+        "preference": 0.1
+      }
+    },
+    "queries": 72,
+    "reference_now": "2026-12-09T14:00:00",
+    "timezone": "Asia/Shanghai",
+    "baseline": "caller-supplied (V2 unless stated otherwise)"
+  },
+  "summary": {
+    "queries": 72,
+    "ok": 71,
+    "errors": 1,
+    "degraded": 26,
+    "degraded_rate": 0.36619718309859156,
+    "degraded_reasons": {
+      "FailureReason.PLANNER_TIMEOUT": 26
+    },
+    "complete_match_queries": 59,
+    "partial_only_queries": 2,
+    "zero_result_queries": 10,
+    "zero_result_rate": 0.14084507042253522,
+    "complete_match_rate": 0.8309859154929577,
+    "exact_count_share": 0.11267605633802817,
+    "truncated_share": 0.8873239436619719,
+    "planner_calls_total": 72,
+    "single_invocation_rate": 0.9859154929577465,
+    "unbound_codes": {
+      "no_named_person": 1,
+      "self_person_not_configured": 1
+    },
+    "median_matched": 35,
+    "median_partial": 0,
+    "median_candidates": 45,
+    "latency_ms": {
+      "planner": {
+        "p50": 9472.0,
+        "p95": 10018.0
+      },
+      "grounding": {
+        "p50": 0.0,
+        "p95": 169.5
+      },
+      "embedding": {
+        "p50": 68.0,
+        "p95": 192.0
+      },
+      "scope_sql": {
+        "p50": 0.0,
+        "p95": 162.0
+      },
+      "retrieval": {
+        "p50": 1071.0,
+        "p95": 2137.5
+      },
+      "evidence": {
+        "p50": 46.0,
+        "p95": 123.0
+      },
+      "evaluation": {
+        "p50": 2.0,
+        "p95": 28.0
+      },
+      "ranking": {
+        "p50": 0.0,
+        "p95": 1.0
+      },
+      "total": {
+        "p50": 10842.0,
+        "p95": 11823.5
+      }
+    },
+    "non_model_ms": {
+      "p50": 1024.0,
+      "p95": 2120.0
+    },
+    "baseline": {
+      "queries": 71,
+      "zero_result_queries": 14,
+      "latency_ms": {
+        "p50": 8057.0,
+        "p95": 12125.0
+      },
+      "overlap_at_10_mean": 0.04960876369327073,
+      "errors": 0
+    },
+    "not_run": [
+      "Precision@10, Recall@50, NDCG@20: need relevance labels for real photos",
+      "Required condition violation rate: needs labelled violations"
+    ]
+  },
+  "by_split": {
+    "dev": {
+      "queries": 40,
+      "ok": 40,
+      "errors": 0,
+      "degraded": 11,
+      "degraded_rate": 0.275,
+      "degraded_reasons": {
+        "FailureReason.PLANNER_TIMEOUT": 11
+      },
+      "complete_match_queries": 31,
+      "partial_only_queries": 2,
+      "zero_result_queries": 7,
+      "zero_result_rate": 0.175,
+      "complete_match_rate": 0.775,
+      "exact_count_share": 0.2,
+      "truncated_share": 0.8,
+      "planner_calls_total": 40,
+      "single_invocation_rate": 1.0,
+      "unbound_codes": {
+        "no_named_person": 1
+      },
+      "median_matched": 38.0,
+      "median_partial": 0.0,
+      "median_candidates": 44.0,
+      "latency_ms": {
+        "planner": {
+          "p50": 8423.5,
+          "p95": 10015.05
+        },
+        "grounding": {
+          "p50": 0.0,
+          "p95": 239.54999999999995
+        },
+        "embedding": {
+          "p50": 61.0,
+          "p95": 169.3499999999999
+        },
+        "scope_sql": {
+          "p50": 0.0,
+          "p95": 176.05
+        },
+        "retrieval": {
+          "p50": 822.0,
+          "p95": 2137.7999999999984
+        },
+        "evidence": {
+          "p50": 43.0,
+          "p95": 450.59999999999985
+        },
+        "evaluation": {
+          "p50": 2.0,
+          "p95": 29.999999999999943
+        },
+        "ranking": {
+          "p50": 0.0,
+          "p95": 1.0
+        },
+        "total": {
+          "p50": 9540.5,
+          "p95": 12063.45
+        }
+      },
+      "non_model_ms": {
+        "p50": 920.0,
+        "p95": 2190.1999999999985
+      },
+      "baseline": {
+        "queries": 40,
+        "zero_result_queries": 6,
+        "latency_ms": {
+          "p50": 7860.5,
+          "p95": 11797.099999999991
+        },
+        "overlap_at_10_mean": 0.045,
+        "errors": 0
+      },
+      "not_run": [
+        "Precision@10, Recall@50, NDCG@20: need relevance labels for real photos",
+        "Required condition violation rate: needs labelled violations"
+      ]
+    },
+    "holdout": {
+      "queries": 32,
+      "ok": 31,
+      "errors": 1,
+      "degraded": 15,
+      "degraded_rate": 0.4838709677419355,
+      "degraded_reasons": {
+        "FailureReason.PLANNER_TIMEOUT": 15
+      },
+      "complete_match_queries": 28,
+      "partial_only_queries": 0,
+      "zero_result_queries": 3,
+      "zero_result_rate": 0.0967741935483871,
+      "complete_match_rate": 0.9032258064516129,
+      "exact_count_share": 0.0,
+      "truncated_share": 1.0,
+      "planner_calls_total": 32,
+      "single_invocation_rate": 0.967741935483871,
+      "unbound_codes": {
+        "self_person_not_configured": 1
+      },
+      "median_matched": 32,
+      "median_partial": 0,
+      "median_candidates": 49,
+      "latency_ms": {
+        "planner": {
+          "p50": 9566.0,
+          "p95": 10018.0
+        },
+        "grounding": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "embedding": {
+          "p50": 84.0,
+          "p95": 195.0
+        },
+        "scope_sql": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "retrieval": {
+          "p50": 1211.0,
+          "p95": 2024.5
+        },
+        "evidence": {
+          "p50": 47.0,
+          "p95": 82.5
+        },
+        "evaluation": {
+          "p50": 2.0,
+          "p95": 4.0
+        },
+        "ranking": {
+          "p50": 0.0,
+          "p95": 0.0
+        },
+        "total": {
+          "p50": 11077.0,
+          "p95": 11543.5
+        }
+      },
+      "non_model_ms": {
+        "p50": 1159.0,
+        "p95": 1927.5
+      },
+      "baseline": {
+        "queries": 31,
+        "zero_result_queries": 8,
+        "latency_ms": {
+          "p50": 8359.0,
+          "p95": 11896.0
+        },
+        "overlap_at_10_mean": 0.05555555555555555,
+        "errors": 0
+      },
+      "not_run": [
+        "Precision@10, Recall@50, NDCG@20: need relevance labels for real photos",
+        "Required condition violation rate: needs labelled violations"
+      ]
+    }
+  },
+  "per_query": [
+    {
+      "query_id": "Q01",
+      "split": "dev",
+      "capability": "time",
+      "query": "2019年的照片",
+      "ok": true,
+      "error": "",
+      "degraded": false,
+      "degraded_reason": null,
+      "planner_invocation_count": 1,
+      "planner_cache_hit": false,
+      "evaluated": 2000,
+      "candidate_count": 2000,
+      "counts_exact": false,
+      "truncated": true,
+      "unbound_codes": [],
+      "unknown_conditions": {},
+      "latencies_ms": {
+        "planner": 9753,
+        "grounding": 0,
+        "execution": 304,
+        "retrieval": 0,
+        "scope_sql": 176,
+        "evidence": 127,
+        "evaluation": 28,
+        "ranking": 1,
+        "total": 10118,
+        "embedding": 0
+      },
+      "warnings": [
+        "more than 5000 photos satisfy the facts that can be checked: the result is cut and the count is a lower bound",
+        "candidate budget of 2000 reached: at least 3000 candidates were not evaluated"
+      ],
+      "execution_plan": {
+        "required": [
+          "c1"
+        ],
+        "strict_scope": [
+          "c1"
+        ],
+        "not_pushed": {},
+        "semantic": [],
+        "text": [],
+        "relation": [],
+        "entity": [],
+        "notes": []
+      },
+      "baseline_total": 5000,
+      "baseline_top_ids": [
+        94439,
+        94385,
+        94415,
+        94382,
+        94469,
+        94453,
+        94531,
+        94480,
+        94549,
+        94433
+      ],
+      "baseline_latency_ms": 6370,
+      "baseline_error": "",
+      "matched_count": 2000,
+      "partial_count": 0,
+      "matched_top_ids": [
+        97172,
+        97171,
+        97170,
+        97169,
+        97168,
+        97167,
+        97166,
+        97165,
+        97164,
+        97163,
+        97162,
+        97161,
+        97160,
+        97159,
+        97158,
+        97157,
+        97156,
+        97155,
+        97154,
+        97153
+      ],
+      "partial_top_ids": []
+    },
+    {
+      "query_id": "Q02",
+      "split": "dev",
+      "capability": "time",
+      "query": "去年1月份的照片",
+      "ok": true,
+      "error": "",
+      "degraded": false,
+      "degraded_reason": null,
+      "planner_invocation_count": 1,
+      "planner_cache_hit": false,
+      "evaluated": 0,
+      "candidate_count": 0,
+      "counts_exact": true,
+      "truncated": false,
+      "unbound_codes": [],
+      "unknown_conditions": {},
+      "latencies_ms": {
+        "planner": 7880,
+        "grounding": 0,
+        "execution": 3,
+        "retrieval": 0,
+        "scope_sql": 2,
+        "evidence": 0,
+        "evaluation": 0,
+        "ranking": 0,
+        "total": 7884,
+        "embedding": 0
+      },
+      "warnings": [],
+      "execution_plan": {
+        "required": [
+          "c1"
+        ],
+        "strict_scope": [
+          "c1"
+        ],
+        "not_pushed": {},
+        "semantic": [],
+        "text": [],
+        "relation": [],
+        "entity": [],
+        "notes": []
+      },
+      "baseline_total": 13,
+      "baseline_top_ids": [
+        75410,
+        75358,
+        75311,
+        75310,
+        75287,
+        75328,
+        75391,
+        75300,
+        75304,
+        75323
+      ],
+      "baseline_latency_ms": 5949,
+      "baseline_error": "",
+      "matched_count": 0,
+      "partial_count": 0,
+      "matched_top_ids": [],
+      "partial_top_ids": []
+    },
+    {
+      "query_id": "Q03",
+      "split": "dev",
+      "capability": "time",
+      "query": "2018年到2020年的照片",
+      "ok": true,
+      "error": "",
+      "degraded": false,
+      "degraded_reason": null,
+      "planner_invocation_count": 1,
+      "planner_cache_hit": false,
+      "evaluated": 2000,
+      "candidate_count": 2000,
+      "counts_exact": false,
+      "truncated": true,
+      "unbound_codes": [],
+      "unknown_conditions": {},
+      "latencies_ms": {
+        "planner": 9798,
+        "grounding": 0,
+        "execution": 279,
+        "retrieval": 0,
+        "scope_sql": 159,
+        "evidence": 119,
+        "evaluation": 28,
+        "ranking": 1,
+        "total": 10138,
+        "embedding": 0
+      },
+      "warnings": [
+        "more than 5000 photos satisfy the facts that can be checked: the result is cut and the count is a lower bound",
+        "candidate budget of 2000 reached: at least 3000 candidates were not evaluated"
+      ],
+      "execution_plan": {
+        "required": [
+          "c1"
+        ],
+        "strict_scope": [
+          "c1"
+        ],
+        "not_pushed": {},
+        "semantic": [],
+        "text": [],
+        "relation": [],
+        "entity": [],
+        "notes": []
+      },
+      "baseline_total": 1882,
+      "baseline_top_ids": [
+        72352,
+        71378,
+        72339,
+        71410,
+        72335,
+        71342,
+        72304,
+        71389,
+        72323,
+        71258
+      ],
+      "baseline_latency_ms": 8257,
+      "baseline_error": "",
+      "matched_count": 2000,
+      "partial_count": 0,
+      "matched_top_ids": [
+        99081,
+        99078,
+        99075,
+        99074,
+        99073,
+        99072,
+        99071,
+        99067,
+        99064,
+        99062,
+        99057,
+        99054,
+        99051,
+        99049,
+        99048,
+        99047,
+        99046,
+        99043,
+        99042,
+        99041
+      ],
+      "partial_top_ids": []
+    },
+    {
+      "query_id": "Q04",
+      "split": "dev",
+      "capability": "time",
+      "query": "夏天拍的照片",
+      "ok": true,
+      "error": "",
+      "degraded": false,
+      "degraded_reason": null,
+      "planner_invocation_count": 1,
+      "planner_cache_hit": false,
+      "evaluated": 5,
+      "candidate_count": 5,
+      "counts_exact": true,
+      "truncated": false,
+      "unbound_codes": [],
+      "unknown_conditions": {},
+      "latencies_ms": {
+        "planner": 6604,
+        "grounding": 0,
+        "execution": 5,
+        "retrieval": 0,
+        "scope_sql": 2,
+        "evidence": 3,
+        "evaluation": 0,
+        "ranking": 0,
+        "total": 6611,
+        "embedding": 0
+      },
+      "warnings": [],
+      "execution_plan": {
+        "required": [
+          "c1"
+        ],
+        "strict_scope": [
+          "c1"
+        ],
+        "not_pushed": {},
+        "semantic": [],
+        "text": [],
+        "relation": [],
+        "entity": [],
+        "notes": []
+      },
+      "baseline_total": 5000,
+      "baseline_top_ids": [
+        75528,
+        75585,
+        75574,
+        75581,
+        75534,
+        75484,
+        75446,
+        75489,
+        75447,
+        75451
+      ],
+      "baseline_latency_ms": 7633,
+      "baseline_error": "",
+      "matched_count": 5,
+      "partial_count": 0,
+      "matched_top_ids": [
+        75585,
+        75581,
+        75574,
+        75534,
+        75528
+      ],
+      "partial_top_ids": []
+    },
+    {
+      "query_id": "Q05",
+      "split": "dev",
+      "capability": "person",
+      "query": "苗苗的照片",
+      "ok": true,
+      "error": "",
+      "degraded": false,
+      "degraded_reason": null,
+      "planner_invocation_count": 1,
+      "planner_cache_hit": false,
+      "evaluated": 2000,
+      "candidate_count": 2000,
+      "counts_exact": false,
+      "truncated": true,
+      "unbound_codes": [],
+      "unknown_conditions": {},
+      "latencies_ms": {
+        "planner": 9977,
+        "grounding": 6,
+        "execution": 743,
+        "retrieval": 0,
+        "scope_sql": 177,
+        "evidence": 565,
+        "evaluation": 29,
+        "ranking": 1,
+        "total": 10842,
+        "embedding": 0
+      },
+      "warnings": [
+        "candidate budget of 2000 reached: 2500 candidates were not evaluated"
+      ],
+      "execution_plan": {
+        "required": [
+          "c1"
+        ],
+        "strict_scope": [
+          "c1"
+        ],
+        "not_pushed": {},
+        "semantic": [],
+        "text": [],
+        "relation": [],
+        "entity": [
+          "c1"
+        ],
+        "notes": []
+      },
+      "baseline_total": 4537,
+      "baseline_top_ids": [
+        98382,
+        98406,
+        95871,
+        95965,
+        98403,
+        98272,
+        98369,
+        89422,
+        98331,
+        85661
+      ],
+      "baseline_latency_ms": 6487,
+      "baseline_error": "",
+      "matched_count": 2000,
+      "partial_count": 0,
+      "matched_top_ids": [
+        99081,
+        99074,
+        99073,
+        99072,
+        99067,
+        99064,
+        99057,
+        99054,
+        99051,
+        99049,
+        99048,
+        99047,
+        99041,
+        99040,
+        99039,
+        99036,
+        99034,
+        99032,
+        99030,
+        99024
+      ],
+      "partial_top_ids": []
+    },
+    {
+      "query_id": "Q06",
+      "split": "dev",
+      "capability": "person",
+      "query": "我和苗苗的合照",
+      "ok": true,
+      "error": "",
+      "degraded": true,
+      "degraded_reason": "planner_timeout",
+      "planner_invocation_count": 1,
+      "planner_cache_hit": false,
+      "evaluated": 50,
+      "candidate_count": 50,
+      "counts_exact": false,
+      "truncated": true,
+      "unbound_codes": [],
+      "unknown_conditions": {},
+      "latencies_ms": {
+        "planner": 10009,
+        "grounding": 0,
+        "execution": 1687,
+        "retrieval": 1641,
+        "scope_sql": 0,
+        "evidence": 46,
+        "evaluation": 1,
+        "ranking": 0,
+        "total": 11700,
+        "embedding": 68
+      },
+      "warnings": [
+        "query plan degraded: planner_timeout"
+      ],
+      "execution_plan": {
+        "required": [
+          "c1"
+        ],
+        "strict_scope": [],
+        "not_pushed": {
+          "c1": "semantic conditions are retrieved, not pushed"
+        },
+        "semantic": [
+          "c1"
+        ],
+        "text": [],
+        "relation": [],
+        "entity": [],
+        "notes": []
+      },
+      "baseline_total": 1852,
+      "baseline_top_ids": [
+        71205,
+        71203,
+        73238,
+        88326,
+        71237,
+        86970,
+        71215,
+        84909,
+        84841,
+        95896
+      ],
+      "baseline_latency_ms": 8177,
+      "baseline_error": "",
+      "matched_count": 0,
+      "partial_count": 0,
+      "matched_top_ids": [],
+      "partial_top_ids": []
+    },
+    {
+      "query_id": "Q07",
+      "split": "dev",
+      "capability": "logic",
+      "query": "苗苗或者小明的照片",
+      "ok": true,
+      "error": "",
+      "degraded": false,
+      "degraded_reason": null,
+      "planner_invocation_count": 1,
+      "planner_cache_hit": false,
+      "evaluated": 2000,
+      "candidate_count": 2000,
+      "counts_exact": false,
+      "truncated": true,
+      "unbound_codes": [
+        "no_named_person"
+      ],
+      "unknown_conditions": {
+        "c2": 2000
+      },
+      "latencies_ms": {
+        "planner": 8090,
+        "grounding": 3,
+        "execution": 508,
+        "retrieval": 0,
+        "scope_sql": 58,
+        "evidence": 448,
+        "evaluation": 49,
+        "ranking": 1,
+        "total": 8705,
+        "embedding": 0
+      },
+      "warnings": [
+        "candidate budget of 2000 reached: 2500 candidates were not evaluated"
+      ],
+      "execution_plan": {
+        "required": [
+          "c1",
+          "c2"
+        ],
+        "strict_scope": [],
+        "not_pushed": {
+          "c1": "condition sits under OR: not safely pushable",
+          "c2": "condition sits under OR: not safely pushable"
+        },
+        "semantic": [],
+        "text": [],
+        "relation": [],
+        "entity": [
+          "c1",
+          "c2"
+        ],
+        "notes": []
+      },
+      "baseline_total": 3,
+      "baseline_top_ids": [
+        71386,
+        71430,
+        89211
+      ],
+      "baseline_latency_ms": 7103,
+      "baseline_error": "",
+      "matched_count": 2000,
+      "partial_count": 0,
+      "matched_top_ids": [
+        99081,
+        99074,
+        99073,
+        99072,
+        99067,
+        99064,
+        99057,
+        99054,
+        99051,
+        99049,
+        99048,
+        99047,
+        99041,
+        99040,
+        99039,
+        99036,
+        99034,
+        99032,
+        99030,
+        99024
+      ],
+      "partial_top_ids": []
+    },
+    {
+      "query_id": "Q08",
+      "split": "dev",
+      "capability": "concept",
+      "query": "有动物的照片",
+      "ok": true,
+      "error": "",
+      "degraded": false,
+      "degraded_reason": null,
+      "planner_invocation_count": 1,
+      "planner_cache_hit": false,
+      "evaluated": 50,
+      "candidate_count": 50,
+      "counts_exact": false,
+      "truncated": true,
+      "unbound_codes": [],
+      "unknown_conditions": {},
+      "latencies_ms": {
+        "planner": 6317,
+        "grounding": 0,
+        "execution": 975,
+        "retrieval": 938,
+        "scope_sql": 0,
+        "evidence": 37,
+        "evaluation": 1,
+        "ranking": 0,
+        "total": 7295,
+        "embedding": 82
+      },
+      "warnings": [],
+      "execution_plan": {
+        "required": [
+          "c1"
+        ],
+        "strict_scope": [],
+        "not_pushed": {
+          "c1": "semantic conditions are retrieved, not pushed"
+        },
+        "semantic": [
+          "c1"
+        ],
+        "text": [],
+        "relation": [],
+        "entity": [],
+        "notes": []
+      },
+      "baseline_total": 2156,
+      "baseline_top_ids": [
+        75450,
+        75452,
+        75454,
+        85887,
+        85885,
+        86034,
+        85993,
+        85327,
+        85253,
+        85316
+      ],
+      "baseline_latency_ms": 7867,
+      "baseline_error": "",
+      "matched_count": 49,
+      "partial_count": 0,
+      "matched_top_ids": [
+        91282,
+        76411,
+        76407,
+        76384,
+        89560,
+        86630,
+        80413,
+        76364,
+        97484,
+        84853,
+        77086,
+        79393,
+        79363,
+        77131,
+        77134,
+        77133,
+        79380,
+        77087,
+        79402,
+        79399
+      ],
+      "partial_top_ids": []
+    },
+    {
+      "query_id": "Q09",
+      "split": "dev",
+      "capability": "concept",
+      "query": "哺乳动物的照片",
+      "ok": true,
+      "error": "",
+      "degraded": false,
+      "degraded_reason": null,
+      "planner_invocation_count": 1,
+      "planner_cache_hit": false,
+      "evaluated": 50,
+      "candidate_count": 50,
+      "counts_exact": false,
+      "truncated": true,
+      "unbound_codes": [],
+      "unknown_conditions": {},
+      "latencies_ms": {
+        "planner": 6549,
+        "grounding": 0,
+        "execution": 1110,
+        "retrieval": 1071,
+        "scope_sql": 0,
+        "evidence": 39,
+        "evaluation": 1,
+        "ranking": 0,
+        "total": 7663,
+        "embedding": 90
+      },
+      "warnings": [],
+      "execution_plan": {
+        "required": [
+          "c1"
+        ],
+        "strict_scope": [],
+        "not_pushed": {
+          "c1": "semantic conditions are retrieved, not pushed"
+        },
+        "semantic": [
+          "c1"
+        ],
+        "text": [],
+        "relation": [],
+        "entity": [],
+        "notes": []
+      },
+      "baseline_total": 140,
+      "baseline_top_ids": [
+        81224,
+        84853,
+        78299,
+        85312,
+        78296,
+        78294,
+        88158,
+        84780,
+        78292,
+        80612
+      ],
+      "baseline_latency_ms": 7246,
+      "baseline_error": "",
+      "matched_count": 30,
+      "partial_count": 0,
+      "matched_top_ids": [
+        91282,
+        76411,
+        76384,
+        89560,
+        84853,
+        89558,
+        89122,
+        91882,
+        77086,
+        93563,
+        76364,
+        97484,
+        85312,
+        80413,
+        91885,
+        91543,
+        89544,
+        89115,
+        77091,
+        91622
+      ],
+      "partial_top_ids": []
+    },
+    {
+      "query_id": "Q10",
+      "split": "dev",
+      "capability": "activity",
+      "query": "有水上运动的照片",
+      "ok": true,
+      "error": "",
+      "degraded": true,
+      "degraded_reason": "planner_timeout",
+      "planner_invocation_count": 1,
+      "planner_cache_hit": false,
+      "evaluated": 50,
+      "candidate_count": 50,
+      "counts_exact": false,
+      "truncated": true,
+      "unbound_codes": [],
+      "unknown_conditions": {},
+      "latencies_ms": {
+        "planner": 10012,
+        "grounding": 0,
+        "execution": 1461,
+        "retrieval": 1424,
+        "scope_sql": 0,
+        "evidence": 36,
+        "evaluation": 2,
+        "ranking": 0,
+        "total": 11476,
+        "embedding": 60
+      },
+      "warnings": [
+        "query plan degraded: planner_timeout"
+      ],
+      "execution_plan": {
+        "required": [
+          "c1"
+        ],
+        "strict_scope": [],
+        "not_pushed": {
+          "c1": "semantic conditions are retrieved, not pushed"
+        },
+        "semantic": [
+          "c1"
+        ],
+        "text": [],
+        "relation": [],
+        "entity": [],
+        "notes": []
+      },
+      "baseline_total": 224,
+      "baseline_top_ids": [
+        71256,
+        71307,
+        71248,
+        71311,
+        71263,
+        71241,
+        74828,
+        71295,
+        71225,
+        71231
+      ],
+      "baseline_latency_ms": 15156,
+      "baseline_error": "",
+      "matched_count": 44,
+      "partial_count": 0,
+      "matched_top_ids": [
+        98930,
+        95242,
+        90805,
+        90334,
+        89253,
+        86142,
+        82201,
+        82200,
+        81877,
+        79666,
+        78639,
+        74841,
+        74820,
+        74800,
+        71307,
+        71274,
+        71259,
+        71248,
+        71241,
+        71232
+      ],
+      "partial_top_ids": []
+    },
+    {
+      "query_id": "Q11",
+      "split": "dev",
+      "capability": "scene",
+      "query": "在海边拍的照片",
+      "ok": true,
+      "error": "",
+      "degraded": false,
+      "degraded_reason": null,
+      "planner_invocation_count": 1,
+      "planner_cache_hit": false,
+      "evaluated": 50,
+      "candidate_count": 50,
+      "counts_exact": false,
+      "truncated": true,
+      "unbound_codes": [],
+      "unknown_conditions": {},
+      "latencies_ms": {
+        "planner": 6396,
+        "grounding": 0,
+        "execution": 503,
+        "retrieval": 471,
+        "scope_sql": 0,
+        "evidence": 32,
+        "evaluation": 1,
+        "ranking": 0,
+        "total": 6901,
+        "embedding": 85
+      },
+      "warnings": [],
+      "execution_plan": {
+        "required": [
+          "c1"
+        ],
+        "strict_scope": [],
+        "not_pushed": {
+          "c1": "semantic conditions are retrieved, not pushed"
+        },
+        "semantic": [
+          "c1"
+        ],
+        "text": [],
+        "relation": [],
+        "entity": [],
+        "notes": []
+      },
+      "baseline_total": 1203,
+      "baseline_top_ids": [
+        71237,
+        73881,
+        73238,
+        96911,
+        83777,
+        82495,
+        82762,
+        87832,
+        83769,
+        90387
+      ],
+      "baseline_latency_ms": 9508,
+      "baseline_error": "",
+      "matched_count": 50,
+      "partial_count": 0,
+      "matched_top_ids": [
+        90689,
+        87740,
+        87702,
+        87687,
+        84033,
+        84019,
+        83854,
+        82839,
+        82787,
+        82780,
+        82777,
+        82775,
+        82772,
+        82768,
+        82747,
+        82746,
+        82743,
+        82742,
+        82740,
+        82724
+      ],
+      "partial_top_ids": []
+    },
+    {
+      "query_id": "Q12",
+      "split": "dev",
+      "capability": "place",
+      "query": "在上海拍的照片",
+      "ok": true,
+      "error": "",
+      "degraded": false,
+      "degraded_reason": null,
+      "planner_invocation_count": 1,
+      "planner_cache_hit": false,
+      "evaluated": 0,
+      "candidate_count": 0,
+      "counts_exact": true,
+      "truncated": false,
+      "unbound_codes": [],
+      "unknown_conditions": {},
+      "latencies_ms": {
+        "planner": 8213,
+        "grounding": 0,
+        "execution": 4,
+        "retrieval": 0,
+        "scope_sql": 3,
+        "evidence": 0,
+        "evaluation": 0,
+        "ranking": 0,
+        "total": 8217,
+        "embedding": 0
+      },
+      "warnings": [],
+      "execution_plan": {
+        "required": [
+          "c1"
+        ],
+        "strict_scope": [
+          "c1"
+        ],
+        "not_pushed": {},
+        "semantic": [],
+        "text": [],
+        "relation": [],
+        "entity": [],
+        "notes": []
+      },
+      "baseline_total": 5000,
+      "baseline_top_ids": [
+        75585,
+        75574,
+        75581,
+        75547,
+        75580,
+        75509,
+        75508,
+        75569,
+        75566,
+        75597
+      ],
+      "baseline_latency_ms": 6328,
+      "baseline_error": "",
+      "matched_count": 0,
+      "partial_count": 0,
+      "matched_top_ids": [],
+      "partial_top_ids": []
+    },
+    {
+      "query_id": "Q13",
+      "split": "dev",
+      "capability": "place",
+      "query": "上海的夜景",
+      "ok": true,
+      "error": "",
+      "degraded": false,
+      "degraded_reason": null,
+      "planner_invocation_count": 1,
+      "planner_cache_hit": false,
+      "evaluated": 50,
+      "candidate_count": 50,
+      "counts_exact": false,
+      "truncated": true,
+      "unbound_codes": [],
+      "unknown_conditions": {
+        "c2": 19
+      },
+      "latencies_ms": {
+        "planner": 8299,
+        "grounding": 100,
+        "execution": 970,
+        "retrieval": 813,
+        "scope_sql": 107,
+        "evidence": 50,
+        "evaluation": 3,
+        "ranking": 0,
+        "total": 9375,
+        "embedding": 91
+      },
+      "warnings": [
+        "strict scope is larger than 5000 photos: retrieval is not scoped to it"
+      ],
+      "execution_plan": {
+        "required": [
+          "c2",
+          "c1"
+        ],
+        "strict_scope": [
+          "c2"
+        ],
+        "not_pushed": {
+          "c1": "semantic conditions are retrieved, not pushed"
+        },
+        "semantic": [
+          "c1"
+        ],
+        "text": [],
+        "relation": [],
+        "entity": [
+          "c2"
+        ],
+        "notes": []
+      },
+      "baseline_total": 392,
+      "baseline_top_ids": [
+        84794,
+        92019,
+        91971,
+        92020,
+        91963,
+        91999,
+        92011,
+        91966,
+        91944,
+        91950
+      ],
+      "baseline_latency_ms": 10430,
+      "baseline_error": "",
+      "matched_count": 25,
+      "partial_count": 19,
+      "matched_top_ids": [
+        92055,
+        92057,
+        92029,
+        98911,
+        92025,
+        92019,
+        92011,
+        91966,
+        91961,
+        72224,
+        91950,
+        92002,
+        92048,
+        87303,
+        92052,
+        91949,
+        91997,
+        86940,
+        86927,
+        84879
+      ],
+      "partial_top_ids": [
+        76914,
+        90477,
+        89248,
+        81822,
+        80866,
+        76962,
+        76939,
+        76920,
+        80918,
+        74678,
+        80862,
+        80884,
+        83007,
+        81119,
+        77004,
+        81042,
+        74770,
+        80853,
+        83283
+      ]
+    },
+    {
+      "query_id": "Q14",
+      "split": "dev",
+      "capability": "time",
+      "query": "去年张家口的滑雪照片",
+      "ok": true,
+      "error": "",
+      "degraded": true,
+      "degraded_reason": "planner_timeout",
+      "planner_invocation_count": 1,
+      "planner_cache_hit": false,
+      "evaluated": 50,
+      "candidate_count": 50,
+      "counts_exact": false,
+      "truncated": true,
+      "unbound_codes": [],
+      "unknown_conditions": {},
+      "latencies_ms": {
+        "planner": 10011,
+        "grounding": 0,
+        "execution": 1258,
+        "retrieval": 1229,
+        "scope_sql": 0,
+        "evidence": 29,
+        "evaluation": 2,
+        "ranking": 0,
+        "total": 11273,
+        "embedding": 230
+      },
+      "warnings": [
+        "query plan degraded: planner_timeout"
+      ],
+      "execution_plan": {
+        "required": [
+          "c1"
+        ],
+        "strict_scope": [],
+        "not_pushed": {
+          "c1": "semantic conditions are retrieved, not pushed"
+        },
+        "semantic": [
+          "c1"
+        ],
+        "text": [],
+        "relation": [],
+        "entity": [],
+        "notes": []
+      },
+      "baseline_total": 1,
+      "baseline_top_ids": [
+        75410
+      ],
+      "baseline_latency_ms": 11659,
+      "baseline_error": "",
+      "matched_count": 20,
+      "partial_count": 0,
+      "matched_top_ids": [
+        75358,
+        75280,
+        75266,
+        75167,
+        75058,
+        75057,
+        75044,
+        75037,
+        74987,
+        74965,
+        74962,
+        74910,
+        75000,
+        75183,
+        75067,
+        75064,
+        75282,
+        75195,
+        75038,
+        75100
+      ],
+      "partial_top_ids": []
+    },
+    {
+      "query_id": "Q15",
+      "split": "dev",
+      "capability": "relation",
+      "query": "2019年我和苗苗在海边放风筝",
+      "ok": true,
+      "error": "",
+      "degraded": true,
+      "degraded_reason": "planner_timeout",
+      "planner_invocation_count": 1,
+      "planner_cache_hit": false,
+      "evaluated": 50,
+      "candidate_count": 50,
+      "counts_exact": false,
+      "truncated": true,
+      "unbound_codes": [],
+      "unknown_conditions": {},
+      "latencies_ms": {
+        "planner": 10018,
+        "grounding": 0,
+        "execution": 865,
+        "retrieval": 814,
+        "scope_sql": 0,
+        "evidence": 51,
+        "evaluation": 2,
+        "ranking": 0,
+        "total": 10887,
+        "embedding": 70
+      },
+      "warnings": [
+        "query plan degraded: planner_timeout"
+      ],
+      "execution_plan": {
+        "required": [
+          "c1"
+        ],
+        "strict_scope": [],
+        "not_pushed": {
+          "c1": "semantic conditions are retrieved, not pushed"
+        },
+        "semantic": [
+          "c1"
+        ],
+        "text": [],
+        "relation": [],
+        "entity": [],
+        "notes": []
+      },
+      "baseline_total": 11,
+      "baseline_top_ids": [
+        88805,
+        88326,
+        95166,
+        89270,
+        96390,
+        92618,
+        96961,
+        95896,
+        88260,
+        92565
+      ],
+      "baseline_latency_ms": 10545,
+      "baseline_error": "",
+      "matched_count": 45,
+      "partial_count": 0,
+      "matched_top_ids": [
+        96320,
+        90388,
+        90387,
+        89226,
+        89102,
+        87821,
+        87687,
+        85891,
+        84390,
+        83981,
+        83854,
+        83852,
+        83830,
+        83828,
+        83823,
+        83821,
+        83769,
+        83763,
+        82905,
+        82882
+      ],
+      "partial_top_ids": []
+    },
+    {
+      "query_id": "Q16",
+      "split": "dev",
+      "capability": "relation",
+      "query": "苗苗穿红色衣服",
+      "ok": true,
+      "error": "",
+      "degraded": false,
+      "degraded_reason": null,
+      "planner_invocation_count": 1,
+      "planner_cache_hit": false,
+      "evaluated": 96,
+      "candidate_count": 96,
+      "counts_exact": false,
+      "truncated": true,
+      "unbound_codes": [],
+      "unknown_conditions": {
+        "c1": 46
+      },
+      "latencies_ms": {
+        "planner": 8290,
+        "grounding": 2,
+        "execution": 2231,
+        "retrieval": 1995,
+        "scope_sql": 165,
+        "evidence": 71,
+        "evaluation": 3,
+        "ranking": 0,
+        "total": 10531,
+        "embedding": 77
+      },
+      "warnings": [],
+      "execution_plan": {
+        "required": [
+          "c1",
+          "c2"
+        ],
+        "strict_scope": [
+          "c1"
+        ],
+        "not_pushed": {
+          "c2": "semantic conditions are retrieved, not pushed"
+        },
+        "semantic": [
+          "c2"
+        ],
+        "text": [],
+        "relation": [],
+        "entity": [
+          "c1"
+        ],
+        "notes": []
+      },
+      "baseline_total": 42,
+      "baseline_top_ids": [
+        96390,
+        98983,
+        71203,
+        95166,
+        86970,
+        84815,
+        71205,
+        84841,
+        84817,
+        84827
+      ],
+      "baseline_latency_ms": 7805,
+      "baseline_error": "",
+      "matched_count": 50,
+      "partial_count": 46,
+      "matched_top_ids": [
+        96390,
+        92256,
+        98870,
+        86853,
+        86852,
+        86856,
+        83541,
+        86864,
+        94920,
+        85479,
+        85486,
+        94919,
+        83542,
+        83687,
+        95682,
+        83566,
+        96496,
+        72808,
+        72421,
+        95210
+      ],
+      "partial_top_ids": [
+        96967,
+        95759,
+        95645,
+        97264,
+        94201,
+        76860,
+        86097,
+        76900,
+        94202,
+        94205,
+        94215,
+        80839,
+        95715,
+        86860,
+        95690,
+        80095,
+        94203,
+        94612,
+        95752,
+        88383
+      ]
+    },
+    {
+      "query_id": "Q17",
+      "split": "dev",
+      "capability": "relation",
+      "query": "一只狗在追小朋友",
+      "ok": true,
+      "error": "",
+      "degraded": true,
+      "degraded_reason": "planner_timeout",
+      "planner_invocation_count": 1,
+      "planner_cache_hit": false,
+      "evaluated": 50,
+      "candidate_count": 50,
+      "counts_exact": false,
+      "truncated": true,
+      "unbound_codes": [],
+      "unknown_conditions": {},
+      "latencies_ms": {
+        "planner": 10011,
+        "grounding": 0,
+        "execution": 1317,
+        "retrieval": 1270,
+        "scope_sql": 0,
+        "evidence": 47,
+        "evaluation": 2,
+        "ranking": 0,
+        "total": 11332,
+        "embedding": 61
+      },
+      "warnings": [
+        "query plan degraded: planner_timeout"
+      ],
+      "execution_plan": {
+        "required": [
+          "c1"
+        ],
+        "strict_scope": [],
+        "not_pushed": {
+          "c1": "semantic conditions are retrieved, not pushed"
+        },
+        "semantic": [
+          "c1"
+        ],
+        "text": [],
+        "relation": [],
+        "entity": [],
+        "notes": []
+      },
+      "baseline_total": 397,
+      "baseline_top_ids": [
+        81146,
+        81204,
+        81180,
+        81119,
+        77079,
+        85237,
+        81153,
+        93271,
+        85236,
+        77086
+      ],
+      "baseline_latency_ms": 9990,
+      "baseline_error": "",
+      "matched_count": 35,
+      "partial_count": 0,
+      "matched_top_ids": [
+        87473,
+        77091,
+        77087,
+        96360,
+        96336,
+        95921,
+        95873,
+        96356,
+        95932,
+        90855,
+        90735,
+        77131,
+        91591,
+        96187,
+        96261,
+        95908,
+        96357,
+        96346,
+        89560,
+        88137
+      ],
+      "partial_top_ids": []
+    },
+    {
+      "query_id": "Q18",
+      "split": "dev",
+      "capability": "relation",
+      "query": "小朋友在追一只狗",
+      "ok": true,
+      "error": "",
+      "degraded": true,
+      "degraded_reason": "planner_timeout",
+      "planner_invocation_count": 1,
+      "planner_cache_hit": false,
+      "evaluated": 50,
+      "candidate_count": 50,
+      "counts_exact": false,
+      "truncated": true,
+      "unbound_codes": [],
+      "unknown_conditions": {},
+      "latencies_ms": {
+        "planner": 10010,
+        "grounding": 0,
+        "execution": 1252,
+        "retrieval": 1212,
+        "scope_sql": 0,
+        "evidence": 39,
+        "evaluation": 1,
+        "ranking": 0,
+        "total": 11264,
+        "embedding": 57
+      },
+      "warnings": [
+        "query plan degraded: planner_timeout"
+      ],
+      "execution_plan": {
+        "required": [
+          "c1"
+        ],
+        "strict_scope": [],
+        "not_pushed": {
+          "c1": "semantic conditions are retrieved, not pushed"
+        },
+        "semantic": [
+          "c1"
+        ],
+        "text": [],
+        "relation": [],
+        "entity": [],
+        "notes": []
+      },
+      "baseline_total": 380,
+      "baseline_top_ids": [
+        81146,
+        77079,
+        81204,
+        81180,
+        81119,
+        85237,
+        81153,
+        93271,
+        93281,
+        85236
+      ],
+      "baseline_latency_ms": 10113,
+      "baseline_error": "",
+      "matched_count": 41,
+      "partial_count": 0,
+      "matched_top_ids": [
+        87473,
+        96336,
+        95921,
+        95873,
+        96356,
+        96360,
+        95932,
+        77087,
+        96357,
+        77091,
+        89560,
+        96346,
+        96345,
+        95904,
+        96261,
+        73341,
+        96344,
+        88137,
+        77131,
+        91591
+      ],
+      "partial_top_ids": []
+    },
+    {
+      "query_id": "Q19",
+      "split": "dev",
+      "capability": "logic",
+      "query": "没有人的雪山",
+      "ok": true,
+      "error": "",
+      "degraded": true,
+      "degraded_reason": "planner_timeout",
+      "planner_invocation_count": 1,
+      "planner_cache_hit": false,
+      "evaluated": 50,
+      "candidate_count": 50,
+      "counts_exact": false,
+      "truncated": true,
+      "unbound_codes": [],
+      "unknown_conditions": {},
+      "latencies_ms": {
+        "planner": 10012,
+        "grounding": 0,
+        "execution": 1097,
+        "retrieval": 1046,
+        "scope_sql": 0,
+        "evidence": 50,
+        "evaluation": 2,
+        "ranking": 0,
+        "total": 11114,
+        "embedding": 59
+      },
+      "warnings": [
+        "query plan degraded: planner_timeout"
+      ],
+      "execution_plan": {
+        "required": [
+          "c1"
+        ],
+        "strict_scope": [],
+        "not_pushed": {
+          "c1": "semantic conditions are retrieved, not pushed"
+        },
+        "semantic": [
+          "c1"
+        ],
+        "text": [],
+        "relation": [],
+        "entity": [],
+        "notes": []
+      },
+      "baseline_total": 222,
+      "baseline_top_ids": [
+        82982,
+        82968,
+        82964,
+        82963,
+        97008,
+        97005,
+        82984,
+        82967,
+        82983,
+        82972
+      ],
+      "baseline_latency_ms": 9568,
+      "baseline_error": "",
+      "matched_count": 12,
+      "partial_count": 0,
+      "matched_top_ids": [
+        82963,
+        75358,
+        75167,
+        75280,
+        83999,
+        74965,
+        75240,
+        75038,
+        75000,
+        75100,
+        75118,
+        80611
+      ],
+      "partial_top_ids": []
+    },
+    {
+      "query_id": "Q20",
+      "split": "dev",
+      "capability": "logic",
+      "query": "上海或者杭州的夜景",
+      "ok": true,
+      "error": "",
+      "degraded": true,
+      "degraded_reason": "planner_timeout",
+      "planner_invocation_count": 1,
+      "planner_cache_hit": false,
+      "evaluated": 50,
+      "candidate_count": 50,
+      "counts_exact": false,
+      "truncated": true,
+      "unbound_codes": [],
+      "unknown_conditions": {},
+      "latencies_ms": {
+        "planner": 10015,
+        "grounding": 0,
+        "execution": 1080,
+        "retrieval": 1042,
+        "scope_sql": 0,
+        "evidence": 37,
+        "evaluation": 1,
+        "ranking": 0,
+        "total": 11099,
+        "embedding": 67
+      },
+      "warnings": [
+        "query plan degraded: planner_timeout"
+      ],
+      "execution_plan": {
+        "required": [
+          "c1"
+        ],
+        "strict_scope": [],
+        "not_pushed": {
+          "c1": "semantic conditions are retrieved, not pushed"
+        },
+        "semantic": [
+          "c1"
+        ],
+        "text": [],
+        "relation": [],
+        "entity": [],
+        "notes": []
+      },
+      "baseline_total": 0,
+      "baseline_top_ids": [],
+      "baseline_latency_ms": 9036,
+      "baseline_error": "",
+      "matched_count": 43,
+      "partial_count": 0,
+      "matched_top_ids": [
+        92057,
+        92055,
+        92052,
+        92029,
+        91949,
+        91977,
+        92017,
+        92048,
+        91995,
+        92002,
+        91985,
+        92035,
+        91953,
+        91969,
+        91989,
+        92013,
+        92041,
+        91950,
+        91962,
+        91997
+      ],
+      "partial_top_ids": []
+    },
+    {
+      "query_id": "Q21",
+      "split": "dev",
+      "capability": "logic",
+      "query": "有狗但没有猫的照片",
+      "ok": true,
+      "error": "",
+      "degraded": false,
+      "degraded_reason": null,
+      "planner_invocation_count": 1,
+      "planner_cache_hit": false,
+      "evaluated": 100,
+      "candidate_count": 100,
+      "counts_exact": false,
+      "truncated": true,
+      "unbound_codes": [],
+      "unknown_conditions": {
+        "c2": 45
+      },
+      "latencies_ms": {
+        "planner": 9834,
+        "grounding": 0,
+        "execution": 1142,
+        "retrieval": 1095,
+        "scope_sql": 0,
+        "evidence": 47,
+        "evaluation": 3,
+        "ranking": 0,
+        "total": 10984,
+        "embedding": 165
+      },
+      "warnings": [],
+      "execution_plan": {
+        "required": [
+          "c1",
+          "c2"
+        ],
+        "strict_scope": [],
+        "not_pushed": {
+          "c1": "semantic conditions are retrieved, not pushed",
+          "c2": "condition is negated: not pushable as a positive filter"
+        },
+        "semantic": [
+          "c1",
+          "c2"
+        ],
+        "text": [],
+        "relation": [],
+        "entity": [],
+        "notes": []
+      },
+      "baseline_total": 318,
+      "baseline_top_ids": [
+        85236,
+        85237,
+        81204,
+        81219,
+        81202,
+        81185,
+        81184,
+        81180,
+        81175,
+        81154
+      ],
+      "baseline_latency_ms": 7051,
+      "baseline_error": "",
+      "matched_count": 0,
+      "partial_count": 45,
+      "matched_top_ids": [],
+      "partial_top_ids": [
+        93257,
+        93217,
+        85237,
+        83456,
+        81219,
+        81207,
+        81202,
+        81184,
+        81180,
+        81178,
+        81171,
+        81167,
+        81164,
+        81160,
+        81159,
+        81156,
+        81155,
+        81154,
+        81153,
+        81151
+      ]
+    },
+    {
+      "query_id": "Q22",
+      "split": "dev",
+      "capability": "exif",
+      "query": "iPhone拍的照片",
+      "ok": true,
+      "error": "",
+      "degraded": false,
+      "degraded_reason": null,
+      "planner_invocation_count": 1,
+      "planner_cache_hit": false,
+      "evaluated": 2000,
+      "candidate_count": 2000,
+      "counts_exact": false,
+      "truncated": true,
+      "unbound_codes": [],
+      "unknown_conditions": {},
+      "latencies_ms": {
+        "planner": 6066,
+        "grounding": 239,
+        "execution": 211,
+        "retrieval": 0,
+        "scope_sql": 126,
+        "evidence": 84,
+        "evaluation": 64,
+        "ranking": 1,
+        "total": 6612,
+        "embedding": 0
+      },
+      "warnings": [
+        "more than 5000 photos satisfy the facts that can be checked: the result is cut and the count is a lower bound",
+        "candidate budget of 2000 reached: at least 3000 candidates were not evaluated"
+      ],
+      "execution_plan": {
+        "required": [
+          "c1"
+        ],
+        "strict_scope": [
+          "c1"
+        ],
+        "not_pushed": {},
+        "semantic": [],
+        "text": [],
+        "relation": [],
+        "entity": [],
+        "notes": []
+      },
+      "baseline_total": 5000,
+      "baseline_top_ids": [
+        75528,
+        75585,
+        75574,
+        75581,
+        75534,
+        75547,
+        75514,
+        75532,
+        75542,
+        75505
+      ],
+      "baseline_latency_ms": 6128,
+      "baseline_error": "",
+      "matched_count": 2000,
+      "partial_count": 0,
+      "matched_top_ids": [
+        98560,
+        98559,
+        98557,
+        98556,
+        98554,
+        98551,
+        98547,
+        98546,
+        98542,
+        98541,
+        98538,
+        98534,
+        98533,
+        98532,
+        98530,
+        98529,
+        98528,
+        98525,
+        98523,
+        98521
+      ],
+      "partial_top_ids": []
+    },
+    {
+      "query_id": "Q23",
+      "split": "dev",
+      "capability": "exif",
+      "query": "去年用iPhone拍的照片",
+      "ok": true,
+      "error": "",
+      "degraded": false,
+      "degraded_reason": null,
+      "planner_invocation_count": 1,
+      "planner_cache_hit": false,
+      "evaluated": 72,
+      "candidate_count": 72,
+      "counts_exact": true,
+      "truncated": false,
+      "unbound_codes": [],
+      "unknown_conditions": {},
+      "latencies_ms": {
+        "planner": 8463,
+        "grounding": 250,
+        "execution": 12,
+        "retrieval": 0,
+        "scope_sql": 4,
+        "evidence": 7,
+        "evaluation": 4,
+        "ranking": 0,
+        "total": 8732,
+        "embedding": 0
+      },
+      "warnings": [],
+      "execution_plan": {
+        "required": [
+          "c1",
+          "c2"
+        ],
+        "strict_scope": [
+          "c1",
+          "c2"
+        ],
+        "not_pushed": {},
+        "semantic": [],
+        "text": [],
+        "relation": [],
+        "entity": [],
+        "notes": []
+      },
+      "baseline_total": 0,
+      "baseline_top_ids": [],
+      "baseline_latency_ms": 5980,
+      "baseline_error": "",
+      "matched_count": 72,
+      "partial_count": 0,
+      "matched_top_ids": [
+        75620,
+        75588,
+        75496,
+        75493,
+        75492,
+        75489,
+        75487,
+        75486,
+        75484,
+        75483,
+        75481,
+        75479,
+        75477,
+        75475,
+        75473,
+        75470,
+        75464,
+        75463,
+        75460,
+        75458
+      ],
+      "partial_top_ids": []
+    },
+    {
+      "query_id": "Q24",
+      "split": "dev",
+      "capability": "exif",
+      "query": "人数超过5人的照片",
+      "ok": true,
+      "error": "",
+      "degraded": false,
+      "degraded_reason": null,
+      "planner_invocation_count": 1,
+      "planner_cache_hit": false,
+      "evaluated": 0,
+      "candidate_count": 0,
+      "counts_exact": false,
+      "truncated": true,
+      "unbound_codes": [],
+      "unknown_conditions": {},
+      "latencies_ms": {
+        "planner": 5934,
+        "grounding": 0,
+        "execution": 3,
+        "retrieval": 0,
+        "scope_sql": 3,
+        "evidence": 0,
+        "evaluation": 0,
+        "ranking": 0,
+        "total": 5938,
+        "embedding": 0
+      },
+      "warnings": [
+        "the query has no condition that can be executed against the library"
+      ],
+      "execution_plan": {
+        "required": [
+          "c1"
+        ],
+        "strict_scope": [],
+        "not_pushed": {
+          "c1": "a face count is only a lower bound on the number of people"
+        },
+        "semantic": [],
+        "text": [],
+        "relation": [],
+        "entity": [],
+        "notes": []
+      },
+      "baseline_total": 0,
+      "baseline_top_ids": [],
+      "baseline_latency_ms": 8333,
+      "baseline_error": "",
+      "matched_count": 0,
+      "partial_count": 0,
+      "matched_top_ids": [],
+      "partial_top_ids": []
+    },
+    {
+      "query_id": "Q25",
+      "split": "dev",
+      "capability": "ocr",
+      "query": "有星巴克招牌的照片",
+      "ok": true,
+      "error": "",
+      "degraded": false,
+      "degraded_reason": null,
+      "planner_invocation_count": 1,
+      "planner_cache_hit": false,
+      "evaluated": 50,
+      "candidate_count": 50,
+      "counts_exact": false,
+      "truncated": true,
+      "unbound_codes": [],
+      "unknown_conditions": {},
+      "latencies_ms": {
+        "planner": 6560,
+        "grounding": 0,
+        "execution": 1246,
+        "retrieval": 1183,
+        "scope_sql": 0,
+        "evidence": 63,
+        "evaluation": 1,
+        "ranking": 0,
+        "total": 7809,
+        "embedding": 104
+      },
+      "warnings": [],
+      "execution_plan": {
+        "required": [
+          "c1"
+        ],
+        "strict_scope": [],
+        "not_pushed": {
+          "c1": "semantic conditions are retrieved, not pushed"
+        },
+        "semantic": [
+          "c1"
+        ],
+        "text": [],
+        "relation": [],
+        "entity": [],
+        "notes": []
+      },
+      "baseline_total": 54,
+      "baseline_top_ids": [
+        87472,
+        96893,
+        93861,
+        96887,
+        96916,
+        72696,
+        96886,
+        96880,
+        75958,
+        96197
+      ],
+      "baseline_latency_ms": 14421,
+      "baseline_error": "",
+      "matched_count": 42,
+      "partial_count": 0,
+      "matched_top_ids": [
+        92586,
+        87773,
+        85135,
+        80193,
+        77475,
+        77474,
+        75970,
+        75385,
+        74621,
+        71647,
+        94215,
+        94205,
+        94204,
+        94203,
+        94202,
+        94201,
+        94199,
+        94939,
+        73441,
+        94612
+      ],
+      "partial_top_ids": []
+    },
+    {
+      "query_id": "Q26",
+      "split": "dev",
+      "capability": "emotion",
+      "query": "看起来很孤独的照片",
+      "ok": true,
+      "error": "",
+      "degraded": false,
+      "degraded_reason": null,
+      "planner_invocation_count": 1,
+      "planner_cache_hit": false,
+      "evaluated": 50,
+      "candidate_count": 50,
+      "counts_exact": false,
+      "truncated": true,
+      "unbound_codes": [],
+      "unknown_conditions": {},
+      "latencies_ms": {
+        "planner": 6417,
+        "grounding": 0,
+        "execution": 814,
+        "retrieval": 777,
+        "scope_sql": 0,
+        "evidence": 37,
+        "evaluation": 1,
+        "ranking": 0,
+        "total": 7234,
+        "embedding": 99
+      },
+      "warnings": [],
+      "execution_plan": {
+        "required": [
+          "c1"
+        ],
+        "strict_scope": [],
+        "not_pushed": {
+          "c1": "semantic conditions are retrieved, not pushed"
+        },
+        "semantic": [
+          "c1"
+        ],
+        "text": [],
+        "relation": [],
+        "entity": [],
+        "notes": []
+      },
+      "baseline_total": 170,
+      "baseline_top_ids": [
+        75006,
+        77399,
+        77393,
+        96922,
+        88836,
+        80412,
+        96911,
+        79404,
+        81526,
+        84878
+      ],
+      "baseline_latency_ms": 8498,
+      "baseline_error": "",
+      "matched_count": 50,
+      "partial_count": 0,
+      "matched_top_ids": [
+        80024,
+        80208,
+        73279,
+        88836,
+        94365,
+        94347,
+        90914,
+        80564,
+        76930,
+        76923,
+        81858,
+        94186,
+        83153,
+        83148,
+        76288,
+        73804,
+        81664,
+        76031,
+        76856,
+        76839
+      ],
+      "partial_top_ids": []
+    },
+    {
+      "query_id": "Q27",
+      "split": "dev",
+      "capability": "style",
+      "query": "像电影海报一样的照片",
+      "ok": true,
+      "error": "",
+      "degraded": false,
+      "degraded_reason": null,
+      "planner_invocation_count": 1,
+      "planner_cache_hit": false,
+      "evaluated": 50,
+      "candidate_count": 50,
+      "counts_exact": false,
+      "truncated": true,
+      "unbound_codes": [],
+      "unknown_conditions": {},
+      "latencies_ms": {
+        "planner": 6700,
+        "grounding": 0,
+        "execution": 1426,
+        "retrieval": 1386,
+        "scope_sql": 0,
+        "evidence": 40,
+        "evaluation": 1,
+        "ranking": 0,
+        "total": 8129,
+        "embedding": 101
+      },
+      "warnings": [],
+      "execution_plan": {
+        "required": [
+          "c1"
+        ],
+        "strict_scope": [],
+        "not_pushed": {
+          "c1": "semantic conditions are retrieved, not pushed"
+        },
+        "semantic": [
+          "c1"
+        ],
+        "text": [],
+        "relation": [],
+        "entity": [],
+        "notes": []
+      },
+      "baseline_total": 79,
+      "baseline_top_ids": [
+        97086,
+        80113,
+        79977,
+        76723,
+        96922,
+        84778,
+        84789,
+        82461,
+        96912,
+        96915
+      ],
+      "baseline_latency_ms": 10198,
+      "baseline_error": "",
+      "matched_count": 50,
+      "partial_count": 0,
+      "matched_top_ids": [
+        87936,
+        78196,
+        78001,
+        77973,
+        77963,
+        77947,
+        77894,
+        77660,
+        77636,
+        77466,
+        77452,
+        76864,
+        76788,
+        76768,
+        76749,
+        76743,
+        76734,
+        76715,
+        76617,
+        76489
+      ],
+      "partial_top_ids": []
+    },
+    {
+      "query_id": "Q28",
+      "split": "dev",
+      "capability": "composition",
+      "query": "具有对称构图的照片",
+      "ok": true,
+      "error": "",
+      "degraded": false,
+      "degraded_reason": null,
+      "planner_invocation_count": 1,
+      "planner_cache_hit": false,
+      "evaluated": 50,
+      "candidate_count": 50,
+      "counts_exact": false,
+      "truncated": true,
+      "unbound_codes": [],
+      "unknown_conditions": {},
+      "latencies_ms": {
+        "planner": 6998,
+        "grounding": 0,
+        "execution": 571,
+        "retrieval": 539,
+        "scope_sql": 0,
+        "evidence": 32,
+        "evaluation": 1,
+        "ranking": 0,
+        "total": 7572,
+        "embedding": 83
+      },
+      "warnings": [],
+      "execution_plan": {
+        "required": [
+          "c1"
+        ],
+        "strict_scope": [],
+        "not_pushed": {
+          "c1": "semantic conditions are retrieved, not pushed"
+        },
+        "semantic": [
+          "c1"
+        ],
+        "text": [],
+        "relation": [],
+        "entity": [],
+        "notes": []
+      },
+      "baseline_total": 163,
+      "baseline_top_ids": [
+        78546,
+        71575,
+        87361,
+        91648,
+        72836,
+        71656,
+        78996,
+        78848,
+        75690,
+        71584
+      ],
+      "baseline_latency_ms": 9177,
+      "baseline_error": "",
+      "matched_count": 25,
+      "partial_count": 0,
+      "matched_top_ids": [
+        83271,
+        83244,
+        77679,
+        81311,
+        94600,
+        78790,
+        76645,
+        78179,
+        77025,
+        81326,
+        72151,
+        78005,
+        79349,
+        80319,
+        72184,
+        77070,
+        80613,
+        85144,
+        98040,
+        80109
+      ],
+      "partial_top_ids": []
+    },
+    {
+      "query_id": "Q29",
+      "split": "dev",
+      "capability": "preference",
+      "query": "户外吃饭，最好是晚上",
+      "ok": true,
+      "error": "",
+      "degraded": false,
+      "degraded_reason": null,
+      "planner_invocation_count": 1,
+      "planner_cache_hit": false,
+      "evaluated": 88,
+      "candidate_count": 88,
+      "counts_exact": false,
+      "truncated": true,
+      "unbound_codes": [],
+      "unknown_conditions": {
+        "c2": 37,
+        "c1": 7
+      },
+      "latencies_ms": {
+        "planner": 9100,
+        "grounding": 0,
+        "execution": 2966,
+        "retrieval": 2889,
+        "scope_sql": 0,
+        "evidence": 77,
+        "evaluation": 2,
+        "ranking": 0,
+        "total": 12072,
+        "embedding": 167
+      },
+      "warnings": [],
+      "execution_plan": {
+        "required": [
+          "c1",
+          "c2"
+        ],
+        "strict_scope": [],
+        "not_pushed": {
+          "c1": "semantic conditions are retrieved, not pushed",
+          "c2": "semantic conditions are retrieved, not pushed"
+        },
+        "semantic": [
+          "c1",
+          "c2"
+        ],
+        "text": [],
+        "relation": [],
+        "entity": [],
+        "notes": []
+      },
+      "baseline_total": 166,
+      "baseline_top_ids": [
+        96875,
+        90573,
+        96922,
+        82461,
+        95215,
+        96911,
+        73725,
+        96974,
+        96951,
+        79404
+      ],
+      "baseline_latency_ms": 7854,
+      "baseline_error": "",
+      "matched_count": 42,
+      "partial_count": 44,
+      "matched_top_ids": [
+        91749,
+        87303,
+        90967,
+        91781,
+        91748,
+        99080,
+        86819,
+        72829,
+        90970,
+        91751,
+        91752,
+        98580,
+        91789,
+        91761,
+        91750,
+        91763,
+        98713,
+        80884,
+        91795,
+        91782
+      ],
+      "partial_top_ids": [
+        76327,
+        93615,
+        84406,
+        91732,
+        81042,
+        81822,
+        86938,
+        84879,
+        85175,
+        86939,
+        85196,
+        86933,
+        90472,
+        89172,
+        98223,
+        91794,
+        88752,
+        88265,
+        91754,
+        85172
+      ]
+    },
+    {
+      "query_id": "Q30",
+      "split": "dev",
+      "capability": "concept",
+      "query": "冰箱上贴着很多旅行纪念品",
+      "ok": true,
+      "error": "",
+      "degraded": false,
+      "degraded_reason": null,
+      "planner_invocation_count": 1,
+      "planner_cache_hit": false,
+      "evaluated": 100,
+      "candidate_count": 100,
+      "counts_exact": false,
+      "truncated": true,
+      "unbound_codes": [],
+      "unknown_conditions": {
+        "c1": 49,
+        "c2": 46
+      },
+      "latencies_ms": {
+        "planner": 9730,
+        "grounding": 0,
+        "execution": 2876,
+        "retrieval": 2761,
+        "scope_sql": 0,
+        "evidence": 115,
+        "evaluation": 2,
+        "ranking": 0,
+        "total": 12613,
+        "embedding": 195
+      },
+      "warnings": [],
+      "execution_plan": {
+        "required": [
+          "c1",
+          "c2"
+        ],
+        "strict_scope": [],
+        "not_pushed": {
+          "c1": "semantic conditions are retrieved, not pushed",
+          "c2": "semantic conditions are retrieved, not pushed"
+        },
+        "semantic": [
+          "c1",
+          "c2"
+        ],
+        "text": [],
+        "relation": [],
+        "entity": [],
+        "notes": []
+      },
+      "baseline_total": 150,
+      "baseline_top_ids": [
+        96910,
+        72696,
+        76777,
+        96875,
+        96880,
+        75958,
+        96197,
+        84817,
+        96874,
+        93022
+      ],
+      "baseline_latency_ms": 6579,
+      "baseline_error": "",
+      "matched_count": 5,
+      "partial_count": 95,
+      "matched_top_ids": [
+        84943,
+        84132,
+        71715,
+        91122,
+        71729
+      ],
+      "partial_top_ids": [
+        76021,
+        87449,
+        84737,
+        83726,
+        84944,
+        91146,
+        91165,
+        94878,
+        94746,
+        92204,
+        73568,
+        71727,
+        99045,
+        89513,
+        75507,
+        91670,
+        86241,
+        86202,
+        91163,
+        80005
+      ]
+    },
+    {
+      "query_id": "P01",
+      "split": "dev",
+      "capability": "time",
+      "query": "找一下2019年拍的东西",
+      "ok": true,
+      "error": "",
+      "degraded": true,
+      "degraded_reason": "planner_timeout",
+      "planner_invocation_count": 1,
+      "planner_cache_hit": false,
+      "evaluated": 50,
+      "candidate_count": 50,
+      "counts_exact": false,
+      "truncated": true,
+      "unbound_codes": [],
+      "unknown_conditions": {},
+      "latencies_ms": {
+        "planner": 10015,
+        "grounding": 0,
+        "execution": 1542,
+        "retrieval": 1484,
+        "scope_sql": 0,
+        "evidence": 58,
+        "evaluation": 2,
+        "ranking": 0,
+        "total": 11562,
+        "embedding": 67
+      },
+      "warnings": [
+        "query plan degraded: planner_timeout"
+      ],
+      "execution_plan": {
+        "required": [
+          "c1"
+        ],
+        "strict_scope": [],
+        "not_pushed": {
+          "c1": "semantic conditions are retrieved, not pushed"
+        },
+        "semantic": [
+          "c1"
+        ],
+        "text": [],
+        "relation": [],
+        "entity": [],
+        "notes": []
+      },
+      "baseline_total": 0,
+      "baseline_top_ids": [],
+      "baseline_latency_ms": 8571,
+      "baseline_error": "",
+      "matched_count": 0,
+      "partial_count": 0,
+      "matched_top_ids": [],
+      "partial_top_ids": []
+    },
+    {
+      "query_id": "P02",
+      "split": "dev",
+      "capability": "person",
+      "query": "苗苗的照片给我看看",
+      "ok": true,
+      "error": "",
+      "degraded": false,
+      "degraded_reason": null,
+      "planner_invocation_count": 1,
+      "planner_cache_hit": false,
+      "evaluated": 2000,
+      "candidate_count": 2000,
+      "counts_exact": false,
+      "truncated": true,
+      "unbound_codes": [],
+      "unknown_conditions": {},
+      "latencies_ms": {
+        "planner": 5584,
+        "grounding": 4,
+        "execution": 823,
+        "retrieval": 0,
+        "scope_sql": 323,
+        "evidence": 500,
+        "evaluation": 28,
+        "ranking": 1,
+        "total": 6528,
+        "embedding": 0
+      },
+      "warnings": [
+        "candidate budget of 2000 reached: 2500 candidates were not evaluated"
+      ],
+      "execution_plan": {
+        "required": [
+          "c1"
+        ],
+        "strict_scope": [
+          "c1"
+        ],
+        "not_pushed": {},
+        "semantic": [],
+        "text": [],
+        "relation": [],
+        "entity": [
+          "c1"
+        ],
+        "notes": []
+      },
+      "baseline_total": 3,
+      "baseline_top_ids": [
+        71386,
+        71430,
+        89211
+      ],
+      "baseline_latency_ms": 6758,
+      "baseline_error": "",
+      "matched_count": 2000,
+      "partial_count": 0,
+      "matched_top_ids": [
+        99081,
+        99074,
+        99073,
+        99072,
+        99067,
+        99064,
+        99057,
+        99054,
+        99051,
+        99049,
+        99048,
+        99047,
+        99041,
+        99040,
+        99039,
+        99036,
+        99034,
+        99032,
+        99030,
+        99024
+      ],
+      "partial_top_ids": []
+    },
+    {
+      "query_id": "P03",
+      "split": "dev",
+      "capability": "place",
+      "query": "Shanghai拍的夜景",
+      "ok": true,
+      "error": "",
+      "degraded": false,
+      "degraded_reason": null,
+      "planner_invocation_count": 1,
+      "planner_cache_hit": false,
+      "evaluated": 50,
+      "candidate_count": 50,
+      "counts_exact": false,
+      "truncated": true,
+      "unbound_codes": [],
+      "unknown_conditions": {
+        "c1": 22
+      },
+      "latencies_ms": {
+        "planner": 8384,
+        "grounding": 239,
+        "execution": 1077,
+        "retrieval": 884,
+        "scope_sql": 146,
+        "evidence": 47,
+        "evaluation": 3,
+        "ranking": 0,
+        "total": 9706,
+        "embedding": 38
+      },
+      "warnings": [
+        "strict scope is larger than 5000 photos: retrieval is not scoped to it"
+      ],
+      "execution_plan": {
+        "required": [
+          "c1",
+          "c2"
+        ],
+        "strict_scope": [
+          "c1"
+        ],
+        "not_pushed": {
+          "c2": "semantic conditions are retrieved, not pushed"
+        },
+        "semantic": [
+          "c2"
+        ],
+        "text": [],
+        "relation": [],
+        "entity": [
+          "c1"
+        ],
+        "notes": []
+      },
+      "baseline_total": 397,
+      "baseline_top_ids": [
+        84794,
+        91971,
+        92019,
+        92020,
+        91944,
+        91999,
+        91966,
+        92011,
+        91963,
+        91950
+      ],
+      "baseline_latency_ms": 10778,
+      "baseline_error": "",
+      "matched_count": 21,
+      "partial_count": 22,
+      "matched_top_ids": [
+        92025,
+        92019,
+        91961,
+        72278,
+        72224,
+        91950,
+        84879,
+        84172,
+        87303,
+        84177,
+        90967,
+        96060,
+        84406,
+        98580,
+        86237,
+        86927,
+        86934,
+        86939,
+        92570,
+        84858
+      ],
+      "partial_top_ids": [
+        76914,
+        81822,
+        80866,
+        76939,
+        95775,
+        77004,
+        76995,
+        80853,
+        80785,
+        80892,
+        94698,
+        80279,
+        74678,
+        81119,
+        80862,
+        74770,
+        83351,
+        80884,
+        84995,
+        83007
+      ]
+    },
+    {
+      "query_id": "P04",
+      "split": "dev",
+      "capability": "exif",
+      "query": "去年iPhone拍的",
+      "ok": true,
+      "error": "",
+      "degraded": false,
+      "degraded_reason": null,
+      "planner_invocation_count": 1,
+      "planner_cache_hit": false,
+      "evaluated": 72,
+      "candidate_count": 72,
+      "counts_exact": true,
+      "truncated": false,
+      "unbound_codes": [],
+      "unknown_conditions": {},
+      "latencies_ms": {
+        "planner": 8338,
+        "grounding": 416,
+        "execution": 15,
+        "retrieval": 0,
+        "scope_sql": 5,
+        "evidence": 9,
+        "evaluation": 4,
+        "ranking": 0,
+        "total": 8777,
+        "embedding": 0
+      },
+      "warnings": [],
+      "execution_plan": {
+        "required": [
+          "c1",
+          "c2"
+        ],
+        "strict_scope": [
+          "c1",
+          "c2"
+        ],
+        "not_pushed": {},
+        "semantic": [],
+        "text": [],
+        "relation": [],
+        "entity": [],
+        "notes": []
+      },
+      "baseline_total": 72,
+      "baseline_top_ids": [
+        75588,
+        75620,
+        75475,
+        75470,
+        75449,
+        75438,
+        75435,
+        75483,
+        75463,
+        75496
+      ],
+      "baseline_latency_ms": 6306,
+      "baseline_error": "",
+      "matched_count": 72,
+      "partial_count": 0,
+      "matched_top_ids": [
+        75620,
+        75588,
+        75496,
+        75493,
+        75492,
+        75489,
+        75487,
+        75486,
+        75484,
+        75483,
+        75481,
+        75479,
+        75477,
+        75475,
+        75473,
+        75470,
+        75464,
+        75463,
+        75460,
+        75458
+      ],
+      "partial_top_ids": []
+    },
+    {
+      "query_id": "P05",
+      "split": "dev",
+      "capability": "person",
+      "query": "想看苗苗和小明一起的照片",
+      "ok": true,
+      "error": "",
+      "degraded": true,
+      "degraded_reason": "planner_timeout",
+      "planner_invocation_count": 1,
+      "planner_cache_hit": false,
+      "evaluated": 50,
+      "candidate_count": 50,
+      "counts_exact": false,
+      "truncated": true,
+      "unbound_codes": [],
+      "unknown_conditions": {},
+      "latencies_ms": {
+        "planner": 10016,
+        "grounding": 0,
+        "execution": 1594,
+        "retrieval": 1526,
+        "scope_sql": 0,
+        "evidence": 68,
+        "evaluation": 1,
+        "ranking": 0,
+        "total": 11613,
+        "embedding": 69
+      },
+      "warnings": [
+        "query plan degraded: planner_timeout"
+      ],
+      "execution_plan": {
+        "required": [
+          "c1"
+        ],
+        "strict_scope": [],
+        "not_pushed": {
+          "c1": "semantic conditions are retrieved, not pushed"
+        },
+        "semantic": [
+          "c1"
+        ],
+        "text": [],
+        "relation": [],
+        "entity": [],
+        "notes": []
+      },
+      "baseline_total": 3,
+      "baseline_top_ids": [
+        71386,
+        71430,
+        89211
+      ],
+      "baseline_latency_ms": 6877,
+      "baseline_error": "",
+      "matched_count": 7,
+      "partial_count": 0,
+      "matched_top_ids": [
+        80267,
+        81380,
+        81728,
+        82036,
+        97716,
+        81384,
+        81385
+      ],
+      "partial_top_ids": []
+    },
+    {
+      "query_id": "P06",
+      "split": "dev",
+      "capability": "concept",
+      "query": "帮我找找有没有猫咪",
+      "ok": true,
+      "error": "",
+      "degraded": true,
+      "degraded_reason": "planner_timeout",
+      "planner_invocation_count": 1,
+      "planner_cache_hit": false,
+      "evaluated": 50,
+      "candidate_count": 50,
+      "counts_exact": false,
+      "truncated": true,
+      "unbound_codes": [],
+      "unknown_conditions": {},
+      "latencies_ms": {
+        "planner": 10012,
+        "grounding": 0,
+        "execution": 868,
+        "retrieval": 830,
+        "scope_sql": 0,
+        "evidence": 38,
+        "evaluation": 1,
+        "ranking": 0,
+        "total": 10883,
+        "embedding": 61
+      },
+      "warnings": [
+        "query plan degraded: planner_timeout"
+      ],
+      "execution_plan": {
+        "required": [
+          "c1"
+        ],
+        "strict_scope": [],
+        "not_pushed": {
+          "c1": "semantic conditions are retrieved, not pushed"
+        },
+        "semantic": [
+          "c1"
+        ],
+        "text": [],
+        "relation": [],
+        "entity": [],
+        "notes": []
+      },
+      "baseline_total": 307,
+      "baseline_top_ids": [
+        92618,
+        85740,
+        99030,
+        98922,
+        97076,
+        97073,
+        92791,
+        92622,
+        92621,
+        92456
+      ],
+      "baseline_latency_ms": 7664,
+      "baseline_error": "",
+      "matched_count": 47,
+      "partial_count": 0,
+      "matched_top_ids": [
+        75867,
+        83383,
+        81263,
+        81282,
+        81054,
+        95892,
+        85217,
+        96362,
+        83690,
+        82404,
+        81280,
+        84953,
+        81285,
+        81231,
+        83092,
+        81048,
+        85837,
+        81287,
+        83993,
+        82353
+      ],
+      "partial_top_ids": []
+    },
+    {
+      "query_id": "P07",
+      "split": "dev",
+      "capability": "logic",
+      "query": "雪山，别有人",
+      "ok": true,
+      "error": "",
+      "degraded": false,
+      "degraded_reason": null,
+      "planner_invocation_count": 1,
+      "planner_cache_hit": false,
+      "evaluated": 100,
+      "candidate_count": 100,
+      "counts_exact": false,
+      "truncated": true,
+      "unbound_codes": [],
+      "unknown_conditions": {
+        "c2": 48
+      },
+      "latencies_ms": {
+        "planner": 9872,
+        "grounding": 0,
+        "execution": 2182,
+        "retrieval": 2105,
+        "scope_sql": 0,
+        "evidence": 77,
+        "evaluation": 4,
+        "ranking": 0,
+        "total": 12063,
+        "embedding": 168
+      },
+      "warnings": [],
+      "execution_plan": {
+        "required": [
+          "c1",
+          "c2"
+        ],
+        "strict_scope": [],
+        "not_pushed": {
+          "c1": "semantic conditions are retrieved, not pushed",
+          "c2": "condition is negated: not pushable as a positive filter"
+        },
+        "semantic": [
+          "c1",
+          "c2"
+        ],
+        "text": [],
+        "relation": [],
+        "entity": [],
+        "notes": []
+      },
+      "baseline_total": 214,
+      "baseline_top_ids": [
+        82982,
+        97008,
+        97005,
+        82968,
+        82964,
+        82963,
+        82984,
+        82967,
+        87981,
+        88037
+      ],
+      "baseline_latency_ms": 7812,
+      "baseline_error": "",
+      "matched_count": 0,
+      "partial_count": 48,
+      "matched_top_ids": [],
+      "partial_top_ids": [
+        82982,
+        82968,
+        75078,
+        75176,
+        75062,
+        75195,
+        75024,
+        75001,
+        75032,
+        75045,
+        75043,
+        75075,
+        75100,
+        75049,
+        75064,
+        75051,
+        75154,
+        75042,
+        75040,
+        75010
+      ]
+    },
+    {
+      "query_id": "P08",
+      "split": "dev",
+      "capability": "time",
+      "query": "前年的夏天",
+      "ok": true,
+      "error": "",
+      "degraded": false,
+      "degraded_reason": null,
+      "planner_invocation_count": 1,
+      "planner_cache_hit": false,
+      "evaluated": 0,
+      "candidate_count": 0,
+      "counts_exact": true,
+      "truncated": false,
+      "unbound_codes": [],
+      "unknown_conditions": {},
+      "latencies_ms": {
+        "planner": 7917,
+        "grounding": 0,
+        "execution": 4,
+        "retrieval": 0,
+        "scope_sql": 4,
+        "evidence": 0,
+        "evaluation": 0,
+        "ranking": 0,
+        "total": 7922,
+        "embedding": 0
+      },
+      "warnings": [],
+      "execution_plan": {
+        "required": [
+          "c1"
+        ],
+        "strict_scope": [
+          "c1"
+        ],
+        "not_pushed": {},
+        "semantic": [],
+        "text": [],
+        "relation": [],
+        "entity": [],
+        "notes": []
+      },
+      "baseline_total": 37,
+      "baseline_top_ids": [
+        80612,
+        79738,
+        78292,
+        80412,
+        78291,
+        78299,
+        78296,
+        78294,
+        79046,
+        79404
+      ],
+      "baseline_latency_ms": 6940,
+      "baseline_error": "",
+      "matched_count": 0,
+      "partial_count": 0,
+      "matched_top_ids": [],
+      "partial_top_ids": []
+    },
+    {
+      "query_id": "P09",
+      "split": "dev",
+      "capability": "time",
+      "query": "2024年12月",
+      "ok": true,
+      "error": "",
+      "degraded": false,
+      "degraded_reason": null,
+      "planner_invocation_count": 1,
+      "planner_cache_hit": false,
+      "evaluated": 7,
+      "candidate_count": 7,
+      "counts_exact": true,
+      "truncated": false,
+      "unbound_codes": [],
+      "unknown_conditions": {},
+      "latencies_ms": {
+        "planner": 8610,
+        "grounding": 0,
+        "execution": 5,
+        "retrieval": 0,
+        "scope_sql": 3,
+        "evidence": 2,
+        "evaluation": 0,
+        "ranking": 0,
+        "total": 8617,
+        "embedding": 0
+      },
+      "warnings": [],
+      "execution_plan": {
+        "required": [
+          "c1"
+        ],
+        "strict_scope": [
+          "c1"
+        ],
+        "not_pushed": {},
+        "semantic": [],
+        "text": [],
+        "relation": [],
+        "entity": [],
+        "notes": []
+      },
+      "baseline_total": 0,
+      "baseline_top_ids": [],
+      "baseline_latency_ms": 8208,
+      "baseline_error": "",
+      "matched_count": 7,
+      "partial_count": 0,
+      "matched_top_ids": [
+        75390,
+        75370,
+        75362,
+        75335,
+        75312,
+        75301,
+        75299
+      ],
+      "partial_top_ids": []
+    },
+    {
+      "query_id": "P10",
+      "split": "dev",
+      "capability": "time",
+      "query": "上个月",
+      "ok": true,
+      "error": "",
+      "degraded": false,
+      "degraded_reason": null,
+      "planner_invocation_count": 1,
+      "planner_cache_hit": false,
+      "evaluated": 0,
+      "candidate_count": 0,
+      "counts_exact": true,
+      "truncated": false,
+      "unbound_codes": [],
+      "unknown_conditions": {},
+      "latencies_ms": {
+        "planner": 7606,
+        "grounding": 0,
+        "execution": 3,
+        "retrieval": 0,
+        "scope_sql": 2,
+        "evidence": 0,
+        "evaluation": 0,
+        "ranking": 0,
+        "total": 7610,
+        "embedding": 0
+      },
+      "warnings": [],
+      "execution_plan": {
+        "required": [
+          "c1"
+        ],
+        "strict_scope": [
+          "c1"
+        ],
+        "not_pushed": {},
+        "semantic": [],
+        "text": [],
+        "relation": [],
+        "entity": [],
+        "notes": []
+      },
+      "baseline_total": 0,
+      "baseline_top_ids": [],
+      "baseline_latency_ms": 5779,
+      "baseline_error": "",
+      "matched_count": 0,
+      "partial_count": 0,
+      "matched_top_ids": [],
+      "partial_top_ids": []
+    },
+    {
+      "query_id": "H01",
+      "split": "holdout",
+      "capability": "time",
+      "query": "2021年五一假期出去玩的照片",
+      "ok": true,
+      "error": "",
+      "degraded": true,
+      "degraded_reason": "planner_timeout",
+      "planner_invocation_count": 1,
+      "planner_cache_hit": false,
+      "evaluated": 50,
+      "candidate_count": 50,
+      "counts_exact": false,
+      "truncated": true,
+      "unbound_codes": [],
+      "unknown_conditions": {},
+      "latencies_ms": {
+        "planner": 10018,
+        "grounding": 0,
+        "execution": 1295,
+        "retrieval": 1250,
+        "scope_sql": 0,
+        "evidence": 45,
+        "evaluation": 2,
+        "ranking": 0,
+        "total": 11317,
+        "embedding": 69
+      },
+      "warnings": [
+        "query plan degraded: planner_timeout"
+      ],
+      "execution_plan": {
+        "required": [
+          "c1"
+        ],
+        "strict_scope": [],
+        "not_pushed": {
+          "c1": "semantic conditions are retrieved, not pushed"
+        },
+        "semantic": [
+          "c1"
+        ],
+        "text": [],
+        "relation": [],
+        "entity": [],
+        "notes": []
+      },
+      "baseline_total": 0,
+      "baseline_top_ids": [],
+      "baseline_latency_ms": 6587,
+      "baseline_error": "",
+      "matched_count": 0,
+      "partial_count": 0,
+      "matched_top_ids": [],
+      "partial_top_ids": []
+    },
+    {
+      "query_id": "H02",
+      "split": "holdout",
+      "capability": "person",
+      "query": "我的自拍",
+      "ok": true,
+      "error": "",
+      "degraded": false,
+      "degraded_reason": null,
+      "planner_invocation_count": 1,
+      "planner_cache_hit": false,
+      "evaluated": 0,
+      "candidate_count": 0,
+      "counts_exact": false,
+      "truncated": true,
+      "unbound_codes": [
+        "self_person_not_configured"
+      ],
+      "unknown_conditions": {},
+      "latencies_ms": {
+        "planner": 5475,
+        "grounding": 0,
+        "execution": 4,
+        "retrieval": 0,
+        "scope_sql": 4,
+        "evidence": 0,
+        "evaluation": 0,
+        "ranking": 0,
+        "total": 5480,
+        "embedding": 0
+      },
+      "warnings": [
+        "the query has no condition that can be executed against the library"
+      ],
+      "execution_plan": {
+        "required": [
+          "c1"
+        ],
+        "strict_scope": [],
+        "not_pushed": {
+          "c1": "entity is not bound to a person"
+        },
+        "semantic": [],
+        "text": [],
+        "relation": [],
+        "entity": [
+          "c1"
+        ],
+        "notes": []
+      },
+      "baseline_total": 2684,
+      "baseline_top_ids": [
+        84868,
+        84889,
+        88326,
+        96961,
+        92618,
+        85694,
+        87693,
+        87584,
+        89029,
+        89067
+      ],
+      "baseline_latency_ms": 8436,
+      "baseline_error": "",
+      "matched_count": 0,
+      "partial_count": 0,
+      "matched_top_ids": [],
+      "partial_top_ids": []
+    },
+    {
+      "query_id": "H03",
+      "split": "holdout",
+      "capability": "relation",
+      "query": "姥姥在包饺子",
+      "ok": true,
+      "error": "",
+      "degraded": true,
+      "degraded_reason": "planner_timeout",
+      "planner_invocation_count": 1,
+      "planner_cache_hit": false,
+      "evaluated": 50,
+      "candidate_count": 50,
+      "counts_exact": false,
+      "truncated": true,
+      "unbound_codes": [],
+      "unknown_conditions": {},
+      "latencies_ms": {
+        "planner": 10011,
+        "grounding": 0,
+        "execution": 1063,
+        "retrieval": 1031,
+        "scope_sql": 0,
+        "evidence": 32,
+        "evaluation": 1,
+        "ranking": 0,
+        "total": 11077,
+        "embedding": 59
+      },
+      "warnings": [
+        "query plan degraded: planner_timeout"
+      ],
+      "execution_plan": {
+        "required": [
+          "c1"
+        ],
+        "strict_scope": [],
+        "not_pushed": {
+          "c1": "semantic conditions are retrieved, not pushed"
+        },
+        "semantic": [
+          "c1"
+        ],
+        "text": [],
+        "relation": [],
+        "entity": [],
+        "notes": []
+      },
+      "baseline_total": 0,
+      "baseline_top_ids": [],
+      "baseline_latency_ms": 7241,
+      "baseline_error": "",
+      "matched_count": 17,
+      "partial_count": 0,
+      "matched_top_ids": [
+        92806,
+        86715,
+        86703,
+        86617,
+        86588,
+        86582,
+        86577,
+        86552,
+        86538,
+        86533,
+        86516,
+        86481,
+        75264,
+        75259,
+        97495,
+        89935,
+        86176
+      ],
+      "partial_top_ids": []
+    },
+    {
+      "query_id": "H04",
+      "split": "holdout",
+      "capability": "activity",
+      "query": "有人在沙滩上骑马",
+      "ok": true,
+      "error": "",
+      "degraded": true,
+      "degraded_reason": "planner_timeout",
+      "planner_invocation_count": 1,
+      "planner_cache_hit": false,
+      "evaluated": 50,
+      "candidate_count": 50,
+      "counts_exact": false,
+      "truncated": true,
+      "unbound_codes": [],
+      "unknown_conditions": {},
+      "latencies_ms": {
+        "planner": 10016,
+        "grounding": 0,
+        "execution": 1029,
+        "retrieval": 993,
+        "scope_sql": 0,
+        "evidence": 36,
+        "evaluation": 1,
+        "ranking": 0,
+        "total": 11049,
+        "embedding": 66
+      },
+      "warnings": [
+        "query plan degraded: planner_timeout"
+      ],
+      "execution_plan": {
+        "required": [
+          "c1"
+        ],
+        "strict_scope": [],
+        "not_pushed": {
+          "c1": "semantic conditions are retrieved, not pushed"
+        },
+        "semantic": [
+          "c1"
+        ],
+        "text": [],
+        "relation": [],
+        "entity": [],
+        "notes": []
+      },
+      "baseline_total": 771,
+      "baseline_top_ids": [
+        71209,
+        71212,
+        71202,
+        71237,
+        71211,
+        71206,
+        71254,
+        79738,
+        71205,
+        71219
+      ],
+      "baseline_latency_ms": 8793,
+      "baseline_error": "",
+      "matched_count": 50,
+      "partial_count": 0,
+      "matched_top_ids": [
+        93943,
+        90980,
+        90973,
+        90783,
+        90768,
+        90718,
+        89371,
+        89370,
+        89368,
+        89366,
+        89365,
+        89229,
+        89055,
+        88992,
+        88980,
+        87753,
+        85888,
+        84112,
+        84098,
+        84060
+      ],
+      "partial_top_ids": []
+    },
+    {
+      "query_id": "H05",
+      "split": "holdout",
+      "capability": "scene",
+      "query": "湖边的日出",
+      "ok": true,
+      "error": "",
+      "degraded": false,
+      "degraded_reason": null,
+      "planner_invocation_count": 1,
+      "planner_cache_hit": false,
+      "evaluated": 98,
+      "candidate_count": 98,
+      "counts_exact": false,
+      "truncated": true,
+      "unbound_codes": [],
+      "unknown_conditions": {},
+      "latencies_ms": {
+        "planner": 9484,
+        "grounding": 0,
+        "execution": 1359,
+        "retrieval": 1302,
+        "scope_sql": 0,
+        "evidence": 56,
+        "evaluation": 3,
+        "ranking": 0,
+        "total": 10850,
+        "embedding": 189
+      },
+      "warnings": [],
+      "execution_plan": {
+        "required": [
+          "c1",
+          "c2"
+        ],
+        "strict_scope": [],
+        "not_pushed": {
+          "c1": "semantic conditions are retrieved, not pushed",
+          "c2": "semantic conditions are retrieved, not pushed"
+        },
+        "semantic": [
+          "c1",
+          "c2"
+        ],
+        "text": [],
+        "relation": [],
+        "entity": [],
+        "notes": []
+      },
+      "baseline_total": 157,
+      "baseline_top_ids": [
+        82725,
+        73219,
+        82721,
+        77011,
+        84134,
+        79218,
+        82807,
+        87778,
+        84091,
+        73017
+      ],
+      "baseline_latency_ms": 10939,
+      "baseline_error": "",
+      "matched_count": 98,
+      "partial_count": 0,
+      "matched_top_ids": [
+        80733,
+        82277,
+        80721,
+        78622,
+        78620,
+        82156,
+        81838,
+        81848,
+        82207,
+        82204,
+        82157,
+        82205,
+        80716,
+        82054,
+        79508,
+        79586,
+        82031,
+        82118,
+        80731,
+        82209
+      ],
+      "partial_top_ids": []
+    },
+    {
+      "query_id": "H06",
+      "split": "holdout",
+      "capability": "appearance",
+      "query": "戴眼镜的男生",
+      "ok": true,
+      "error": "",
+      "degraded": true,
+      "degraded_reason": "planner_timeout",
+      "planner_invocation_count": 1,
+      "planner_cache_hit": false,
+      "evaluated": 50,
+      "candidate_count": 50,
+      "counts_exact": false,
+      "truncated": true,
+      "unbound_codes": [],
+      "unknown_conditions": {},
+      "latencies_ms": {
+        "planner": 10017,
+        "grounding": 0,
+        "execution": 1250,
+        "retrieval": 1211,
+        "scope_sql": 0,
+        "evidence": 39,
+        "evaluation": 1,
+        "ranking": 0,
+        "total": 11270,
+        "embedding": 58
+      },
+      "warnings": [
+        "query plan degraded: planner_timeout"
+      ],
+      "execution_plan": {
+        "required": [
+          "c1"
+        ],
+        "strict_scope": [],
+        "not_pushed": {
+          "c1": "semantic conditions are retrieved, not pushed"
+        },
+        "semantic": [
+          "c1"
+        ],
+        "text": [],
+        "relation": [],
+        "entity": [],
+        "notes": []
+      },
+      "baseline_total": 142,
+      "baseline_top_ids": [
+        84868,
+        73238,
+        84897,
+        71202,
+        71209,
+        81530,
+        81526,
+        96390,
+        96893,
+        71211
+      ],
+      "baseline_latency_ms": 7941,
+      "baseline_error": "",
+      "matched_count": 47,
+      "partial_count": 0,
+      "matched_top_ids": [
+        93682,
+        93163,
+        92328,
+        92184,
+        91921,
+        91498,
+        91429,
+        89509,
+        89203,
+        82973,
+        82012,
+        81998,
+        81996,
+        81733,
+        81605,
+        81578,
+        81571,
+        81554,
+        81478,
+        81477
+      ],
+      "partial_top_ids": []
+    },
+    {
+      "query_id": "H07",
+      "split": "holdout",
+      "capability": "object",
+      "query": "桌子上放着一杯咖啡",
+      "ok": true,
+      "error": "",
+      "degraded": false,
+      "degraded_reason": null,
+      "planner_invocation_count": 1,
+      "planner_cache_hit": false,
+      "evaluated": 98,
+      "candidate_count": 98,
+      "counts_exact": false,
+      "truncated": true,
+      "unbound_codes": [],
+      "unknown_conditions": {
+        "c1": 31,
+        "c2": 31
+      },
+      "latencies_ms": {
+        "planner": 8847,
+        "grounding": 0,
+        "execution": 2243,
+        "retrieval": 2170,
+        "scope_sql": 0,
+        "evidence": 73,
+        "evaluation": 2,
+        "ranking": 0,
+        "total": 11095,
+        "embedding": 172
+      },
+      "warnings": [],
+      "execution_plan": {
+        "required": [
+          "c1",
+          "c2"
+        ],
+        "strict_scope": [],
+        "not_pushed": {
+          "c1": "semantic conditions are retrieved, not pushed",
+          "c2": "semantic conditions are retrieved, not pushed"
+        },
+        "semantic": [
+          "c1",
+          "c2"
+        ],
+        "text": [],
+        "relation": [],
+        "entity": [],
+        "notes": []
+      },
+      "baseline_total": 1371,
+      "baseline_top_ids": [
+        72696,
+        89903,
+        84817,
+        73457,
+        75365,
+        77480,
+        77476,
+        73458,
+        84906,
+        71726
+      ],
+      "baseline_latency_ms": 8814,
+      "baseline_error": "",
+      "matched_count": 26,
+      "partial_count": 62,
+      "matched_top_ids": [
+        72680,
+        74281,
+        77560,
+        73457,
+        73420,
+        74415,
+        73429,
+        77486,
+        77918,
+        73426,
+        73416,
+        77477,
+        78162,
+        71372,
+        77523,
+        81811,
+        85212,
+        91773,
+        72866,
+        92540
+      ],
+      "partial_top_ids": [
+        83517,
+        73441,
+        77480,
+        77476,
+        71724,
+        71647,
+        73109,
+        71726,
+        73455,
+        73410,
+        79622,
+        74588,
+        73458,
+        82240,
+        74304,
+        73469,
+        74922,
+        96232,
+        76059,
+        92745
+      ]
+    },
+    {
+      "query_id": "H08",
+      "split": "holdout",
+      "capability": "scene",
+      "query": "楼下的便利店",
+      "ok": true,
+      "error": "",
+      "degraded": false,
+      "degraded_reason": null,
+      "planner_invocation_count": 1,
+      "planner_cache_hit": false,
+      "evaluated": 50,
+      "candidate_count": 50,
+      "counts_exact": false,
+      "truncated": true,
+      "unbound_codes": [],
+      "unknown_conditions": {},
+      "latencies_ms": {
+        "planner": 6117,
+        "grounding": 0,
+        "execution": 757,
+        "retrieval": 732,
+        "scope_sql": 0,
+        "evidence": 24,
+        "evaluation": 1,
+        "ranking": 0,
+        "total": 6876,
+        "embedding": 84
+      },
+      "warnings": [],
+      "execution_plan": {
+        "required": [
+          "c1"
+        ],
+        "strict_scope": [],
+        "not_pushed": {
+          "c1": "semantic conditions are retrieved, not pushed"
+        },
+        "semantic": [
+          "c1"
+        ],
+        "text": [],
+        "relation": [],
+        "entity": [],
+        "notes": []
+      },
+      "baseline_total": 190,
+      "baseline_top_ids": [
+        84777,
+        77474,
+        77475,
+        92862,
+        96834,
+        96224,
+        96203,
+        90213,
+        90782,
+        75507
+      ],
+      "baseline_latency_ms": 6819,
+      "baseline_error": "",
+      "matched_count": 50,
+      "partial_count": 0,
+      "matched_top_ids": [
+        90782,
+        77475,
+        77474,
+        75507,
+        76947,
+        93731,
+        93344,
+        72820,
+        72890,
+        88536,
+        83712,
+        85744,
+        97082,
+        83738,
+        95252,
+        72807,
+        98647,
+        93391,
+        97212,
+        72860
+      ],
+      "partial_top_ids": []
+    },
+    {
+      "query_id": "H09",
+      "split": "holdout",
+      "capability": "time",
+      "query": "2020年春天在成都",
+      "ok": true,
+      "error": "",
+      "degraded": true,
+      "degraded_reason": "planner_timeout",
+      "planner_invocation_count": 1,
+      "planner_cache_hit": false,
+      "evaluated": 50,
+      "candidate_count": 50,
+      "counts_exact": false,
+      "truncated": true,
+      "unbound_codes": [],
+      "unknown_conditions": {},
+      "latencies_ms": {
+        "planner": 10020,
+        "grounding": 0,
+        "execution": 1182,
+        "retrieval": 1151,
+        "scope_sql": 0,
+        "evidence": 31,
+        "evaluation": 1,
+        "ranking": 0,
+        "total": 11205,
+        "embedding": 69
+      },
+      "warnings": [
+        "query plan degraded: planner_timeout"
+      ],
+      "execution_plan": {
+        "required": [
+          "c1"
+        ],
+        "strict_scope": [],
+        "not_pushed": {
+          "c1": "semantic conditions are retrieved, not pushed"
+        },
+        "semantic": [
+          "c1"
+        ],
+        "text": [],
+        "relation": [],
+        "entity": [],
+        "notes": []
+      },
+      "baseline_total": 0,
+      "baseline_top_ids": [],
+      "baseline_latency_ms": 7234,
+      "baseline_error": "",
+      "matched_count": 11,
+      "partial_count": 0,
+      "matched_top_ids": [
+        77228,
+        77140,
+        77120,
+        77119,
+        77117,
+        77116,
+        77085,
+        77074,
+        77072,
+        77069,
+        83021
+      ],
+      "partial_top_ids": []
+    },
+    {
+      "query_id": "H10",
+      "split": "holdout",
+      "capability": "media",
+      "query": "结婚典礼的视频",
+      "ok": true,
+      "error": "",
+      "degraded": true,
+      "degraded_reason": "planner_timeout",
+      "planner_invocation_count": 2,
+      "planner_cache_hit": false,
+      "evaluated": 50,
+      "candidate_count": 50,
+      "counts_exact": false,
+      "truncated": true,
+      "unbound_codes": [],
+      "unknown_conditions": {},
+      "latencies_ms": {
+        "planner": 10018,
+        "grounding": 0,
+        "execution": 1091,
+        "retrieval": 1057,
+        "scope_sql": 0,
+        "evidence": 33,
+        "evaluation": 2,
+        "ranking": 0,
+        "total": 11113,
+        "embedding": 60
+      },
+      "warnings": [
+        "query plan degraded: planner_timeout"
+      ],
+      "execution_plan": {
+        "required": [
+          "c1"
+        ],
+        "strict_scope": [],
+        "not_pushed": {
+          "c1": "semantic conditions are retrieved, not pushed"
+        },
+        "semantic": [
+          "c1"
+        ],
+        "text": [],
+        "relation": [],
+        "entity": [],
+        "notes": []
+      },
+      "baseline_total": 165,
+      "baseline_top_ids": [
+        95759,
+        96922,
+        82461,
+        96927,
+        96911,
+        79738,
+        82014,
+        96893,
+        96925,
+        84836
+      ],
+      "baseline_latency_ms": 10610,
+      "baseline_error": "",
+      "matched_count": 32,
+      "partial_count": 0,
+      "matched_top_ids": [
+        95762,
+        95754,
+        95752,
+        95744,
+        95629,
+        95731,
+        95222,
+        95711,
+        95646,
+        95633,
+        95211,
+        95753,
+        95758,
+        95747,
+        95743,
+        95182,
+        95668,
+        95648,
+        95759,
+        95721
+      ],
+      "partial_top_ids": []
+    },
+    {
+      "query_id": "H11",
+      "split": "holdout",
+      "capability": "logic",
+      "query": "没有GPS的照片",
+      "ok": true,
+      "error": "",
+      "degraded": true,
+      "degraded_reason": "planner_timeout",
+      "planner_invocation_count": 1,
+      "planner_cache_hit": false,
+      "evaluated": 50,
+      "candidate_count": 50,
+      "counts_exact": false,
+      "truncated": true,
+      "unbound_codes": [],
+      "unknown_conditions": {},
+      "latencies_ms": {
+        "planner": 10018,
+        "grounding": 0,
+        "execution": 1293,
+        "retrieval": 1246,
+        "scope_sql": 0,
+        "evidence": 47,
+        "evaluation": 2,
+        "ranking": 0,
+        "total": 11316,
+        "embedding": 58
+      },
+      "warnings": [
+        "query plan degraded: planner_timeout"
+      ],
+      "execution_plan": {
+        "required": [
+          "c1"
+        ],
+        "strict_scope": [],
+        "not_pushed": {
+          "c1": "semantic conditions are retrieved, not pushed"
+        },
+        "semantic": [
+          "c1"
+        ],
+        "text": [],
+        "relation": [],
+        "entity": [],
+        "notes": []
+      },
+      "baseline_total": 5000,
+      "baseline_top_ids": [
+        75423,
+        75358,
+        75373,
+        75228,
+        75016,
+        75055,
+        74874,
+        74966,
+        74896,
+        74982
+      ],
+      "baseline_latency_ms": 3894,
+      "baseline_error": "",
+      "matched_count": 10,
+      "partial_count": 0,
+      "matched_top_ids": [
+        83753,
+        82924,
+        72428,
+        72776,
+        84111,
+        84157,
+        82140,
+        87284,
+        75848,
+        82146
+      ],
+      "partial_top_ids": []
+    },
+    {
+      "query_id": "H12",
+      "split": "holdout",
+      "capability": "object",
+      "query": "生日派对上的气球",
+      "ok": true,
+      "error": "",
+      "degraded": false,
+      "degraded_reason": null,
+      "planner_invocation_count": 1,
+      "planner_cache_hit": false,
+      "evaluated": 97,
+      "candidate_count": 97,
+      "counts_exact": false,
+      "truncated": true,
+      "unbound_codes": [],
+      "unknown_conditions": {
+        "c1": 27,
+        "c2": 34
+      },
+      "latencies_ms": {
+        "planner": 9531,
+        "grounding": 0,
+        "execution": 1959,
+        "retrieval": 1879,
+        "scope_sql": 0,
+        "evidence": 80,
+        "evaluation": 4,
+        "ranking": 0,
+        "total": 11498,
+        "embedding": 188
+      },
+      "warnings": [],
+      "execution_plan": {
+        "required": [
+          "c1",
+          "c2"
+        ],
+        "strict_scope": [],
+        "not_pushed": {
+          "c1": "semantic conditions are retrieved, not pushed",
+          "c2": "semantic conditions are retrieved, not pushed"
+        },
+        "semantic": [
+          "c1",
+          "c2"
+        ],
+        "text": [],
+        "relation": [],
+        "entity": [],
+        "notes": []
+      },
+      "baseline_total": 387,
+      "baseline_top_ids": [
+        92616,
+        71303,
+        82435,
+        94399,
+        92484,
+        92613,
+        92451,
+        92369,
+        72339,
+        82438
+      ],
+      "baseline_latency_ms": 8433,
+      "baseline_error": "",
+      "matched_count": 36,
+      "partial_count": 61,
+      "matched_top_ids": [
+        94082,
+        94055,
+        86515,
+        86511,
+        86498,
+        86491,
+        76899,
+        75618,
+        72312,
+        71228,
+        72352,
+        94995,
+        94399,
+        94085,
+        94036,
+        82433,
+        82428,
+        82426,
+        72339,
+        71303
+      ],
+      "partial_top_ids": [
+        92439,
+        98225,
+        92612,
+        72604,
+        85358,
+        72366,
+        86230,
+        86200,
+        98971,
+        86235,
+        74977,
+        74948,
+        86179,
+        92484,
+        92451,
+        92557,
+        92529,
+        92611,
+        98230,
+        92613
+      ]
+    },
+    {
+      "query_id": "H13",
+      "split": "holdout",
+      "capability": "composition",
+      "query": "从楼顶俯瞰城市",
+      "ok": true,
+      "error": "",
+      "degraded": false,
+      "degraded_reason": null,
+      "planner_invocation_count": 1,
+      "planner_cache_hit": false,
+      "evaluated": 91,
+      "candidate_count": 91,
+      "counts_exact": false,
+      "truncated": true,
+      "unbound_codes": [],
+      "unknown_conditions": {},
+      "latencies_ms": {
+        "planner": 9057,
+        "grounding": 0,
+        "execution": 1301,
+        "retrieval": 1243,
+        "scope_sql": 0,
+        "evidence": 57,
+        "evaluation": 2,
+        "ranking": 0,
+        "total": 10366,
+        "embedding": 172
+      },
+      "warnings": [],
+      "execution_plan": {
+        "required": [
+          "c1",
+          "c2"
+        ],
+        "strict_scope": [],
+        "not_pushed": {
+          "c1": "semantic conditions are retrieved, not pushed",
+          "c2": "semantic conditions are retrieved, not pushed"
+        },
+        "semantic": [
+          "c1",
+          "c2"
+        ],
+        "text": [],
+        "relation": [],
+        "entity": [],
+        "notes": []
+      },
+      "baseline_total": 0,
+      "baseline_top_ids": [],
+      "baseline_latency_ms": 9090,
+      "baseline_error": "",
+      "matched_count": 91,
+      "partial_count": 0,
+      "matched_top_ids": [
+        79214,
+        78841,
+        76963,
+        78957,
+        78850,
+        77191,
+        78833,
+        78826,
+        77205,
+        76971,
+        78490,
+        72581,
+        78968,
+        78960,
+        78832,
+        77189,
+        76943,
+        78489,
+        76934,
+        77206
+      ],
+      "partial_top_ids": []
+    },
+    {
+      "query_id": "H14",
+      "split": "holdout",
+      "capability": "activity",
+      "query": "河边钓鱼的老人",
+      "ok": true,
+      "error": "",
+      "degraded": true,
+      "degraded_reason": "planner_timeout",
+      "planner_invocation_count": 1,
+      "planner_cache_hit": false,
+      "evaluated": 50,
+      "candidate_count": 50,
+      "counts_exact": false,
+      "truncated": true,
+      "unbound_codes": [],
+      "unknown_conditions": {},
+      "latencies_ms": {
+        "planner": 10012,
+        "grounding": 0,
+        "execution": 1302,
+        "retrieval": 1269,
+        "scope_sql": 0,
+        "evidence": 33,
+        "evaluation": 1,
+        "ranking": 0,
+        "total": 11318,
+        "embedding": 58
+      },
+      "warnings": [
+        "query plan degraded: planner_timeout"
+      ],
+      "execution_plan": {
+        "required": [
+          "c1"
+        ],
+        "strict_scope": [],
+        "not_pushed": {
+          "c1": "semantic conditions are retrieved, not pushed"
+        },
+        "semantic": [
+          "c1"
+        ],
+        "text": [],
+        "relation": [],
+        "entity": [],
+        "notes": []
+      },
+      "baseline_total": 98,
+      "baseline_top_ids": [
+        81788,
+        81678,
+        81526,
+        95166,
+        84783,
+        73238,
+        84807,
+        71205,
+        81523,
+        71254
+      ],
+      "baseline_latency_ms": 8840,
+      "baseline_error": "",
+      "matched_count": 44,
+      "partial_count": 0,
+      "matched_top_ids": [
+        97959,
+        97956,
+        97954,
+        97953,
+        97950,
+        97947,
+        97946,
+        97944,
+        97136,
+        95581,
+        85901,
+        85848,
+        85759,
+        82974,
+        82264,
+        82127,
+        82083,
+        81884,
+        81883,
+        81881
+      ],
+      "partial_top_ids": []
+    },
+    {
+      "query_id": "H15",
+      "split": "holdout",
+      "capability": "activity",
+      "query": "孩子们在操场上跑步",
+      "ok": true,
+      "error": "",
+      "degraded": true,
+      "degraded_reason": "planner_timeout",
+      "planner_invocation_count": 1,
+      "planner_cache_hit": false,
+      "evaluated": 50,
+      "candidate_count": 50,
+      "counts_exact": false,
+      "truncated": true,
+      "unbound_codes": [],
+      "unknown_conditions": {},
+      "latencies_ms": {
+        "planner": 10015,
+        "grounding": 0,
+        "execution": 1059,
+        "retrieval": 1016,
+        "scope_sql": 0,
+        "evidence": 42,
+        "evaluation": 1,
+        "ranking": 0,
+        "total": 11077,
+        "embedding": 59
+      },
+      "warnings": [
+        "query plan degraded: planner_timeout"
+      ],
+      "execution_plan": {
+        "required": [
+          "c1"
+        ],
+        "strict_scope": [],
+        "not_pushed": {
+          "c1": "semantic conditions are retrieved, not pushed"
+        },
+        "semantic": [
+          "c1"
+        ],
+        "text": [],
+        "relation": [],
+        "entity": [],
+        "notes": []
+      },
+      "baseline_total": 223,
+      "baseline_top_ids": [
+        84813,
+        84806,
+        96877,
+        75850,
+        72275,
+        78735,
+        72226,
+        93605,
+        93374,
+        75831
+      ],
+      "baseline_latency_ms": 9347,
+      "baseline_error": "",
+      "matched_count": 30,
+      "partial_count": 0,
+      "matched_top_ids": [
+        72509,
+        75831,
+        72358,
+        83869,
+        93264,
+        79062,
+        93590,
+        93609,
+        93237,
+        86349,
+        93581,
+        93389,
+        93626,
+        76858,
+        96740,
+        79286,
+        94449,
+        93554,
+        93526,
+        78559
+      ],
+      "partial_top_ids": []
+    },
+    {
+      "query_id": "H16",
+      "split": "holdout",
+      "capability": "scene",
+      "query": "傍晚的天桥",
+      "ok": true,
+      "error": "",
+      "degraded": false,
+      "degraded_reason": null,
+      "planner_invocation_count": 1,
+      "planner_cache_hit": false,
+      "evaluated": 92,
+      "candidate_count": 92,
+      "counts_exact": false,
+      "truncated": true,
+      "unbound_codes": [],
+      "unknown_conditions": {
+        "c1": 41,
+        "c2": 13
+      },
+      "latencies_ms": {
+        "planner": 9472,
+        "grounding": 0,
+        "execution": 2468,
+        "retrieval": 2402,
+        "scope_sql": 0,
+        "evidence": 66,
+        "evaluation": 3,
+        "ranking": 0,
+        "total": 11947,
+        "embedding": 201
+      },
+      "warnings": [],
+      "execution_plan": {
+        "required": [
+          "c1",
+          "c2"
+        ],
+        "strict_scope": [],
+        "not_pushed": {
+          "c1": "semantic conditions are retrieved, not pushed",
+          "c2": "semantic conditions are retrieved, not pushed"
+        },
+        "semantic": [
+          "c1",
+          "c2"
+        ],
+        "text": [],
+        "relation": [],
+        "entity": [],
+        "notes": []
+      },
+      "baseline_total": 29,
+      "baseline_top_ids": [
+        91386,
+        75680,
+        84763,
+        84776,
+        92227,
+        92219,
+        90056,
+        75622,
+        75690,
+        75463
+      ],
+      "baseline_latency_ms": 7767,
+      "baseline_error": "",
+      "matched_count": 37,
+      "partial_count": 54,
+      "matched_top_ids": [
+        84763,
+        73626,
+        90056,
+        75622,
+        98581,
+        84776,
+        75680,
+        75690,
+        92216,
+        92227,
+        92219,
+        75715,
+        91386,
+        92230,
+        92228,
+        91430,
+        75463,
+        75653,
+        92229,
+        75673
+      ],
+      "partial_top_ids": [
+        86938,
+        76916,
+        86933,
+        77033,
+        81191,
+        82206,
+        83104,
+        78879,
+        96955,
+        78931,
+        90892,
+        80796,
+        90751,
+        90893,
+        89237,
+        76976,
+        78484,
+        84462,
+        97458,
+        79217
+      ]
+    },
+    {
+      "query_id": "H17",
+      "split": "holdout",
+      "capability": "object",
+      "query": "农田里的拖拉机",
+      "ok": true,
+      "error": "",
+      "degraded": false,
+      "degraded_reason": null,
+      "planner_invocation_count": 1,
+      "planner_cache_hit": false,
+      "evaluated": 96,
+      "candidate_count": 96,
+      "counts_exact": false,
+      "truncated": true,
+      "unbound_codes": [],
+      "unknown_conditions": {
+        "c2": 74,
+        "c1": 2
+      },
+      "latencies_ms": {
+        "planner": 9458,
+        "grounding": 0,
+        "execution": 1879,
+        "retrieval": 1798,
+        "scope_sql": 0,
+        "evidence": 81,
+        "evaluation": 4,
+        "ranking": 0,
+        "total": 11346,
+        "embedding": 182
+      },
+      "warnings": [],
+      "execution_plan": {
+        "required": [
+          "c1",
+          "c2"
+        ],
+        "strict_scope": [],
+        "not_pushed": {
+          "c1": "semantic conditions are retrieved, not pushed",
+          "c2": "semantic conditions are retrieved, not pushed"
+        },
+        "semantic": [
+          "c1",
+          "c2"
+        ],
+        "text": [],
+        "relation": [],
+        "entity": [],
+        "notes": []
+      },
+      "baseline_total": 127,
+      "baseline_top_ids": [
+        84795,
+        96913,
+        96922,
+        84806,
+        96925,
+        80507,
+        81523,
+        80412,
+        82970,
+        84878
+      ],
+      "baseline_latency_ms": 8359,
+      "baseline_error": "",
+      "matched_count": 16,
+      "partial_count": 76,
+      "matched_top_ids": [
+        82923,
+        86941,
+        98019,
+        98022,
+        98023,
+        76350,
+        83489,
+        83475,
+        83487,
+        76999,
+        76101,
+        83865,
+        78719,
+        76977,
+        92260,
+        76983
+      ],
+      "partial_top_ids": [
+        79333,
+        79327,
+        79309,
+        80888,
+        98039,
+        79310,
+        78668,
+        78673,
+        79306,
+        79485,
+        78670,
+        79812,
+        78984,
+        78959,
+        79772,
+        79308,
+        79286,
+        76981,
+        78669,
+        98185
+      ]
+    },
+    {
+      "query_id": "H18",
+      "split": "holdout",
+      "capability": "activity",
+      "query": "火车站台上等车的人",
+      "ok": true,
+      "error": "",
+      "degraded": true,
+      "degraded_reason": "planner_timeout",
+      "planner_invocation_count": 1,
+      "planner_cache_hit": false,
+      "evaluated": 50,
+      "candidate_count": 50,
+      "counts_exact": false,
+      "truncated": true,
+      "unbound_codes": [],
+      "unknown_conditions": {},
+      "latencies_ms": {
+        "planner": 10017,
+        "grounding": 0,
+        "execution": 1569,
+        "retrieval": 1484,
+        "scope_sql": 0,
+        "evidence": 84,
+        "evaluation": 1,
+        "ranking": 0,
+        "total": 11589,
+        "embedding": 55
+      },
+      "warnings": [
+        "query plan degraded: planner_timeout"
+      ],
+      "execution_plan": {
+        "required": [
+          "c1"
+        ],
+        "strict_scope": [],
+        "not_pushed": {
+          "c1": "semantic conditions are retrieved, not pushed"
+        },
+        "semantic": [
+          "c1"
+        ],
+        "text": [],
+        "relation": [],
+        "entity": [],
+        "notes": []
+      },
+      "baseline_total": 163,
+      "baseline_top_ids": [
+        96197,
+        84841,
+        92618,
+        84806,
+        96922,
+        96905,
+        82970,
+        96882,
+        85484,
+        84787
+      ],
+      "baseline_latency_ms": 8462,
+      "baseline_error": "",
+      "matched_count": 14,
+      "partial_count": 0,
+      "matched_top_ids": [
+        82958,
+        82513,
+        82505,
+        79834,
+        79832,
+        76585,
+        75413,
+        74919,
+        74862,
+        91724,
+        96197,
+        75697,
+        81305,
+        83903
+      ],
+      "partial_top_ids": []
+    },
+    {
+      "query_id": "H19",
+      "split": "holdout",
+      "capability": "object",
+      "query": "带文字的路牌",
+      "ok": true,
+      "error": "",
+      "degraded": false,
+      "degraded_reason": null,
+      "planner_invocation_count": 1,
+      "planner_cache_hit": false,
+      "evaluated": 85,
+      "candidate_count": 85,
+      "counts_exact": false,
+      "truncated": true,
+      "unbound_codes": [],
+      "unknown_conditions": {
+        "c1": 1
+      },
+      "latencies_ms": {
+        "planner": 9379,
+        "grounding": 0,
+        "execution": 1128,
+        "retrieval": 1068,
+        "scope_sql": 0,
+        "evidence": 60,
+        "evaluation": 2,
+        "ranking": 0,
+        "total": 10514,
+        "embedding": 164
+      },
+      "warnings": [],
+      "execution_plan": {
+        "required": [
+          "c1",
+          "c2"
+        ],
+        "strict_scope": [],
+        "not_pushed": {
+          "c1": "semantic conditions are retrieved, not pushed",
+          "c2": "semantic conditions are retrieved, not pushed"
+        },
+        "semantic": [
+          "c1",
+          "c2"
+        ],
+        "text": [],
+        "relation": [],
+        "entity": [],
+        "notes": []
+      },
+      "baseline_total": 0,
+      "baseline_top_ids": [],
+      "baseline_latency_ms": 7421,
+      "baseline_error": "",
+      "matched_count": 84,
+      "partial_count": 1,
+      "matched_top_ids": [
+        80279,
+        80275,
+        72101,
+        74647,
+        72132,
+        92299,
+        91431,
+        72112,
+        72216,
+        92296,
+        76338,
+        72233,
+        72109,
+        91051,
+        94021,
+        95401,
+        72091,
+        92977,
+        93490,
+        87774
+      ],
+      "partial_top_ids": [
+        75966
+      ]
+    },
+    {
+      "query_id": "H20",
+      "split": "holdout",
+      "capability": "scene",
+      "query": "客厅里的绿植",
+      "ok": true,
+      "error": "",
+      "degraded": false,
+      "degraded_reason": null,
+      "planner_invocation_count": 1,
+      "planner_cache_hit": false,
+      "evaluated": 100,
+      "candidate_count": 100,
+      "counts_exact": false,
+      "truncated": true,
+      "unbound_codes": [],
+      "unknown_conditions": {
+        "c2": 47,
+        "c1": 24
+      },
+      "latencies_ms": {
+        "planner": 8965,
+        "grounding": 0,
+        "execution": 1574,
+        "retrieval": 1479,
+        "scope_sql": 0,
+        "evidence": 95,
+        "evaluation": 5,
+        "ranking": 0,
+        "total": 10548,
+        "embedding": 162
+      },
+      "warnings": [],
+      "execution_plan": {
+        "required": [
+          "c1",
+          "c2"
+        ],
+        "strict_scope": [],
+        "not_pushed": {
+          "c1": "semantic conditions are retrieved, not pushed",
+          "c2": "semantic conditions are retrieved, not pushed"
+        },
+        "semantic": [
+          "c1",
+          "c2"
+        ],
+        "text": [],
+        "relation": [],
+        "entity": [],
+        "notes": []
+      },
+      "baseline_total": 149,
+      "baseline_top_ids": [
+        71221,
+        80507,
+        79462,
+        89903,
+        82461,
+        96916,
+        96927,
+        78635,
+        96910,
+        96919
+      ],
+      "baseline_latency_ms": 8057,
+      "baseline_error": "",
+      "matched_count": 29,
+      "partial_count": 71,
+      "matched_top_ids": [
+        74392,
+        74049,
+        72380,
+        96266,
+        77571,
+        74718,
+        98658,
+        87630,
+        85024,
+        96185,
+        86759,
+        71284,
+        84745,
+        98068,
+        96131,
+        96265,
+        87274,
+        84957,
+        88867,
+        88229
+      ],
+      "partial_top_ids": [
+        79553,
+        79428,
+        94919,
+        80230,
+        82167,
+        80231,
+        98207,
+        94733,
+        81117,
+        79416,
+        95036,
+        95035,
+        95034,
+        95033,
+        95032,
+        74391,
+        85152,
+        72527,
+        85217,
+        97783
+      ]
+    },
+    {
+      "query_id": "H21",
+      "split": "holdout",
+      "capability": "logic",
+      "query": "妈妈或者阿姨的照片",
+      "ok": true,
+      "error": "",
+      "degraded": true,
+      "degraded_reason": "planner_timeout",
+      "planner_invocation_count": 1,
+      "planner_cache_hit": false,
+      "evaluated": 50,
+      "candidate_count": 50,
+      "counts_exact": false,
+      "truncated": true,
+      "unbound_codes": [],
+      "unknown_conditions": {},
+      "latencies_ms": {
+        "planner": 10015,
+        "grounding": 0,
+        "execution": 1413,
+        "retrieval": 1366,
+        "scope_sql": 0,
+        "evidence": 47,
+        "evaluation": 2,
+        "ranking": 0,
+        "total": 11432,
+        "embedding": 57
+      },
+      "warnings": [
+        "query plan degraded: planner_timeout"
+      ],
+      "execution_plan": {
+        "required": [
+          "c1"
+        ],
+        "strict_scope": [],
+        "not_pushed": {
+          "c1": "semantic conditions are retrieved, not pushed"
+        },
+        "semantic": [
+          "c1"
+        ],
+        "text": [],
+        "relation": [],
+        "entity": [],
+        "notes": []
+      },
+      "baseline_total": 3,
+      "baseline_top_ids": [
+        93323,
+        73223,
+        73688
+      ],
+      "baseline_latency_ms": 7048,
+      "baseline_error": "",
+      "matched_count": 17,
+      "partial_count": 0,
+      "matched_top_ids": [
+        86097,
+        91485,
+        73261,
+        73242,
+        73880,
+        73883,
+        73885,
+        73678,
+        73869,
+        73302,
+        73107,
+        73871,
+        73327,
+        73876,
+        73249,
+        73886,
+        90934
+      ],
+      "partial_top_ids": []
+    },
+    {
+      "query_id": "H22",
+      "split": "holdout",
+      "capability": "logic",
+      "query": "不是在室内拍的",
+      "ok": true,
+      "error": "",
+      "degraded": false,
+      "degraded_reason": null,
+      "planner_invocation_count": 1,
+      "planner_cache_hit": false,
+      "evaluated": 50,
+      "candidate_count": 50,
+      "counts_exact": false,
+      "truncated": true,
+      "unbound_codes": [],
+      "unknown_conditions": {},
+      "latencies_ms": {
+        "planner": 7201,
+        "grounding": 0,
+        "execution": 855,
+        "retrieval": 815,
+        "scope_sql": 0,
+        "evidence": 40,
+        "evaluation": 1,
+        "ranking": 0,
+        "total": 8059,
+        "embedding": 85
+      },
+      "warnings": [],
+      "execution_plan": {
+        "required": [
+          "c1"
+        ],
+        "strict_scope": [],
+        "not_pushed": {
+          "c1": "condition is negated: not pushable as a positive filter"
+        },
+        "semantic": [
+          "c1"
+        ],
+        "text": [],
+        "relation": [],
+        "entity": [],
+        "notes": []
+      },
+      "baseline_total": 0,
+      "baseline_top_ids": [],
+      "baseline_latency_ms": 6466,
+      "baseline_error": "",
+      "matched_count": 0,
+      "partial_count": 0,
+      "matched_top_ids": [],
+      "partial_top_ids": []
+    },
+    {
+      "query_id": "H23",
+      "split": "holdout",
+      "capability": "logic",
+      "query": "2022年冬天或者2023年冬天",
+      "ok": true,
+      "error": "",
+      "degraded": true,
+      "degraded_reason": "planner_timeout",
+      "planner_invocation_count": 1,
+      "planner_cache_hit": false,
+      "evaluated": 50,
+      "candidate_count": 50,
+      "counts_exact": false,
+      "truncated": true,
+      "unbound_codes": [],
+      "unknown_conditions": {},
+      "latencies_ms": {
+        "planner": 10016,
+        "grounding": 0,
+        "execution": 1268,
+        "retrieval": 1193,
+        "scope_sql": 0,
+        "evidence": 74,
+        "evaluation": 1,
+        "ranking": 0,
+        "total": 11287,
+        "embedding": 68
+      },
+      "warnings": [
+        "query plan degraded: planner_timeout"
+      ],
+      "execution_plan": {
+        "required": [
+          "c1"
+        ],
+        "strict_scope": [],
+        "not_pushed": {
+          "c1": "semantic conditions are retrieved, not pushed"
+        },
+        "semantic": [
+          "c1"
+        ],
+        "text": [],
+        "relation": [],
+        "entity": [],
+        "notes": []
+      },
+      "baseline_total": 9,
+      "baseline_top_ids": [
+        75168,
+        75195,
+        75000,
+        75070,
+        75071,
+        75064,
+        75065,
+        75365,
+        74911
+      ],
+      "baseline_latency_ms": 6665,
+      "baseline_error": "",
+      "matched_count": 32,
+      "partial_count": 0,
+      "matched_top_ids": [
+        75064,
+        75282,
+        75062,
+        75000,
+        75067,
+        75247,
+        75005,
+        75027,
+        75036,
+        75038,
+        75044,
+        75183,
+        75071,
+        75195,
+        75100,
+        75058,
+        75168,
+        75118,
+        75181,
+        75043
+      ],
+      "partial_top_ids": []
+    },
+    {
+      "query_id": "H24",
+      "split": "holdout",
+      "capability": "object",
+      "query": "雪地里的汽车",
+      "ok": true,
+      "error": "",
+      "degraded": false,
+      "degraded_reason": null,
+      "planner_invocation_count": 1,
+      "planner_cache_hit": false,
+      "evaluated": 98,
+      "candidate_count": 98,
+      "counts_exact": false,
+      "truncated": true,
+      "unbound_codes": [],
+      "unknown_conditions": {
+        "c2": 23,
+        "c1": 21
+      },
+      "latencies_ms": {
+        "planner": 9379,
+        "grounding": 0,
+        "execution": 1328,
+        "retrieval": 1261,
+        "scope_sql": 0,
+        "evidence": 66,
+        "evaluation": 4,
+        "ranking": 0,
+        "total": 10715,
+        "embedding": 177
+      },
+      "warnings": [],
+      "execution_plan": {
+        "required": [
+          "c1",
+          "c2"
+        ],
+        "strict_scope": [],
+        "not_pushed": {
+          "c1": "semantic conditions are retrieved, not pushed",
+          "c2": "semantic conditions are retrieved, not pushed"
+        },
+        "semantic": [
+          "c1",
+          "c2"
+        ],
+        "text": [],
+        "relation": [],
+        "entity": [],
+        "notes": []
+      },
+      "baseline_total": 115,
+      "baseline_top_ids": [
+        82970,
+        96925,
+        96882,
+        80612,
+        96967,
+        80412,
+        84806,
+        96975,
+        96933,
+        96973
+      ],
+      "baseline_latency_ms": 7853,
+      "baseline_error": "",
+      "matched_count": 54,
+      "partial_count": 44,
+      "matched_top_ids": [
+        98496,
+        98484,
+        98456,
+        74796,
+        76993,
+        75247,
+        75275,
+        75178,
+        74970,
+        75034,
+        74991,
+        75007,
+        77109,
+        79772,
+        79217,
+        75068,
+        75410,
+        98449,
+        76098,
+        75167
+      ],
+      "partial_top_ids": [
+        72126,
+        74997,
+        81780,
+        76983,
+        86942,
+        92860,
+        98455,
+        77225,
+        85849,
+        75060,
+        72089,
+        75020,
+        92875,
+        75012,
+        72104,
+        92933,
+        79783,
+        75021,
+        92901,
+        92902
+      ]
+    },
+    {
+      "query_id": "H25",
+      "split": "holdout",
+      "capability": "exif",
+      "query": "用华为手机拍的照片",
+      "ok": false,
+      "error": "AttributeError: 'str' object has no attribute 'ilike'",
+      "degraded": false,
+      "degraded_reason": null,
+      "planner_invocation_count": 0,
+      "planner_cache_hit": false,
+      "evaluated": 0,
+      "candidate_count": 0,
+      "counts_exact": null,
+      "truncated": null,
+      "unbound_codes": [],
+      "unknown_conditions": {},
+      "latencies_ms": {
+        "embedding": 0
+      },
+      "warnings": [],
+      "execution_plan": {},
+      "baseline_total": null,
+      "baseline_top_ids": [],
+      "baseline_latency_ms": null,
+      "baseline_error": "",
+      "matched_count": 0,
+      "partial_count": 0,
+      "matched_top_ids": [],
+      "partial_top_ids": []
+    },
+    {
+      "query_id": "H26",
+      "split": "holdout",
+      "capability": "object",
+      "query": "闪光灯下的小狗",
+      "ok": true,
+      "error": "",
+      "degraded": false,
+      "degraded_reason": null,
+      "planner_invocation_count": 1,
+      "planner_cache_hit": false,
+      "evaluated": 100,
+      "candidate_count": 100,
+      "counts_exact": false,
+      "truncated": true,
+      "unbound_codes": [],
+      "unknown_conditions": {
+        "c2": 50,
+        "c1": 38
+      },
+      "latencies_ms": {
+        "planner": 9134,
+        "grounding": 0,
+        "execution": 1828,
+        "retrieval": 1748,
+        "scope_sql": 0,
+        "evidence": 79,
+        "evaluation": 3,
+        "ranking": 0,
+        "total": 10969,
+        "embedding": 183
+      },
+      "warnings": [],
+      "execution_plan": {
+        "required": [
+          "c1",
+          "c2"
+        ],
+        "strict_scope": [],
+        "not_pushed": {
+          "c1": "semantic conditions are retrieved, not pushed",
+          "c2": "semantic conditions are retrieved, not pushed"
+        },
+        "semantic": [
+          "c1",
+          "c2"
+        ],
+        "text": [],
+        "relation": [],
+        "entity": [],
+        "notes": []
+      },
+      "baseline_total": 237,
+      "baseline_top_ids": [
+        75854,
+        87211,
+        81119,
+        90955,
+        74808,
+        87473,
+        93575,
+        91885,
+        91543,
+        91883
+      ],
+      "baseline_latency_ms": 8657,
+      "baseline_error": "",
+      "matched_count": 12,
+      "partial_count": 88,
+      "matched_top_ids": [
+        81119,
+        81126,
+        81121,
+        81123,
+        90955,
+        93257,
+        77086,
+        77091,
+        81143,
+        81129,
+        93217,
+        88588
+      ],
+      "partial_top_ids": [
+        74774,
+        87211,
+        74803,
+        74675,
+        81124,
+        87473,
+        90855,
+        90735,
+        77134,
+        77133,
+        77079,
+        77087,
+        77121,
+        81152,
+        95873,
+        87303,
+        96337,
+        95907,
+        96360,
+        95932
+      ]
+    },
+    {
+      "query_id": "H27",
+      "split": "holdout",
+      "capability": "scene",
+      "query": "桥上的日落",
+      "ok": true,
+      "error": "",
+      "degraded": true,
+      "degraded_reason": "planner_timeout",
+      "planner_invocation_count": 1,
+      "planner_cache_hit": false,
+      "evaluated": 50,
+      "candidate_count": 50,
+      "counts_exact": false,
+      "truncated": true,
+      "unbound_codes": [],
+      "unknown_conditions": {},
+      "latencies_ms": {
+        "planner": 10012,
+        "grounding": 0,
+        "execution": 1190,
+        "retrieval": 1155,
+        "scope_sql": 0,
+        "evidence": 34,
+        "evaluation": 2,
+        "ranking": 0,
+        "total": 11206,
+        "embedding": 249
+      },
+      "warnings": [
+        "query plan degraded: planner_timeout"
+      ],
+      "execution_plan": {
+        "required": [
+          "c1"
+        ],
+        "strict_scope": [],
+        "not_pushed": {
+          "c1": "semantic conditions are retrieved, not pushed"
+        },
+        "semantic": [
+          "c1"
+        ],
+        "text": [],
+        "relation": [],
+        "entity": [],
+        "notes": []
+      },
+      "baseline_total": 987,
+      "baseline_top_ids": [
+        81678,
+        81523,
+        73881,
+        96922,
+        79408,
+        84806,
+        84807,
+        78527,
+        78249,
+        78241
+      ],
+      "baseline_latency_ms": 12591,
+      "baseline_error": "",
+      "matched_count": 49,
+      "partial_count": 0,
+      "matched_top_ids": [
+        98063,
+        97034,
+        97032,
+        95103,
+        94837,
+        94569,
+        84107,
+        84089,
+        83899,
+        83868,
+        83816,
+        83788,
+        83787,
+        83765,
+        79228,
+        79222,
+        79217,
+        78245,
+        78242,
+        78240
+      ],
+      "partial_top_ids": []
+    },
+    {
+      "query_id": "H28",
+      "split": "holdout",
+      "capability": "object",
+      "query": "一碗热腾腾的拉面",
+      "ok": true,
+      "error": "",
+      "degraded": false,
+      "degraded_reason": null,
+      "planner_invocation_count": 1,
+      "planner_cache_hit": false,
+      "evaluated": 50,
+      "candidate_count": 50,
+      "counts_exact": false,
+      "truncated": true,
+      "unbound_codes": [],
+      "unknown_conditions": {},
+      "latencies_ms": {
+        "planner": 7493,
+        "grounding": 0,
+        "execution": 937,
+        "retrieval": 884,
+        "scope_sql": 0,
+        "evidence": 53,
+        "evaluation": 2,
+        "ranking": 0,
+        "total": 8433,
+        "embedding": 101
+      },
+      "warnings": [],
+      "execution_plan": {
+        "required": [
+          "c1"
+        ],
+        "strict_scope": [],
+        "not_pushed": {
+          "c1": "semantic conditions are retrieved, not pushed"
+        },
+        "semantic": [
+          "c1"
+        ],
+        "text": [],
+        "relation": [],
+        "entity": [],
+        "notes": []
+      },
+      "baseline_total": 74,
+      "baseline_top_ids": [
+        96381,
+        96875,
+        90573,
+        95215,
+        76055,
+        84801,
+        72696,
+        96946,
+        87895,
+        96956
+      ],
+      "baseline_latency_ms": 8402,
+      "baseline_error": "",
+      "matched_count": 13,
+      "partial_count": 0,
+      "matched_top_ids": [
+        86538,
+        90447,
+        89046,
+        88778,
+        81815,
+        76064,
+        86715,
+        97296,
+        97041,
+        96465,
+        75467,
+        96952,
+        88750
+      ],
+      "partial_top_ids": []
+    },
+    {
+      "query_id": "H29",
+      "split": "holdout",
+      "capability": "activity",
+      "query": "一起去划船",
+      "ok": true,
+      "error": "",
+      "degraded": false,
+      "degraded_reason": null,
+      "planner_invocation_count": 1,
+      "planner_cache_hit": false,
+      "evaluated": 98,
+      "candidate_count": 98,
+      "counts_exact": false,
+      "truncated": true,
+      "unbound_codes": [],
+      "unknown_conditions": {
+        "c2": 13,
+        "c1": 40
+      },
+      "latencies_ms": {
+        "planner": 8938,
+        "grounding": 0,
+        "execution": 1535,
+        "retrieval": 1469,
+        "scope_sql": 0,
+        "evidence": 66,
+        "evaluation": 3,
+        "ranking": 0,
+        "total": 10481,
+        "embedding": 166
+      },
+      "warnings": [],
+      "execution_plan": {
+        "required": [
+          "c1",
+          "c2"
+        ],
+        "strict_scope": [],
+        "not_pushed": {
+          "c1": "semantic conditions are retrieved, not pushed",
+          "c2": "semantic conditions are retrieved, not pushed"
+        },
+        "semantic": [
+          "c1",
+          "c2"
+        ],
+        "text": [],
+        "relation": [],
+        "entity": [],
+        "notes": []
+      },
+      "baseline_total": 114,
+      "baseline_top_ids": [
+        71224,
+        95166,
+        71212,
+        71209,
+        71215,
+        79738,
+        71211,
+        71237,
+        71202,
+        71219
+      ],
+      "baseline_latency_ms": 7038,
+      "baseline_error": "",
+      "matched_count": 45,
+      "partial_count": 53,
+      "matched_top_ids": [
+        82042,
+        82046,
+        82113,
+        82038,
+        82035,
+        78646,
+        82108,
+        95247,
+        81850,
+        81846,
+        78574,
+        81872,
+        78649,
+        78639,
+        81797,
+        79722,
+        83871,
+        81867,
+        79727,
+        84064
+      ],
+      "partial_top_ids": [
+        81509,
+        82088,
+        82169,
+        81794,
+        81841,
+        80684,
+        81795,
+        80715,
+        75919,
+        81503,
+        79612,
+        80701,
+        81422,
+        80067,
+        79879,
+        82485,
+        82128,
+        81845,
+        81849,
+        79005
+      ]
+    },
+    {
+      "query_id": "H30",
+      "split": "holdout",
+      "capability": "preference",
+      "query": "上个月在餐厅吃饭的照片，最好有菜品特写",
+      "ok": true,
+      "error": "",
+      "degraded": true,
+      "degraded_reason": "planner_timeout",
+      "planner_invocation_count": 1,
+      "planner_cache_hit": false,
+      "evaluated": 50,
+      "candidate_count": 50,
+      "counts_exact": false,
+      "truncated": true,
+      "unbound_codes": [],
+      "unknown_conditions": {},
+      "latencies_ms": {
+        "planner": 10012,
+        "grounding": 0,
+        "execution": 799,
+        "retrieval": 762,
+        "scope_sql": 0,
+        "evidence": 37,
+        "evaluation": 1,
+        "ranking": 0,
+        "total": 10813,
+        "embedding": 67
+      },
+      "warnings": [
+        "query plan degraded: planner_timeout"
+      ],
+      "execution_plan": {
+        "required": [
+          "c1"
+        ],
+        "strict_scope": [],
+        "not_pushed": {
+          "c1": "semantic conditions are retrieved, not pushed"
+        },
+        "semantic": [
+          "c1"
+        ],
+        "text": [],
+        "relation": [],
+        "entity": [],
+        "notes": []
+      },
+      "baseline_total": 0,
+      "baseline_top_ids": [],
+      "baseline_latency_ms": 11201,
+      "baseline_error": "",
+      "matched_count": 48,
+      "partial_count": 0,
+      "matched_top_ids": [
+        98909,
+        97161,
+        97135,
+        96953,
+        96952,
+        96949,
+        96741,
+        94971,
+        94520,
+        94420,
+        93773,
+        93728,
+        93380,
+        93213,
+        91341,
+        91304,
+        91265,
+        90913,
+        90831,
+        87733
+      ],
+      "partial_top_ids": []
+    },
+    {
+      "query_id": "H31",
+      "split": "holdout",
+      "capability": "scene",
+      "query": "河边长椅上坐着一位老人",
+      "ok": true,
+      "error": "",
+      "degraded": true,
+      "degraded_reason": "planner_timeout",
+      "planner_invocation_count": 1,
+      "planner_cache_hit": false,
+      "evaluated": 50,
+      "candidate_count": 50,
+      "counts_exact": false,
+      "truncated": true,
+      "unbound_codes": [],
+      "unknown_conditions": {},
+      "latencies_ms": {
+        "planner": 10016,
+        "grounding": 0,
+        "execution": 1206,
+        "retrieval": 1163,
+        "scope_sql": 0,
+        "evidence": 42,
+        "evaluation": 1,
+        "ranking": 0,
+        "total": 11226,
+        "embedding": 66
+      },
+      "warnings": [
+        "query plan degraded: planner_timeout"
+      ],
+      "execution_plan": {
+        "required": [
+          "c1"
+        ],
+        "strict_scope": [],
+        "not_pushed": {
+          "c1": "semantic conditions are retrieved, not pushed"
+        },
+        "semantic": [
+          "c1"
+        ],
+        "text": [],
+        "relation": [],
+        "entity": [],
+        "notes": []
+      },
+      "baseline_total": 0,
+      "baseline_top_ids": [],
+      "baseline_latency_ms": 8011,
+      "baseline_error": "",
+      "matched_count": 50,
+      "partial_count": 0,
+      "matched_top_ids": [
+        97885,
+        97779,
+        93608,
+        93559,
+        93527,
+        88894,
+        84287,
+        83451,
+        83164,
+        83141,
+        82247,
+        82192,
+        82191,
+        82101,
+        82098,
+        82060,
+        82058,
+        82045,
+        81947,
+        81919
+      ],
+      "partial_top_ids": []
+    },
+    {
+      "query_id": "H32",
+      "split": "holdout",
+      "capability": "scene",
+      "query": "演唱会现场的灯光",
+      "ok": true,
+      "error": "",
+      "degraded": false,
+      "degraded_reason": null,
+      "planner_invocation_count": 1,
+      "planner_cache_hit": false,
+      "evaluated": 74,
+      "candidate_count": 74,
+      "counts_exact": false,
+      "truncated": true,
+      "unbound_codes": [],
+      "unknown_conditions": {},
+      "latencies_ms": {
+        "planner": 9566,
+        "grounding": 0,
+        "execution": 1151,
+        "retrieval": 1110,
+        "scope_sql": 0,
+        "evidence": 41,
+        "evaluation": 3,
+        "ranking": 0,
+        "total": 10723,
+        "embedding": 171
+      },
+      "warnings": [],
+      "execution_plan": {
+        "required": [
+          "c1",
+          "c2"
+        ],
+        "strict_scope": [],
+        "not_pushed": {
+          "c1": "semantic conditions are retrieved, not pushed",
+          "c2": "semantic conditions are retrieved, not pushed"
+        },
+        "semantic": [
+          "c1",
+          "c2"
+        ],
+        "text": [],
+        "relation": [],
+        "entity": [],
+        "notes": []
+      },
+      "baseline_total": 143,
+      "baseline_top_ids": [
+        82461,
+        96900,
+        96871,
+        84886,
+        84796,
+        87383,
+        96912,
+        96894,
+        84911,
+        76777
+      ],
+      "baseline_latency_ms": 14603,
+      "baseline_error": "",
+      "matched_count": 74,
+      "partial_count": 0,
+      "matched_top_ids": [
+        87497,
+        87348,
+        87484,
+        92130,
+        91470,
+        87322,
+        87340,
+        80747,
+        91081,
+        90757,
+        91078,
+        90762,
+        80746,
+        87508,
+        80748,
+        91079,
+        80744,
+        80743,
+        87351,
+        87526
+      ],
+      "partial_top_ids": []
+    }
+  ]
+}
