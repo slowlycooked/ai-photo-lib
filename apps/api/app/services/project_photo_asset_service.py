@@ -1,8 +1,11 @@
 from __future__ import annotations
 
 import io
+import hashlib
 from dataclasses import dataclass
+import os
 from pathlib import Path
+import uuid
 
 from PIL import Image, ImageOps
 from sqlalchemy.orm import Session
@@ -94,7 +97,13 @@ class ProjectPhotoAssetService:
         legacy = (project.photo_library_path or "").strip()
         return [legacy] if legacy else []
 
-    def get_thumbnail_asset(self, *, project: Project, photo: Photo) -> PhotoFileAsset:
+    def get_thumbnail_asset(
+        self,
+        *,
+        project: Project,
+        photo: Photo,
+        size: int | None = None,
+    ) -> PhotoFileAsset:
         original_path = _ensure_path_within_any_root(
             photo.file_path,
             self._library_roots(project),
@@ -107,6 +116,13 @@ class ProjectPhotoAssetService:
                 photo.thumbnail_path,
                 project.thumbnail_path,
                 "Thumbnail file",
+            )
+
+        if size is not None and photo.thumbnail_path and Path(photo.thumbnail_path).exists():
+            return self._sized_thumbnail_asset(
+                photo=photo,
+                base_path=Path(photo.thumbnail_path),
+                size=size,
             )
 
         if not photo.thumbnail_path or not Path(photo.thumbnail_path).exists():
@@ -130,6 +146,51 @@ class ProjectPhotoAssetService:
             media_type="image/jpeg",
             headers={
                 "Cache-Control": "private, max-age=86400, stale-while-revalidate=604800"
+            },
+        )
+
+    def _sized_thumbnail_asset(
+        self,
+        *,
+        photo: Photo,
+        base_path: Path,
+        size: int,
+    ) -> PhotoFileAsset:
+        with Image.open(base_path) as source:
+            if max(source.size) <= size:
+                return PhotoFileAsset(
+                    path=str(base_path),
+                    media_type="image/jpeg",
+                    headers={
+                        "Cache-Control": "private, max-age=86400, stale-while-revalidate=604800"
+                    },
+                )
+
+        version = str(photo.updated_at or photo.created_at or "0")
+        source_version = str(int(base_path.stat().st_mtime))
+        cache_key = hashlib.sha1(
+            f"{photo.id}:{version}:{source_version}:{size}".encode()
+        ).hexdigest()[:12]
+        cache_path = base_path.with_name(f"{base_path.stem}.{cache_key}.{size}.jpg")
+        if not cache_path.exists():
+            with Image.open(base_path) as source:
+                resized = source.copy()
+                resized.thumbnail((size, size), Image.LANCZOS)
+                temp_path = cache_path.with_name(
+                    f".{cache_path.stem}.{os.getpid()}.{uuid.uuid4().hex}.tmp"
+                )
+                try:
+                    resized.save(temp_path, "JPEG", quality=85, optimize=True)
+                    os.replace(temp_path, cache_path)
+                finally:
+                    if temp_path.exists():
+                        temp_path.unlink()
+
+        return PhotoFileAsset(
+            path=str(cache_path),
+            media_type="image/jpeg",
+            headers={
+                "Cache-Control": "private, max-age=604800, stale-while-revalidate=2592000"
             },
         )
 

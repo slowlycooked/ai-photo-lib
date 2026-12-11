@@ -251,6 +251,9 @@ def list_project_faces(
     page_size: int = Query(50, ge=1, le=200),
     photo_id: Optional[int] = None,
     status: Optional[str] = None,
+    min_quality: Optional[float] = Query(None, ge=0.0, le=1.0),
+    max_quality: Optional[float] = Query(None, ge=0.0, le=1.0),
+    min_similarity: Optional[float] = Query(None, ge=0.0, le=1.0),
     project: Project = Depends(require_project),
     db: Session = Depends(get_db),
 ) -> FaceDetectionListResponse:
@@ -261,6 +264,9 @@ def list_project_faces(
         page_size=page_size,
         photo_id=photo_id,
         status=status,
+        min_quality=min_quality,
+        max_quality=max_quality,
+        min_similarity=min_similarity,
     )
     page_size = max(1, min(page_size, 200))
     assignments = query_service.get_active_assignments_for_faces(

@@ -54,6 +54,9 @@ class ProjectFacesQueryService:
         page_size: int,
         photo_id: Optional[int],
         status: Optional[str],
+        min_quality: Optional[float] = None,
+        max_quality: Optional[float] = None,
+        min_similarity: Optional[float] = None,
     ) -> tuple[int, list[FaceDetection]]:
         page_size = max(1, min(page_size, 200))
         offset = (page - 1) * page_size
@@ -63,6 +66,22 @@ class ProjectFacesQueryService:
             query = query.filter(FaceDetection.photo_id == photo_id)
         if status is not None:
             query = query.filter(FaceDetection.status == status)
+        if min_quality is not None:
+            query = query.filter(FaceDetection.face_quality_score >= min_quality)
+        if max_quality is not None:
+            query = query.filter(FaceDetection.face_quality_score <= max_quality)
+        if min_similarity is not None:
+            active_similarity = (
+                self.db.query(PersonFaceAssignment.id)
+                .filter(
+                    PersonFaceAssignment.project_id == project_id,
+                    PersonFaceAssignment.face_detection_id == FaceDetection.id,
+                    PersonFaceAssignment.similarity_score >= min_similarity,
+                    PersonFaceAssignment.assignment_status != STATUS_REJECTED,
+                )
+                .exists()
+            )
+            query = query.filter(active_similarity)
 
         total = query.count()
         items = (

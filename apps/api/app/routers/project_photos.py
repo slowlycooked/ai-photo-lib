@@ -150,13 +150,18 @@ def get_project_photo(
 
 @router.get("/{project_id}/photos/{photo_id}/thumbnail")
 def get_project_photo_thumbnail(
+    size: Optional[Literal[160, 320, 640, 1280]] = None,
     project: Project = Depends(require_project),
     photo: Photo = Depends(require_project_photo),
     db: Session = Depends(get_db),
 ):
     """Serve or generate the thumbnail for a photo."""
     try:
-        asset = ProjectPhotoAssetService(db).get_thumbnail_asset(project=project, photo=photo)
+        asset = ProjectPhotoAssetService(db).get_thumbnail_asset(
+            project=project,
+            photo=photo,
+            size=size,
+        )
     except PhotoPathOwnershipError as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from exc
     except FileNotFoundError as exc:

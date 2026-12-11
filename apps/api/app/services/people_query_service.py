@@ -37,6 +37,9 @@ class PeopleQueryService:
         person_id: Optional[int],
         limit: int,
         offset: int,
+        min_quality: Optional[float] = None,
+        max_quality: Optional[float] = None,
+        min_similarity: Optional[float] = None,
     ) -> PersonReviewListResponse:
         query = (
             self._db.query(PersonFaceAssignment, FaceDetection)
@@ -55,12 +58,27 @@ class PeopleQueryService:
             self._get_person_or_404(project_id, person_id)
             query = query.filter(PersonFaceAssignment.person_id == person_id)
 
+        quality_filters = []
+        if min_quality is not None:
+            quality_filters.append(FaceDetection.face_quality_score >= min_quality)
+        if max_quality is not None:
+            quality_filters.append(FaceDetection.face_quality_score <= max_quality)
+        if min_similarity is not None:
+            quality_filters.append(PersonFaceAssignment.similarity_score >= min_similarity)
+        if quality_filters:
+            query = query.filter(*quality_filters)
+
         total_query = self._db.query(PersonFaceAssignment.id).filter(
             PersonFaceAssignment.project_id == project_id,
             PersonFaceAssignment.assignment_status == STATUS_REVIEW_PENDING,
         )
         if person_id is not None:
             total_query = total_query.filter(PersonFaceAssignment.person_id == person_id)
+        if quality_filters:
+            total_query = total_query.join(
+                FaceDetection,
+                FaceDetection.id == PersonFaceAssignment.face_detection_id,
+            ).filter(*quality_filters)
         total = total_query.count()
         rows = (
             query.order_by(

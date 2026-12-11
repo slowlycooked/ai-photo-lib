@@ -41,6 +41,7 @@ from ..database import SessionLocal
 # referenced table in Base.metadata even when this module is imported on its
 # own (scripts, tests), otherwise ORM flush cannot resolve the foreign key.
 from ..models.project import Project  # noqa: F401
+from ..models.tag_counts import ProjectTagCount
 from ..models.tag_counts import ProjectTagCountState
 from ..schemas.tags import TagCount
 
@@ -310,6 +311,46 @@ def load_top_tag_counts(
         if category in groups:
             groups[category].append(TagCount(tag=tag, count=int(count)))
     return groups
+
+
+def load_tag_counts_page(
+    db: Session,
+    project_id: int,
+    *,
+    category: str,
+    page: int,
+    page_size: int,
+    query: Optional[str] = None,
+    sort: str = "count_desc",
+) -> tuple[int, list[TagCount]]:
+    """Return one server-paged category without materialising other groups."""
+    if page < 1:
+        raise ValueError("page must be >= 1")
+    if page_size < 1:
+        raise ValueError("page_size must be >= 1")
+    if category not in TAG_COUNT_CATEGORIES:
+        raise ValueError("unknown tag category")
+
+    tag_query = db.query(ProjectTagCount).filter(
+        ProjectTagCount.project_id == project_id,
+        ProjectTagCount.category == category,
+    )
+    if query:
+        tag_query = tag_query.filter(ProjectTagCount.tag.ilike(f"%{query}%"))
+
+    total = tag_query.count()
+    order_by = (
+        (ProjectTagCount.tag.asc(),)
+        if sort == "tag_asc"
+        else (ProjectTagCount.cnt.desc(), ProjectTagCount.tag.asc())
+    )
+    rows = (
+        tag_query.order_by(*order_by)
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+        .all()
+    )
+    return total, [TagCount(tag=row.tag, count=int(row.cnt)) for row in rows]
 
 
 class TagCountsBackgroundRefresher:

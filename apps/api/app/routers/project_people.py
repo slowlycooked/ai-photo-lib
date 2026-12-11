@@ -92,6 +92,9 @@ def list_project_review_pending(
     person_id: Optional[int] = None,
     limit: int = Query(200, ge=1, le=500),
     offset: int = Query(0, ge=0),
+    min_quality: Optional[float] = Query(None, ge=0.0, le=1.0),
+    max_quality: Optional[float] = Query(None, ge=0.0, le=1.0),
+    min_similarity: Optional[float] = Query(None, ge=0.0, le=1.0),
     project: Project = Depends(require_project),
     db: Session = Depends(get_db),
 ) -> PersonReviewListResponse:
@@ -100,6 +103,9 @@ def list_project_review_pending(
         person_id=person_id,
         limit=limit,
         offset=offset,
+        min_quality=min_quality,
+        max_quality=max_quality,
+        min_similarity=min_similarity,
     )
 
 
