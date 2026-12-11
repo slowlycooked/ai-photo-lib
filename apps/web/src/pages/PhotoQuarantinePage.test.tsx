@@ -695,15 +695,24 @@ describe("PhotoQuarantinePage", () => {
     });
     renderPage();
 
-    expect((await screen.findByText("已标注")).nextElementSibling).toHaveTextContent("42");
-    expect(screen.getByText("标注门槛").nextElementSibling).toHaveTextContent("300");
-    expect(screen.getByText("误删风险项").nextElementSibling).toHaveTextContent("1");
+    await screen.findByRole("heading", { name: "审核队列" });
     expect(screen.queryByRole("button", { name: "仅标记应保留" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "仅标记垃圾" })).not.toBeInTheDocument();
     await user.click(await screen.findByRole("button", { name: "保留" }));
 
     await waitFor(() => expect(keepMock).toHaveBeenCalledWith(1, 7));
     expect(requestDeleteMock).not.toHaveBeenCalled();
+  });
+
+  it("shows the calibration report in its own workspace", async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(await screen.findByRole("tab", { name: "分析与校准" }));
+
+    expect((await screen.findByText("已标注")).nextElementSibling).toHaveTextContent("42");
+    expect(screen.getByText("标注门槛").nextElementSibling).toHaveTextContent("300");
+    expect(screen.getByText("误删风险项").nextElementSibling).toHaveTextContent("1");
   });
 
   it("keeps the safe keep choice for an analysis failure", async () => {

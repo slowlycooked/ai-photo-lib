@@ -19,7 +19,7 @@ import {
   Trash2,
   Undo2,
 } from "lucide-react";
-import { Link, Navigate, useParams } from "react-router-dom";
+import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
 import {
   api,
   type PhotoQuarantineItem,
@@ -134,6 +134,7 @@ function fieldClass() {
 
 export function PhotoQuarantinePage() {
   const { projectId } = useParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const auth = useAuth();
   const queryClient = useQueryClient();
   const { projects, currentProjectId, setCurrentProjectId } = useProjectContext();
@@ -141,6 +142,15 @@ export function PhotoQuarantinePage() {
   const selectedProjectId = Number.isFinite(routeProjectId) ? routeProjectId : currentProjectId;
   const projectExists = selectedProjectId != null && projects.some((project) => project.id === selectedProjectId);
   const canManage = canManageProjects(auth.session);
+  const tabParam = searchParams.get("tab");
+  const activeTab: "queue" | "calibration" | "schedule" =
+    tabParam === "calibration" || tabParam === "schedule" ? tabParam : "queue";
+  const changeTab = (next: "queue" | "calibration" | "schedule") => {
+    const params = new URLSearchParams(searchParams);
+    if (next === "queue") params.delete("tab");
+    else params.set("tab", next);
+    setSearchParams(params, { replace: true });
+  };
   const [statusFilter, setStatusFilter] = useState<string>(PENDING_STATUSES);
   const [labelFilter, setLabelFilter] = useState<"" | "KEEP" | "TRASH" | "UNLABELED">("");
   const [classificationFilter, setClassificationFilter] = useState("");
@@ -596,7 +606,32 @@ export function PhotoQuarantinePage() {
         </section>
       )}
 
-      <details className="group rounded-lg border border-hairline bg-canvas">
+      <div className="flex flex-wrap items-center gap-1" role="tablist" aria-label="清理审核工作区">
+        {([
+          ["queue", "审核队列"],
+          ["calibration", "分析与校准"],
+          ["schedule", "调度设置"],
+        ] as const).map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            role="tab"
+            aria-selected={activeTab === value}
+            onClick={() => changeTab(value)}
+            className={[
+              "min-h-9 rounded-md border px-3 text-caption-sm font-medium transition-colors",
+              activeTab === value
+                ? "border-primary bg-primary/5 text-link"
+                : "border-hairline text-mute hover:text-ink",
+            ].join(" ")}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {activeTab === "calibration" && (
+      <details open className="group rounded-lg border border-hairline bg-canvas">
         <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 rounded-lg px-4 py-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-outer sm:px-5 [&::-webkit-details-marker]:hidden">
           <span className="flex min-w-0 items-center gap-3">
             <span className="grid h-9 w-9 shrink-0 place-items-center rounded-md bg-primary/5 text-link"><BarChart3 className="h-4 w-4" aria-hidden="true" /></span>
@@ -660,8 +695,10 @@ export function PhotoQuarantinePage() {
         )}
         </div>
       </details>
+      )}
 
-      <details className="group rounded-lg border border-hairline bg-canvas">
+      {activeTab === "schedule" && (
+      <details open className="group rounded-lg border border-hairline bg-canvas">
         <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 rounded-lg px-4 py-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-outer sm:px-5 [&::-webkit-details-marker]:hidden">
           <span className="flex min-w-0 items-center gap-3">
             <span className="grid h-9 w-9 shrink-0 place-items-center rounded-md bg-primary/5 text-link"><ShieldCheck className="h-4 w-4" aria-hidden="true" /></span>
@@ -704,7 +741,9 @@ export function PhotoQuarantinePage() {
           )}
         </div>
       </details>
+      )}
 
+      {activeTab === "queue" && (
       <section className="space-y-4" aria-labelledby="review-queue-title">
         <div className="rounded-lg border border-hairline bg-canvas p-4 sm:p-5">
           <div className="flex flex-wrap items-start justify-between gap-3">
@@ -856,6 +895,7 @@ export function PhotoQuarantinePage() {
           </nav>
         )}
       </section>
+      )}
     </PageShell>
   );
 }
