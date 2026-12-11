@@ -1,7 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { Activity, AlertCircle, Loader2 } from "lucide-react";
+import { AlertTriangle, CheckCircle2 } from "lucide-react";
+import { Link } from "react-router-dom";
 import { api } from "@/api";
 import { SettingsCard } from "@/components/settings/SettingsCard";
+import { AI_MODELS_SECTION } from "@/lib/settingsPaths";
 
 export function SystemHealthCard() {
   const { data, isLoading, isError, error, refetch, isFetching, dataUpdatedAt } = useQuery({
@@ -73,3 +76,94 @@ export function SystemHealthCard() {
     </SettingsCard>
   );
 }
+
+// ─── 项目就绪检查 ────────────────────────────────────────────────────────────
+
+export function ProjectReadinessCard({ projectId }: { projectId: number }) {
+  const { data, isLoading, isError } = useQuery({
+    queryKey: ["project-readiness", projectId],
+    queryFn: () => api.projectCore.readiness(projectId),
+    staleTime: 30_000,
+  });
+
+  return (
+    <SettingsCard title="项目运行就绪检查">
+      <div className="py-3 space-y-3">
+        {isLoading && (
+          <div className="flex items-center gap-2 text-body-sm text-mute">
+            <Loader2 className="w-4 h-4 animate-spin" />
+            正在检查项目配置…
+          </div>
+        )}
+        {isError && (
+          <div className="flex items-center gap-2 text-body-sm text-danger">
+            <AlertCircle className="w-4 h-4" />
+            无法获取项目就绪状态，请检查 API 服务。
+          </div>
+        )}
+        {data && (
+          <>
+            <div className="flex items-center justify-between gap-3 pb-2 border-b border-hairline">
+              <span className="text-body-sm text-mute">当前项目整体状态</span>
+              <span
+                className={`inline-flex items-center gap-1 text-body-sm font-semibold ${
+                  data.ready ? "text-success" : "text-warning"
+                }`}
+              >
+                {data.ready ? <CheckCircle2 className="w-4 h-4" /> : <AlertTriangle className="w-4 h-4" />}
+                {data.ready ? "READY" : "NOT READY"}
+              </span>
+            </div>
+            {data.checks.map((check) => (
+              <div key={check.name} className="flex items-start justify-between gap-3 py-2 border-b border-hairline last:border-0">
+                <div>
+                  <p className="text-body-sm text-ink font-medium">{check.name}</p>
+                  <p className="text-caption-sm text-mute mt-0.5">{check.message}</p>
+                  {!check.ready && (
+                    <div className="mt-2">
+                      <Link
+                        to={resolveReadinessFixPath(projectId, check.name)}
+                        className="text-caption-sm text-link hover:underline"
+                      >
+                        去修复
+                      </Link>
+                    </div>
+                  )}
+                </div>
+                <span
+                  className={`text-caption-sm font-semibold px-2 py-0.5 rounded ${
+                    check.ready
+                      ? "bg-success/10 text-success"
+                      : "bg-warning/10 text-warning"
+                  }`}
+                >
+                  {check.ready ? "READY" : "NOT READY"}
+                </span>
+              </div>
+            ))}
+          </>
+        )}
+      </div>
+    </SettingsCard>
+  );
+}
+
+function resolveReadinessFixPath(projectId: number, checkName: string): string {
+  if (checkName === "scan_runtime") {
+    return "/tasks?tab=scan";
+  }
+  if (checkName === "ai_runtime" || checkName === "embedding_runtime") {
+    const capability = checkName === "embedding_runtime" ? "embedding" : "vision";
+    return `/projects/${projectId}/settings/${AI_MODELS_SECTION}?capability=${capability}`;
+  }
+  return "/settings/general";
+}
+
+// ─── Library form (shared by add & edit) ─────────────────────────────────────
+
+interface LibraryFormValues {
+  name: string;
+  photo_library_paths: string[];
+  is_default: boolean;
+}
+

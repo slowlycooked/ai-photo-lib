@@ -1,0 +1,740 @@
+import { useEffect, useId, useMemo, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
+import {
+  AlertCircle,
+  AlertTriangle,
+  Check,
+  CheckCircle2,
+  ChevronDown,
+  Cpu,
+  FolderOpen,
+  Gauge,
+  Loader2,
+  Pencil,
+  Plus,
+  RotateCcw,
+  Server,
+  Star,
+  Trash2,
+  X,
+} from "lucide-react";
+import { api, type Project } from "@/api";
+import { queryKeys } from "@/api/queryKeys";
+import {
+  useCreateProject,
+  useDeleteProject,
+  useProjects,
+  useUpdateProject,
+} from "@/hooks/useProjects";
+import { AI_MODELS_SECTION } from "@/lib/settingsPaths";
+import { SettingsCard } from "@/components/settings/SettingsCard";
+
+/** Convert legacy container path to host path for display. */
+function containerToHost(containerPath: string, hostPrefix: string): string {
+  const prefix = hostPrefix.replace(/\/$/, "");
+  if (containerPath.startsWith("/photos")) {
+    return prefix + containerPath.slice("/photos".length);
+  }
+  return containerPath;
+}
+
+/** Keep the persisted project path aligned with the actual host path. */
+export function prepareLibrarySubmitPath(hostPath: string): string {
+  return hostPath;
+}
+
+/** Keep the identifying end of a long path visible in compact library rows. */
+export function compactLibraryPath(path: string): string {
+  const segments = path.split("/").filter(Boolean);
+  if (segments.length <= 3) {
+    return path;
+  }
+  return `…/${segments.slice(-3).join("/")}`;
+}
+
+// ─── Shared UI ────────────────────────────────────────────────────────────────
+
+function SettingRow({ label, value }: { label: string; value: string | number }) {
+  return (
+    <div className="flex flex-col gap-1 border-b border-hairline py-3 last:border-0 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+      <span className="shrink-0 text-caption-sm font-medium text-mute sm:w-40 sm:text-body-sm">{label}</span>
+      <span className="min-w-0 font-mono text-caption-sm font-medium text-ink [overflow-wrap:anywhere] sm:text-right">{value}</span>
+    </div>
+  );
+}
+
+function RuntimeMetric({
+  label,
+  value,
+  hint,
+  icon,
+}: {
+  label: string;
+  value: string | number;
+  hint: string;
+  icon: React.ReactNode;
+}) {
+  return (
+    <div className="flex min-w-0 items-center gap-3 rounded-lg border border-hairline bg-surface-card p-4">
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-canvas text-link shadow-sm">
+        {icon}
+      </span>
+      <div className="min-w-0">
+        <p className="text-caption-sm font-medium text-mute">{label}</p>
+        <div className="mt-0.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+          <strong className="text-heading-md font-semibold tabular-nums text-ink">{value}</strong>
+          <span className="text-caption-sm text-mute">{hint}</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function GeneralRuntimeOverview({
+  maxRetries,
+  concurrency,
+}: {
+  maxRetries: number;
+  concurrency: number;
+}) {
+  return (
+    <SettingsCard
+      title="任务处理"
+      description="后台任务的全局运行参数"
+      icon={
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-link">
+          <Gauge className="h-4 w-4" aria-hidden="true" />
+        </span>
+      }
+      action={
+        <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-success/10 px-2.5 py-1 text-caption-sm font-medium text-success">
+          <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+          已载入
+        </span>
+      }
+    >
+      <div className="grid gap-3 py-4 sm:grid-cols-2 xl:grid-cols-1 2xl:grid-cols-2">
+        <RuntimeMetric
+          label="并发任务"
+          value={concurrency}
+          hint="个同时运行"
+          icon={<Cpu className="h-5 w-5" aria-hidden="true" />}
+        />
+        <RuntimeMetric
+          label="失败重试"
+          value={maxRetries}
+          hint="次自动恢复"
+          icon={<RotateCcw className="h-5 w-5" aria-hidden="true" />}
+        />
+      </div>
+    </SettingsCard>
+  );
+}
+
+export function TechnicalPaths({ hostPath, containerPath }: { hostPath: string; containerPath: string }) {
+  return (
+    <details className="group overflow-hidden rounded-xl border border-hairline bg-canvas shadow-sm">
+      <summary className="flex min-h-16 cursor-pointer list-none items-center justify-between gap-4 px-4 py-3.5 transition-colors hover:bg-surface-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/40 sm:px-5 [&::-webkit-details-marker]:hidden">
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-secondary-bg text-mute">
+            <Server className="h-4 w-4" aria-hidden="true" />
+          </span>
+          <div className="min-w-0">
+            <h2 className="text-body-sm font-semibold text-ink">技术路径</h2>
+            <p className="mt-0.5 text-caption-sm text-mute">Host 与 Container 映射 · 2 项</p>
+          </div>
+        </div>
+        <ChevronDown className="h-4 w-4 shrink-0 text-mute transition-transform group-open:rotate-180 motion-reduce:transition-none" aria-hidden="true" />
+      </summary>
+      <div className="border-t border-hairline px-4 sm:px-5">
+        <SettingRow label="Host Path" value={hostPath} />
+        <SettingRow label="Container Path" value={containerPath} />
+      </div>
+    </details>
+  );
+}
+
+function ProjectReadinessCard({ projectId }: { projectId: number }) {
+  const { data, isLoading, isError } = useQuery({
+    queryKey: ["project-readiness", projectId],
+    queryFn: () => api.projectCore.readiness(projectId),
+    staleTime: 30_000,
+  });
+
+  return (
+    <SettingsCard title="项目运行就绪检查">
+      <div className="py-3 space-y-3">
+        {isLoading && (
+          <div className="flex items-center gap-2 text-body-sm text-mute">
+            <Loader2 className="w-4 h-4 animate-spin" />
+            正在检查项目配置…
+          </div>
+        )}
+        {isError && (
+          <div className="flex items-center gap-2 text-body-sm text-danger">
+            <AlertCircle className="w-4 h-4" />
+            无法获取项目就绪状态，请检查 API 服务。
+          </div>
+        )}
+        {data && (
+          <>
+            <div className="flex items-center justify-between gap-3 pb-2 border-b border-hairline">
+              <span className="text-body-sm text-mute">当前项目整体状态</span>
+              <span
+                className={`inline-flex items-center gap-1 text-body-sm font-semibold ${
+                  data.ready ? "text-success" : "text-warning"
+                }`}
+              >
+                {data.ready ? <CheckCircle2 className="w-4 h-4" /> : <AlertTriangle className="w-4 h-4" />}
+                {data.ready ? "READY" : "NOT READY"}
+              </span>
+            </div>
+            {data.checks.map((check) => (
+              <div key={check.name} className="flex items-start justify-between gap-3 py-2 border-b border-hairline last:border-0">
+                <div>
+                  <p className="text-body-sm text-ink font-medium">{check.name}</p>
+                  <p className="text-caption-sm text-mute mt-0.5">{check.message}</p>
+                  {!check.ready && (
+                    <div className="mt-2">
+                      <Link
+                        to={resolveReadinessFixPath(projectId, check.name)}
+                        className="text-caption-sm text-link hover:underline"
+                      >
+                        去修复
+                      </Link>
+                    </div>
+                  )}
+                </div>
+                <span
+                  className={`text-caption-sm font-semibold px-2 py-0.5 rounded ${
+                    check.ready
+                      ? "bg-success/10 text-success"
+                      : "bg-warning/10 text-warning"
+                  }`}
+                >
+                  {check.ready ? "READY" : "NOT READY"}
+                </span>
+              </div>
+            ))}
+          </>
+        )}
+      </div>
+    </SettingsCard>
+  );
+}
+
+function resolveReadinessFixPath(projectId: number, checkName: string): string {
+  if (checkName === "scan_runtime") {
+    return "/tasks?tab=scan";
+  }
+  if (checkName === "ai_runtime" || checkName === "embedding_runtime") {
+    const capability = checkName === "embedding_runtime" ? "embedding" : "vision";
+    return `/projects/${projectId}/settings/${AI_MODELS_SECTION}?capability=${capability}`;
+  }
+  return "/settings/general";
+}
+
+// ─── Library form (shared by add & edit) ─────────────────────────────────────
+
+interface LibraryFormValues {
+  name: string;
+  photo_library_paths: string[];
+  is_default: boolean;
+}
+
+export function LibraryForm({
+  initial,
+  hostPrefix,
+  submitLabel,
+  isSubmitting,
+  error,
+  onSubmit,
+  onCancel,
+}: {
+  initial: LibraryFormValues;
+  hostPrefix: string;
+  submitLabel: string;
+  isSubmitting: boolean;
+  error?: Error | null;
+  onSubmit: (v: LibraryFormValues) => void;
+  onCancel: () => void;
+}) {
+  // Keep compatibility with older records that still store `/photos/...`.
+  const initialDisplay = useMemo(
+    () => ({
+      ...initial,
+      photo_library_paths: initial.photo_library_paths.map((path) =>
+        containerToHost(path, hostPrefix),
+      ),
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [initial, hostPrefix]
+  );
+  const [values, setValues] = useState<LibraryFormValues>(initialDisplay);
+  const formId = useId();
+  const nameInputId = `${formId}-name`;
+  const defaultInputId = `${formId}-default`;
+
+  function setName(v: string) {
+    setValues((prev) => ({ ...prev, name: v }));
+  }
+
+  function setPathAt(index: number, v: string) {
+    setValues((prev) => ({
+      ...prev,
+      photo_library_paths: prev.photo_library_paths.map((path, i) =>
+        i === index ? v : path,
+      ),
+    }));
+  }
+
+  function addPath() {
+    setValues((prev) => ({
+      ...prev,
+      photo_library_paths: [...prev.photo_library_paths, ""],
+    }));
+  }
+
+  function removePathAt(index: number) {
+    setValues((prev) => ({
+      ...prev,
+      photo_library_paths:
+        prev.photo_library_paths.length > 1
+          ? prev.photo_library_paths.filter((_, i) => i !== index)
+          : prev.photo_library_paths,
+    }));
+  }
+
+  function setDefault(v: boolean) {
+    setValues((prev) => ({ ...prev, is_default: v }));
+  }
+
+  function handleSubmit() {
+    onSubmit({
+      name: values.name,
+      photo_library_paths: values.photo_library_paths
+        .map((path) => prepareLibrarySubmitPath(path))
+        .filter((path) => path.trim() !== ""),
+      is_default: values.is_default,
+    });
+  }
+
+  const hostExample = hostPrefix.replace(/\/$/, "") + "/my-library";
+  const hasValidPath = values.photo_library_paths.some(
+    (path) => path.trim() !== "",
+  );
+
+  return (
+    <form
+      className="space-y-3 py-4"
+      aria-busy={isSubmitting}
+      onSubmit={(event) => {
+        event.preventDefault();
+        handleSubmit();
+      }}
+    >
+      <div className="grid gap-3 sm:grid-cols-[minmax(0,0.8fr)_minmax(0,1.8fr)]">
+        <div className="min-w-0">
+          <label htmlFor={nameInputId} className="mb-1.5 block text-caption-sm font-medium text-mute">
+            名称
+          </label>
+          <input
+            id={nameInputId}
+            type="text"
+            value={values.name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="我的图片库"
+            className="h-10 w-full rounded-lg border border-hairline bg-surface-card px-3 text-body-sm text-ink placeholder:text-mute focus:outline-none focus:ring-2 focus:ring-primary/40"
+          />
+        </div>
+        <div className="min-w-0 space-y-2">
+          {values.photo_library_paths.map((path, index) => (
+            <div key={index} className="flex items-center gap-2">
+              <div className="min-w-0 flex-1">
+                <label
+                  htmlFor={`${formId}-path-${index}`}
+                  className="mb-1.5 block text-caption-sm font-medium text-mute"
+                >
+                  {index === 0 ? "图片库路径" : `图片库路径 ${index + 1}`}
+                </label>
+                <input
+                  id={`${formId}-path-${index}`}
+                  type="text"
+                  value={path}
+                  onChange={(e) => setPathAt(index, e.target.value)}
+                  placeholder={hostExample}
+                  className="h-10 w-full rounded-lg border border-hairline bg-surface-card px-3 font-mono text-body-sm text-ink placeholder:text-mute focus:outline-none focus:ring-2 focus:ring-primary/40"
+                />
+              </div>
+              {values.photo_library_paths.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() => removePathAt(index)}
+                  title="删除此路径"
+                  aria-label={`删除图片库路径 ${index + 1}`}
+                  className="mt-6 inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-lg text-mute transition-colors hover:bg-danger/10 hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger/40"
+                >
+                  <Trash2 className="h-4 w-4" aria-hidden="true" />
+                </button>
+              )}
+            </div>
+          ))}
+          <button
+            type="button"
+            onClick={addPath}
+            className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-dashed border-hairline px-3 text-caption-sm font-medium text-mute transition-colors hover:bg-secondary-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+          >
+            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+            添加路径
+          </button>
+        </div>
+      </div>
+      <label
+        htmlFor={defaultInputId}
+        className="flex min-h-10 cursor-pointer select-none items-center gap-2 rounded-lg px-1 text-body-sm text-ink focus-within:ring-2 focus-within:ring-primary/40"
+      >
+        <input
+          id={defaultInputId}
+          type="checkbox"
+          checked={values.is_default}
+          onChange={(e) => setDefault(e.target.checked)}
+          className="h-4 w-4 accent-primary"
+        />
+        <span>设为默认图片库</span>
+      </label>
+      <div className="flex flex-wrap gap-2 pt-1">
+        <button
+          type="submit"
+          disabled={isSubmitting || !values.name.trim() || !hasValidPath}
+          className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-lg bg-primary px-4 text-body-sm font-medium text-white transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {isSubmitting ? (
+            <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+          ) : (
+            <Check className="h-4 w-4" aria-hidden="true" />
+          )}
+          {submitLabel}
+        </button>
+        <button
+          type="button"
+          onClick={onCancel}
+          className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-lg border border-hairline px-4 text-body-sm text-ink transition-colors hover:bg-secondary-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-2"
+        >
+          <X className="h-4 w-4" aria-hidden="true" />
+          取消
+        </button>
+      </div>
+      {error && (
+        <p className="flex items-center gap-1.5 text-caption-sm text-danger" role="alert">
+          <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          {error.message}
+        </p>
+      )}
+    </form>
+  );
+}
+
+// ─── Single library row ───────────────────────────────────────────────────────
+
+function LibraryReadinessBadge({ projectId }: { projectId: number }) {
+  const { data, isLoading, dataUpdatedAt } = useQuery({
+    queryKey: ["project-readiness", projectId],
+    queryFn: () => api.projectCore.readiness(projectId),
+    staleTime: 60_000,
+  });
+  const state = isLoading ? "loading" : data?.ready ? "ready" : "attention";
+  const label = isLoading ? "检查中" : data?.ready ? "可用" : "需处理";
+  const lastCheck = dataUpdatedAt
+    ? new Date(dataUpdatedAt).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" })
+    : "";
+  const failing = (data?.checks ?? [])
+    .filter((check) => !check.ready)
+    .map((check) => check.name);
+
+  return (
+    <span
+      className={[
+        "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-caption-sm",
+        state === "ready"
+          ? "border-success/30 bg-success/10 text-success"
+          : state === "attention"
+            ? "border-warning/30 bg-warning/10 text-warning"
+            : "border-hairline text-mute",
+      ].join(" ")}
+      title={
+        isLoading
+          ? "正在检查…"
+          : `${label} · 最近检查 ${lastCheck}${failing.length > 0 ? ` · ${failing.join("、")}` : ""}`
+      }
+    >
+      <span
+        className={[
+          "h-1.5 w-1.5 rounded-full",
+          state === "ready" ? "bg-success" : state === "attention" ? "bg-warning" : "bg-stone",
+        ].join(" ")}
+        aria-hidden="true"
+      />
+      {label}
+    </span>
+  );
+}
+
+function LibraryRow({
+  project,
+  hostPrefix,
+  onEdit,
+  onDelete,
+  onSetDefault,
+}: {
+  project: Project;
+  hostPrefix: string;
+  onEdit: () => void;
+  onDelete: () => void;
+  onSetDefault: () => void;
+}) {
+  const fullPaths = (
+    project.photo_library_paths?.length
+      ? project.photo_library_paths
+      : [project.photo_library_path]
+  ).map((path) => containerToHost(path, hostPrefix));
+
+  return (
+    <div className="group flex flex-wrap items-center gap-3 border-b border-hairline py-4 last:border-0">
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-link">
+        <FolderOpen className="h-5 w-5" aria-hidden="true" />
+      </span>
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-2">
+          <span className="truncate text-body-sm font-semibold text-ink">{project.name}</span>
+          {project.is_default && (
+            <span className="rounded-full bg-primary/10 px-2 py-0.5 text-caption-sm font-medium text-link">
+              默认
+            </span>
+          )}
+          <LibraryReadinessBadge projectId={project.id} />
+          {fullPaths.length > 1 && (
+            <span className="rounded-full bg-secondary-bg px-2 py-0.5 text-caption-sm font-medium text-mute">
+              {fullPaths.length} 个路径
+            </span>
+          )}
+        </div>
+        <p
+          className="mt-1 truncate font-mono text-caption-sm text-mute"
+          title={fullPaths.join("\n")}
+        >
+          {compactLibraryPath(fullPaths[0])}
+          {fullPaths.length > 1 ? ` 等 ${fullPaths.length} 个路径` : ""}
+        </p>
+      </div>
+      <div className="ml-auto flex shrink-0 items-center gap-1.5">
+        {!project.is_default && (
+          <button
+            type="button"
+            onClick={onSetDefault}
+            title="设为默认"
+            aria-label={`将 ${project.name} 设为默认图片库`}
+            className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg text-mute transition-colors hover:bg-primary/10 hover:text-link focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+          >
+            <Star className="h-4 w-4" aria-hidden="true" />
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={onEdit}
+          title="编辑"
+          aria-label={`编辑图片库 ${project.name}`}
+          className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg text-mute transition-colors hover:bg-secondary-bg hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+        >
+          <Pencil className="h-4 w-4" aria-hidden="true" />
+        </button>
+        {!project.is_default && (
+          <button
+            type="button"
+            onClick={onDelete}
+            title="删除"
+            aria-label={`删除图片库 ${project.name}`}
+            className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg text-mute transition-colors hover:bg-danger/10 hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger/40"
+          >
+            <Trash2 className="h-4 w-4" aria-hidden="true" />
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ─── Library management card ──────────────────────────────────────────────────
+
+export function LibraryManagementCard() {
+  const { data: projectsData, isLoading, isError } = useProjects();
+  const { data: settingsData } = useQuery({
+    queryKey: queryKeys.settings(),
+    queryFn: api.settings.get,
+    staleTime: 60_000,
+  });
+  const hostPrefix = settingsData?.host_photo_library_path ?? "";
+
+  const createProject = useCreateProject();
+  const updateProject = useUpdateProject();
+  const deleteProject = useDeleteProject();
+
+  const [showAddForm, setShowAddForm] = useState(false);
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [deleteConfirmId, setDeleteConfirmId] = useState<number | null>(null);
+
+  const projects = projectsData?.items ?? [];
+
+  function handleCreate(v: LibraryFormValues) {
+    createProject.mutate(
+      { name: v.name, photo_library_paths: v.photo_library_paths, is_default: v.is_default },
+      { onSuccess: () => setShowAddForm(false) }
+    );
+  }
+
+  function handleUpdate(id: number, v: LibraryFormValues) {
+    updateProject.mutate(
+      { id, body: { name: v.name, photo_library_paths: v.photo_library_paths, is_default: v.is_default } },
+      { onSuccess: () => setEditingId(null) }
+    );
+  }
+
+  function handleSetDefault(id: number) {
+    updateProject.mutate({ id, body: { is_default: true } });
+  }
+
+  function handleDelete(id: number) {
+    deleteProject.mutate(id, { onSuccess: () => setDeleteConfirmId(null) });
+  }
+
+  return (
+    <SettingsCard
+      title="图片库"
+      description={isLoading ? "正在读取…" : `${projects.length} 个图片库${projects.some((project) => project.is_default) ? " · 已设默认" : ""}`}
+      icon={
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-link">
+          <FolderOpen className="h-4 w-4" aria-hidden="true" />
+        </span>
+      }
+      action={
+        !showAddForm && (
+          <button
+            type="button"
+            onClick={() => { setShowAddForm(true); setEditingId(null); }}
+            className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-hairline px-3 text-body-sm font-medium text-ink transition-colors hover:bg-secondary-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-2"
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            <span className="hidden sm:inline">添加图片库</span>
+            <span className="sm:hidden">添加</span>
+          </button>
+        )
+      }
+    >
+      {isLoading && (
+        <div className="flex items-center gap-2 text-mute py-6 justify-center">
+          <Loader2 className="w-4 h-4 animate-spin" />
+          <span className="text-body-sm">加载中…</span>
+        </div>
+      )}
+      {isError && (
+        <div className="flex items-center gap-2 text-mute py-6 justify-center">
+          <AlertCircle className="w-4 h-4" />
+          <span className="text-body-sm">无法加载图片库列表</span>
+        </div>
+      )}
+
+      {projects.map((project) =>
+        editingId === project.id ? (
+          <div key={project.id} className="border-b border-hairline last:border-0">
+            <LibraryForm
+              initial={{
+                name: project.name,
+                photo_library_paths:
+                  project.photo_library_paths?.length
+                    ? project.photo_library_paths
+                    : [project.photo_library_path],
+                is_default: project.is_default,
+              }}
+              hostPrefix={hostPrefix}
+              submitLabel="保存"
+              isSubmitting={updateProject.isPending}
+              error={updateProject.error}
+              onSubmit={(v) => handleUpdate(project.id, v)}
+              onCancel={() => setEditingId(null)}
+            />
+          </div>
+        ) : deleteConfirmId === project.id ? (
+          <div
+            key={project.id}
+            className="flex flex-col gap-3 border-b border-hairline py-4 last:border-0 sm:flex-row sm:items-center sm:justify-between"
+            role="group"
+            aria-label={`确认删除图片库 ${project.name}`}
+          >
+            <div className="flex min-w-0 items-start gap-3">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-danger/10 text-danger">
+                <Trash2 className="h-4 w-4" aria-hidden="true" />
+              </span>
+              <div className="min-w-0">
+                <p className="text-body-sm font-semibold text-ink">删除“{project.name}”？</p>
+                <p className="mt-0.5 text-caption-sm text-mute">此操作不可恢复。</p>
+              </div>
+            </div>
+            <div className="flex shrink-0 gap-2 self-end sm:self-auto">
+              <button
+                type="button"
+                disabled={deleteProject.isPending}
+                onClick={() => handleDelete(project.id)}
+                className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg bg-danger px-3 text-body-sm font-medium text-canvas transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger/40 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {deleteProject.isPending ? (
+                  <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+                ) : (
+                  <Trash2 className="h-4 w-4" aria-hidden="true" />
+                )}
+                删除
+              </button>
+              <button
+                type="button"
+                onClick={() => setDeleteConfirmId(null)}
+                className="h-9 cursor-pointer rounded-lg border border-hairline px-3 text-body-sm text-ink transition-colors hover:bg-secondary-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-2"
+              >
+                取消
+              </button>
+            </div>
+          </div>
+        ) : (
+          <LibraryRow
+            key={project.id}
+            project={project}
+            hostPrefix={hostPrefix}
+            onEdit={() => { setEditingId(project.id); setShowAddForm(false); setDeleteConfirmId(null); }}
+            onDelete={() => { setDeleteConfirmId(project.id); setEditingId(null); }}
+            onSetDefault={() => handleSetDefault(project.id)}
+          />
+        )
+      )}
+
+      {showAddForm && (
+        <div className="border-t border-hairline">
+          <LibraryForm
+            initial={{ name: "", photo_library_paths: [""], is_default: false }}
+            hostPrefix={hostPrefix}
+            submitLabel="添加"
+            isSubmitting={createProject.isPending}
+            error={createProject.error}
+            onSubmit={handleCreate}
+            onCancel={() => setShowAddForm(false)}
+          />
+        </div>
+      )}
+
+      {!isLoading && !isError && projects.length === 0 && !showAddForm && (
+        <p className="text-body-sm text-mute py-6 text-center">
+          暂无图片库，点击「添加图片库」开始使用
+        </p>
+      )}
+    </SettingsCard>
+  );
+}
+
+
