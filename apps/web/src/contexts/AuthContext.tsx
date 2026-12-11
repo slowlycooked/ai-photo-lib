@@ -19,6 +19,54 @@ interface AuthContextValue {
   logout: () => Promise<void>;
 }
 
+/**
+ * Optimistic session cache so a full page refresh renders the app immediately
+ * instead of blocking on the "正在检查登录状态" screen while /auth/me is in
+ * flight. The entry only holds the public session payload (same shape as the
+ * /auth/me response; no cookie/secret material) and is only trusted while it
+ * is younger than the server session timeout — older entries fall back to the
+ * blocking check, and the background /auth/me revalidation reconciles any
+ * stale entry (401 → anonymous).
+ */
+const SESSION_STORAGE_KEY = "ai-photo-web.auth.session.v1";
+
+interface CachedSession {
+  session: AuthSession;
+  savedAt: number;
+}
+
+function readCachedSession(): AuthSession | null {
+  try {
+    const raw = window.localStorage.getItem(SESSION_STORAGE_KEY);
+    if (!raw) return null;
+    const cached = JSON.parse(raw) as CachedSession;
+    if (!cached?.session || typeof cached.savedAt !== "number") return null;
+    const maxAgeMs = Math.max(1, cached.session.sessionTimeoutMinutes) * 60_000;
+    if (Date.now() - cached.savedAt > maxAgeMs) return null;
+    return cached.session;
+  } catch {
+    return null;
+  }
+}
+
+function persistSession(session: AuthSession): void {
+  try {
+    const cached: CachedSession = { session, savedAt: Date.now() };
+    window.localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(cached));
+  } catch {
+    // localStorage unavailable (private mode etc.) — optimistic refresh is
+    // simply disabled; the blocking auth check still works.
+  }
+}
+
+function clearPersistedSession(): void {
+  try {
+    window.localStorage.removeItem(SESSION_STORAGE_KEY);
+  } catch {
+    // ignore
+  }
+}
+
 const AuthContext = createContext<AuthContextValue>({
   status: "loading",
   session: null,
@@ -28,8 +76,10 @@ const AuthContext = createContext<AuthContextValue>({
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
-  const [status, setStatus] = useState<AuthStatus>("loading");
-  const [session, setSession] = useState<AuthSession | null>(null);
+  const [status, setStatus] = useState<AuthStatus>(() =>
+    readCachedSession() ? "authenticated" : "loading",
+  );
+  const [session, setSession] = useState<AuthSession | null>(() => readCachedSession());
 
   useEffect(() => {
     let cancelled = false;
@@ -38,11 +88,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .me()
       .then((nextSession) => {
         if (cancelled) return;
+        persistSession(nextSession);
         setSession(nextSession);
         setStatus("authenticated");
       })
       .catch(() => {
         if (cancelled) return;
+        clearPersistedSession();
         queryClient.clear();
         setSession(null);
         setStatus("anonymous");
@@ -55,6 +107,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const handleExpired = () => {
+      clearPersistedSession();
       queryClient.clear();
       setSession(null);
       setStatus("anonymous");
@@ -65,6 +118,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = useCallback(async (username: string, password: string) => {
     const nextSession = await authApi.login(username, password);
+    persistSession(nextSession);
     queryClient.clear();
     setSession(nextSession);
     setStatus("authenticated");
@@ -78,6 +132,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         throw error;
       }
     } finally {
+      clearPersistedSession();
       queryClient.clear();
       setSession(null);
       setStatus("anonymous");

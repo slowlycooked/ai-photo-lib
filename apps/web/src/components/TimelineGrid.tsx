@@ -1,22 +1,42 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { FolderSearch, Grid3X3, ImageOff, LayoutGrid, Loader2, LocateFixed } from "lucide-react";
-import { usePhotos } from "@/hooks/usePhotos";
-import { useInfiniteScrollSentinel } from "@/hooks/useInfiniteScrollSentinel";
-import { MasonryGrid, type MasonryDensity } from "./MasonryGrid";
-import { PhotoCard } from "./PhotoCard";
-import { TimelineRail } from "./TimelineRail";
-import { api } from "@/api";
+import {
+  FolderSearch,
+  Grid2X2,
+  ImageOff,
+  LayoutGrid,
+  LocateFixed,
+  Maximize2,
+  Minimize2,
+  Rows3,
+  Rows4,
+  X,
+} from "lucide-react";
+import { api, type FolderScope, type Photo } from "@/api";
 import { queryKeys } from "@/api/queryKeys";
-import type { Photo, FolderScope } from "@/api";
+import { usePhotos } from "@/hooks/usePhotos";
 import { useAuth } from "@/contexts/AuthContext";
 import { canManageProjects } from "@/lib/permissions";
-
-const PhotoDetailModal = lazy(() =>
-  import("./photo-card/PhotoDetailModal").then((module) => ({
-    default: module.PhotoDetailModal,
-  })),
-);
+import { TimelineRail } from "./TimelineRail";
+import {
+  PHOTO_GRID_GAP,
+  usePhotoGridEntries,
+  type PhotoGridEntry,
+} from "@/features/photos/photoGridLayout";
+import { useVirtualWindow } from "@/features/photos/useVirtualRows";
+import { PhotoGrid } from "@/features/photos/PhotoGrid";
+import { PhotoInspector } from "@/features/photos/PhotoInspector";
+import { PhotoViewer } from "@/features/photos/PhotoViewer";
+import { useSelection } from "@/features/photos/useSelection";
+import type { GalleryMode, GalleryRowHeight } from "@/features/photos/galleryPreferences";
 
 interface TimelineGridProps {
   projectId?: number | null;
@@ -27,9 +47,26 @@ interface TimelineGridProps {
   targetAvailable?: boolean;
   targetFolderPath?: string | null;
   onClearTarget?: () => void;
+  /** 浏览模式偏好由 PhotosPage 持有，沉浸模式需要隐藏目录/时间轴面板 */
+  mode: GalleryMode;
+  rowHeight: GalleryRowHeight;
+  immersive: boolean;
+  /** 月份筛选由 PhotosPage 持有，时间轴点击与工具栏清除共用 */
+  monthKey: string | null;
+  monthFrom: string | null;
+  monthTo: string | null;
+  onMonthFilterChange: (key: string | null, from: string | null, to: string | null) => void;
+  onModeChange: (mode: GalleryMode) => void;
+  onRowHeightChange: (rowHeight: GalleryRowHeight) => void;
+  onImmersiveChange: (immersive: boolean) => void;
+  onVisibleMonthChange?: (key: string | null) => void;
 }
 
-const getPhotoHeight = (photo: Photo) => photo.width && photo.height ? photo.height / photo.width : 3 / 4;
+interface GalleryGroup {
+  key: string;
+  label: string;
+  items: Photo[];
+}
 
 function formatGroupLabel(key: string): string {
   if (key === "unknown") return "未知日期";
@@ -38,7 +75,7 @@ function formatGroupLabel(key: string): string {
   return d.toLocaleDateString("zh-CN", { year: "numeric", month: "long" });
 }
 
-function groupPhotosByMonth(photos: Photo[]): Map<string, Photo[]> {
+function groupPhotosByMonth(photos: Photo[]): GalleryGroup[] {
   const groups = new Map<string, Photo[]>();
   for (const photo of photos) {
     const raw = photo.taken_at ?? photo.created_at;
@@ -53,13 +90,30 @@ function groupPhotosByMonth(photos: Photo[]): Map<string, Photo[]> {
     bucket.push(photo);
     groups.set(key, bucket);
   }
-  return new Map(
-    [...groups.entries()].sort(([a], [b]) => {
+  return [...groups.entries()]
+    .sort(([a], [b]) => {
       if (a === "unknown") return 1;
       if (b === "unknown") return -1;
       return b.localeCompare(a);
     })
-  );
+    .map(([key, items]) => ({ key, label: formatGroupLabel(key), items }));
+}
+
+function entryIndexForPhoto(entries: PhotoGridEntry[], photoIndex: number): number | null {
+  for (let i = 0; i < entries.length; i += 1) {
+    const entry = entries[i];
+    if (entry.type === "row" && photoIndex >= entry.startIndex && photoIndex < entry.startIndex + entry.photos.length) {
+      return i;
+    }
+  }
+  return null;
+}
+
+function segmentedButton(active: boolean) {
+  return [
+    "inline-flex h-7 items-center gap-1 rounded-sm px-2 text-caption-sm transition-colors",
+    active ? "bg-secondary-bg text-ink" : "text-mute hover:bg-secondary-bg/60 hover:text-ink",
+  ].join(" ");
 }
 
 export function TimelineGrid({
@@ -71,27 +125,35 @@ export function TimelineGrid({
   targetAvailable,
   targetFolderPath,
   onClearTarget,
+  mode,
+  rowHeight,
+  immersive,
+  monthKey,
+  monthFrom,
+  monthTo,
+  onMonthFilterChange,
+  onModeChange,
+  onRowHeightChange,
+  onImmersiveChange,
+  onVisibleMonthChange,
 }: TimelineGridProps) {
   const auth = useAuth();
   const canDeletePhoto = canManageProjects(auth.session);
-  const [dateFrom, setDateFrom] = useState<string | null>(null);
-  const [dateTo, setDateTo] = useState<string | null>(null);
-  const [activeKey, setActiveKey] = useState<string | null>(null);
-  const [density, setDensity] = useState<MasonryDensity>("comfortable");
-  const [selectedPhotoIds, setSelectedPhotoIds] = useState<number[]>([]);
-  const [detailPhoto, setDetailPhoto] = useState<Photo | null>(null);
-  const [batchMessage, setBatchMessage] = useState<string | null>(null);
   const queryClient = useQueryClient();
 
-  const { data, fetchNextPage, hasNextPage, isFetchingNextPage, isLoading, isError } =
-    usePhotos({ projectId, dateFrom, dateTo, folderId, folderScope, initialPage });
+  const [visibleMonthKey, setVisibleMonthKey] = useState<string | null>(null);
+  const [batchMessage, setBatchMessage] = useState<string | null>(null);
+  const [inspectorPhotoId, setInspectorPhotoId] = useState<number | null>(null);
+  const [viewerIndex, setViewerIndex] = useState<number | null>(null);
+  const [containerWidth, setContainerWidth] = useState(0);
 
-  const sentinelRef = useInfiniteScrollSentinel<HTMLDivElement>({
-    hasNextPage,
-    isFetchingNextPage,
-    fetchNextPage,
-    requireScrollDown: true,
-  });
+  const galleryScrollRef = useRef<HTMLDivElement | null>(null);
+  const gridWrapRef = useRef<HTMLDivElement | null>(null);
+  const pendingAnchorPhotoId = useRef<number | null>(null);
+  const prevContainerWidthRef = useRef(0);
+
+  const { data, fetchNextPage, hasNextPage, isFetchingNextPage, isLoading, isError } =
+    usePhotos({ projectId, dateFrom: monthFrom, dateTo: monthTo, folderId, folderScope, initialPage });
 
   const allPhotos = useMemo(() => {
     const loaded = data?.pages.flatMap((p) => p.items) ?? [];
@@ -104,30 +166,97 @@ export function TimelineGrid({
     return Array.from(uniqueById.values());
   }, [data]);
   const total = data?.pages[0]?.total ?? 0;
+  const orderedIds = useMemo(() => allPhotos.map((photo) => photo.id), [allPhotos]);
   const groups = useMemo(() => groupPhotosByMonth(allPhotos), [allPhotos]);
-  const selectedIds = useMemo(() => new Set(selectedPhotoIds), [selectedPhotoIds]);
   const isInitialLoading = isLoading && allPhotos.length === 0;
-  const priorityPhotoIds = useMemo(
-    () => new Set(allPhotos.slice(0, 8).map((photo) => photo.id)),
-    [allPhotos],
-  );
 
+  const selection = useSelection({
+    orderedIds,
+    resetKey: `${projectId ?? "none"}:${folderId ?? "root"}:${folderScope}:${monthFrom ?? ""}:${monthTo ?? ""}`,
+  });
+
+  const { entries, heights } = usePhotoGridEntries({
+    groups,
+    mode,
+    containerWidth,
+    rowHeight,
+  });
+  const virtual = useVirtualWindow({
+    scrollRef: galleryScrollRef,
+    heights,
+    gap: PHOTO_GRID_GAP,
+    overscan: 8,
+    enabled: containerWidth > 0,
+  });
+  const virtualRef = useRef(virtual);
+  virtualRef.current = virtual;
+
+  // 容器宽度：滚动内容区的可视宽度（去掉左右 padding）
+  useLayoutEffect(() => {
+    const element = gridWrapRef.current;
+    if (!element) return;
+    const update = () => setContainerWidth(element.clientWidth);
+    update();
+    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(update) : null;
+    observer?.observe(element);
+    return () => observer?.disconnect();
+  }, []);
+
+  const firstVisiblePhotoId = useCallback((): number | null => {
+    for (let i = virtual.start; i < entries.length; i += 1) {
+      const entry = entries[i];
+      if (entry.type === "row") return entry.photos[0]?.id ?? null;
+    }
+    return allPhotos[0]?.id ?? null;
+  }, [entries, virtual.start, allPhotos]);
+
+  const captureAnchor = useCallback(() => {
+    pendingAnchorPhotoId.current = firstVisiblePhotoId();
+  }, [firstVisiblePhotoId]);
+
+  // 容器宽度变化（例如 Inspector 推开画廊）后，按锚点照片恢复滚动位置
+  useLayoutEffect(() => {
+    const previous = prevContainerWidthRef.current;
+    prevContainerWidthRef.current = containerWidth;
+    if (previous !== 0 && containerWidth !== previous && pendingAnchorPhotoId.current != null) {
+      const photoIndex = orderedIds.indexOf(pendingAnchorPhotoId.current);
+      const entryIndex = photoIndex >= 0 ? entryIndexForPhoto(entries, photoIndex) : null;
+      if (entryIndex != null) virtual.scrollToIndex(entryIndex);
+      pendingAnchorPhotoId.current = null;
+    }
+  }, [containerWidth, entries, orderedIds]);
+
+  // 切换月份筛选后回到顶部
+  useEffect(() => {
+    const element = galleryScrollRef.current;
+    if (element) element.scrollTop = 0;
+  }, [monthFrom, monthTo]);
+
+  // 深链定位：目标照片进入已加载列表后，滚动到所在行
   useEffect(() => {
     if (targetPhotoId == null || targetAvailable === false) return;
-    const frame = requestAnimationFrame(() => {
-      const target = document.getElementById(`photo-${targetPhotoId}`);
-      if (!target) return;
-      const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-      target.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "center" });
-      target.focus({ preventScroll: true });
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [allPhotos, targetAvailable, targetPhotoId]);
+    const photoIndex = orderedIds.indexOf(targetPhotoId);
+    if (photoIndex < 0) return;
+    const entryIndex = entryIndexForPhoto(entries, photoIndex);
+    if (entryIndex != null) {
+      virtualRef.current.scrollToIndex(entryIndex);
+    }
+  }, [entries, orderedIds, targetAvailable, targetPhotoId]);
 
   useEffect(() => {
-    setSelectedPhotoIds([]);
     setBatchMessage(null);
-  }, [projectId, folderId, folderScope, dateFrom, dateTo]);
+  }, [projectId, folderId, folderScope, monthFrom, monthTo]);
+
+  // Inspector 指向的照片被删除后自动关闭
+  useEffect(() => {
+    if (inspectorPhotoId != null && !orderedIds.includes(inspectorPhotoId)) {
+      setInspectorPhotoId(null);
+    }
+  }, [inspectorPhotoId, orderedIds]);
+
+  useEffect(() => {
+    onVisibleMonthChange?.(visibleMonthKey);
+  }, [onVisibleMonthChange, visibleMonthKey]);
 
   const batchDeleteMutation = useMutation({
     mutationFn: (queueOriginal: boolean) => {
@@ -135,12 +264,12 @@ export function TimelineGrid({
         throw new Error("未选择项目");
       }
       return api.projectPhotos.batchDeleteRecords(projectId, {
-        photo_ids: selectedPhotoIds,
+        photo_ids: [...selection.selectedIds],
         delete_original: queueOriginal,
       });
     },
     onSuccess: (result) => {
-      setSelectedPhotoIds([]);
+      selection.clear();
       setBatchMessage(
         `批量删除完成：删除 ${result.deleted_count} 张，写入 NAS 清单 ${result.queued_original_for_trash_count} 张，未命中 ${result.not_found_photo_ids.length} 张。`,
       );
@@ -154,113 +283,181 @@ export function TimelineGrid({
     },
   });
 
-  const selectedCount = selectedPhotoIds.length;
-  const currentMonthKey = activeKey ?? [...groups.keys()][0] ?? null;
-  const currentMonthPhotoIds = currentMonthKey
-    ? (groups.get(currentMonthKey) ?? []).map((photo) => photo.id)
+  const selectedCount = selection.count;
+  const allLoadedSelected =
+    orderedIds.length > 0 && orderedIds.every((id) => selection.selectedIds.has(id));
+  const inspectorIndex = inspectorPhotoId != null ? orderedIds.indexOf(inspectorPhotoId) : -1;
+  const inspectorPhoto = inspectorIndex >= 0 ? allPhotos[inspectorIndex] : null;
+  const visibleMonth = visibleMonthKey ?? monthKey;
+  const currentMonthPhotoIds = visibleMonth
+    ? (groups.find((group) => group.key === visibleMonth)?.items ?? []).map((photo) => photo.id)
     : [];
-  const currentMonthSelected =
-    currentMonthPhotoIds.length > 0 &&
-    currentMonthPhotoIds.every((photoId) => selectedIds.has(photoId));
-  const detailIndex = detailPhoto ? allPhotos.findIndex((photo) => photo.id === detailPhoto.id) : -1;
-  const hasPrevPhoto = detailIndex > 0;
-  const hasNextPhoto = detailIndex >= 0 && detailIndex < allPhotos.length - 1;
-  const allLoadedIds = allPhotos.map((photo) => photo.id);
-  const allLoadedSelected = allLoadedIds.length > 0 && allLoadedIds.every((id) => selectedIds.has(id));
 
-  const togglePhotoSelection = useCallback((photoId: number, checked: boolean) => {
-    setBatchMessage(null);
-    setSelectedPhotoIds((prev) => {
-      if (checked) {
-        if (prev.includes(photoId)) {
-          return prev;
-        }
-        return [...prev, photoId];
-      }
-      return prev.filter((id) => id !== photoId);
-    });
-  }, []);
+  const openInspector = useCallback(
+    (photo: Photo) => {
+      captureAnchor();
+      setInspectorPhotoId(photo.id);
+    },
+    [captureAnchor],
+  );
 
-  const handlePhotoDeleted = useCallback((photoId: number) => {
-    setSelectedPhotoIds((prev) => prev.filter((id) => id !== photoId));
-  }, []);
-
-  const closeDetail = useCallback(() => setDetailPhoto(null), []);
-
-  const toggleSelectByPhotoIds = (photoIds: number[]) => {
-    if (photoIds.length === 0) {
-      return;
-    }
-    setBatchMessage(null);
-    setSelectedPhotoIds((prev) => {
-      const previousIds = new Set(prev);
-      const groupIds = new Set(photoIds);
-      const allSelected = photoIds.every((id) => previousIds.has(id));
-      if (allSelected) {
-        return prev.filter((id) => !groupIds.has(id));
-      }
-      const merged = new Set(prev);
-      for (const id of photoIds) {
-        merged.add(id);
-      }
-      return Array.from(merged);
-    });
-  };
-
-  const toggleSelectAllLoaded = () => {
-    setBatchMessage(null);
-    if (allLoadedSelected) {
-      const loadedIds = new Set(allLoadedIds);
-      setSelectedPhotoIds((prev) => prev.filter((id) => !loadedIds.has(id)));
-      return;
-    }
-    setSelectedPhotoIds((prev) => {
-      const merged = new Set(prev);
-      for (const id of allLoadedIds) {
-        merged.add(id);
-      }
-      return Array.from(merged);
-    });
-  };
-
-  const clearSelected = () => {
-    setBatchMessage(null);
-    setSelectedPhotoIds([]);
-  };
+  const openViewer = useCallback((photo: Photo) => {
+    const index = orderedIds.indexOf(photo.id);
+    if (index >= 0) setViewerIndex(index);
+  }, [orderedIds]);
 
   const handleBatchDelete = (queueOriginal: boolean) => {
-    if (!canDeletePhoto) {
-      return;
-    }
-    if (selectedCount === 0 || batchDeleteMutation.isPending) {
-      return;
-    }
+    if (!canDeletePhoto) return;
+    if (selectedCount === 0 || batchDeleteMutation.isPending) return;
     const actionText = queueOriginal
       ? `移除 ${selectedCount} 张照片的库记录和缩略图，并把原图写入 NAS 垃圾箱清单（原图不会被直接删除）`
       : `移除 ${selectedCount} 张照片的库记录和缩略图（原图保留）`;
-    if (!window.confirm(`确认${actionText}吗？`)) {
-      return;
-    }
+    if (!window.confirm(`确认${actionText}吗？`)) return;
     batchDeleteMutation.mutate(queueOriginal);
   };
 
-  const handleMonthSelect = (key: string, from: string, to: string) => {
-    if (activeKey === key) {
-      // Clicking same month → clear filter
-      setActiveKey(null);
-      setDateFrom(null);
-      setDateTo(null);
-    } else {
-      setActiveKey(key);
-      setDateFrom(from);
-      setDateTo(to);
-    }
+  const renderToolbar = (): ReactNode => (
+    <div className="space-y-2 px-4 pt-3">
+      {targetPhotoId != null && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-primary/30 bg-primary/5 px-4 py-2.5">
+          <div className="flex min-w-0 items-center gap-3">
+            <LocateFixed className="h-5 w-5 shrink-0 text-link" />
+            <div className="min-w-0">
+              <p className="text-body-sm font-semibold text-ink">
+                {targetAvailable === false
+                  ? "原照片已移出图库，已定位到它原先所在的文件夹"
+                  : "已定位并高亮目标照片"}
+              </p>
+              {targetFolderPath != null && (
+                <p className="truncate text-caption-sm text-mute" title={targetFolderPath || "图库根目录"}>
+                  {targetFolderPath || "图库根目录"}
+                </p>
+              )}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClearTarget}
+            className="shrink-0 text-caption-sm font-semibold text-link hover:text-link-pressed"
+          >
+            从文件夹顶部查看
+          </button>
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="text-body-sm text-mute">
+          可浏览 <span className="font-semibold text-ink">{total.toLocaleString()}</span> 张
+          {allPhotos.length < total ? ` · 已加载 ${allPhotos.length.toLocaleString()} 张` : ""}
+        </p>
+        {canDeletePhoto && orderedIds.length > 0 && (
+          <button
+            type="button"
+            onClick={() => selection.setMany(orderedIds, !allLoadedSelected)}
+            className="text-caption-sm text-link hover:text-link-pressed"
+          >
+            {allLoadedSelected ? "取消已加载全选" : "选择已加载全部"}
+          </button>
+        )}
+        {canDeletePhoto && visibleMonth && currentMonthPhotoIds.length > 0 && (
+          <button
+            type="button"
+            onClick={() => selection.setMany(currentMonthPhotoIds, true)}
+            className="text-caption-sm text-link hover:text-link-pressed"
+          >
+            选择本月已加载（{currentMonthPhotoIds.length}）
+          </button>
+        )}
+        {monthKey && (
+          <button
+            type="button"
+            onClick={() => {
+              onMonthFilterChange(null, null, null);
+            }}
+            className="inline-flex items-center gap-1 text-caption-sm text-link hover:text-link-pressed"
+          >
+            <X className="h-3 w-3" /> 清除月份筛选
+          </button>
+        )}
+
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          <div className="flex items-center rounded-md border border-hairline p-0.5" role="group" aria-label="浏览模式">
+            <button type="button" onClick={() => { captureAnchor(); onModeChange("large"); }} aria-pressed={mode === "large"} className={segmentedButton(mode === "large")}>
+              <LayoutGrid className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" /> 大图
+            </button>
+            <button type="button" onClick={() => { captureAnchor(); onModeChange("compact"); }} aria-pressed={mode === "compact"} className={segmentedButton(mode === "compact")}>
+              <Grid2X2 className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" /> 紧凑
+            </button>
+          </div>
+          {mode === "large" && (
+            <div className="flex items-center rounded-md border border-hairline p-0.5" role="group" aria-label="缩略图大小">
+              <button type="button" onClick={() => { captureAnchor(); onRowHeightChange(220); }} aria-pressed={rowHeight === 220} className={segmentedButton(rowHeight === 220)} aria-label="紧凑行高">
+                <Rows3 className="h-4 w-4" strokeWidth={1.5} />
+              </button>
+              <button type="button" onClick={() => { captureAnchor(); onRowHeightChange(240); }} aria-pressed={rowHeight === 240} className={segmentedButton(rowHeight === 240)} aria-label="标准行高">
+                <Rows4 className="h-4 w-4" strokeWidth={1.5} />
+              </button>
+              <button type="button" onClick={() => { captureAnchor(); onRowHeightChange(280); }} aria-pressed={rowHeight === 280} className={segmentedButton(rowHeight === 280)} aria-label="宽松行高">
+                <LayoutGrid className="h-4 w-4" strokeWidth={1.5} />
+              </button>
+            </div>
+          )}
+          <button
+            type="button"
+            onClick={() => onImmersiveChange(!immersive)}
+            aria-pressed={immersive}
+            className={segmentedButton(immersive)}
+            aria-label={immersive ? "退出沉浸模式" : "沉浸模式"}
+            title={immersive ? "退出沉浸模式" : "沉浸模式"}
+          >
+            {immersive ? <Minimize2 className="h-4 w-4" strokeWidth={1.5} /> : <Maximize2 className="h-4 w-4" strokeWidth={1.5} />}
+          </button>
+        </div>
+      </div>
+      {batchMessage && <p className="text-caption-sm text-mute">{batchMessage}</p>}
+    </div>
+  );
+
+  const renderSelectionToolbar = (): ReactNode => {
+    if (selectedCount === 0) return null;
+    return (
+      <div className="fixed bottom-4 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-lg border border-hairline bg-canvas px-3 py-2 shadow-lg">
+        <span className="text-body-sm font-medium text-ink">已选择 {selectedCount} 张（已加载）</span>
+        {canDeletePhoto && (
+          <>
+            <button
+              type="button"
+              disabled={batchDeleteMutation.isPending}
+              onClick={() => handleBatchDelete(false)}
+              className="inline-flex h-8 items-center rounded-md border border-hairline px-3 text-btn-sm text-ink hover:bg-secondary-bg disabled:opacity-50"
+            >
+              删除记录
+            </button>
+            <button
+              type="button"
+              disabled={batchDeleteMutation.isPending}
+              onClick={() => handleBatchDelete(true)}
+              className="inline-flex h-8 items-center rounded-md border border-danger/40 px-3 text-btn-sm text-danger hover:bg-danger/10 disabled:opacity-50"
+            >
+              移除并写入 NAS 清单
+            </button>
+          </>
+        )}
+        <button
+          type="button"
+          onClick={selection.clear}
+          className="inline-flex h-8 items-center rounded-md px-2 text-btn-sm text-mute hover:text-ink"
+        >
+          取消选择
+        </button>
+      </div>
+    );
   };
 
   if (isError) {
     return (
-      <div className="flex flex-col items-center justify-center py-24 gap-3 text-mute">
-        <ImageOff className="w-8 h-8" />
+      <div className="flex flex-1 flex-col items-center justify-center gap-3 py-24 text-mute">
+        <ImageOff className="h-8 w-8" />
         <p className="text-body-sm">无法连接 API，请确认后端服务已启动</p>
       </div>
     );
@@ -268,7 +465,7 @@ export function TimelineGrid({
 
   if (!isLoading && allPhotos.length === 0 && targetPhotoId != null) {
     return (
-      <div className="flex flex-col items-center justify-center gap-4 py-24 text-mute">
+      <div className="flex flex-1 flex-col items-center justify-center gap-4 py-24 text-mute">
         <div className="flex h-20 w-20 items-center justify-center rounded-full bg-secondary-bg">
           <FolderSearch className="h-9 w-9 text-stone" />
         </div>
@@ -285,277 +482,80 @@ export function TimelineGrid({
 
   if (!isLoading && allPhotos.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center py-24 gap-4 text-mute">
-        <div className="w-20 h-20 rounded-full bg-secondary-bg flex items-center justify-center">
-          <ImageOff className="w-9 h-9 text-stone" />
+      <div className="flex flex-1 flex-col items-center justify-center gap-4 py-24 text-mute">
+        <div className="flex h-20 w-20 items-center justify-center rounded-full bg-secondary-bg">
+          <ImageOff className="h-9 w-9 text-stone" />
         </div>
         <div className="text-center">
           <p className="text-heading-md font-semibold text-ink">还没有照片</p>
-          <p className="text-body-sm text-mute mt-1">点击上方「重新扫描」或先启动扫描导入照片</p>
+          <p className="mt-1 text-body-sm text-mute">点击上方「重新扫描」或先启动扫描导入照片</p>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="flex gap-4">
-      {/* Photo grid */}
-      <div className="flex-1 min-w-0 space-y-8">
-        {targetPhotoId != null && (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-primary/30 bg-primary/5 px-4 py-3">
-            <div className="flex min-w-0 items-center gap-3">
-              <LocateFixed className="h-5 w-5 shrink-0 text-link" />
-              <div className="min-w-0">
-                <p className="text-body-sm font-semibold text-ink">
-                  {targetAvailable === false
-                    ? "原照片已移出图库，已定位到它原先所在的文件夹"
-                    : "已定位并高亮目标照片"}
-                </p>
-                {targetFolderPath != null && (
-                  <p className="truncate text-caption-sm text-mute" title={targetFolderPath || "图库根目录"}>
-                    {targetFolderPath || "图库根目录"}
-                  </p>
-                )}
+    <div className="flex min-h-0 flex-1 flex-col">
+      {renderToolbar()}
+      <div className="flex min-h-0 flex-1">
+        <div ref={galleryScrollRef} className="min-w-0 flex-1 overflow-y-auto px-4 pb-16">
+          <div ref={gridWrapRef}>
+            {isInitialLoading ? (
+              <div className="flex items-center justify-center gap-2 py-24 text-mute">
+                <span className="h-5 w-5 animate-spin rounded-full border-2 border-hairline border-t-accent motion-reduce:animate-none" />
+                <span className="text-body-sm">正在加载照片…</span>
               </div>
-            </div>
-            <button
-              type="button"
-              onClick={onClearTarget}
-              className="shrink-0 text-caption-sm font-semibold text-link hover:text-link-pressed"
-            >
-              从文件夹顶部查看
-            </button>
-          </div>
-        )}
-        <div className="flex flex-wrap items-center gap-3">
-          <p className="text-body-sm text-mute">
-            可浏览 <span className="font-semibold text-ink">{total.toLocaleString()}</span> 张
-            {allPhotos.length < total ? ` · 已加载 ${allPhotos.length.toLocaleString()} 张` : ""}
-          </p>
-          {canDeletePhoto && (
-            <button
-              type="button"
-              onClick={toggleSelectAllLoaded}
-              className="text-caption-sm text-link hover:text-link-pressed"
-            >
-              {allLoadedSelected ? "取消当前页全选" : "勾选当前页全部"}
-            </button>
-          )}
-          {canDeletePhoto && selectedCount > 0 && (
-            <button
-              type="button"
-              onClick={clearSelected}
-              className="text-caption-sm text-link hover:text-link-pressed"
-            >
-              清空已选（{selectedCount}）
-            </button>
-          )}
-          {activeKey && (
-            <button
-              onClick={() => {
-                setActiveKey(null);
-                setDateFrom(null);
-                setDateTo(null);
-              }}
-              className="text-caption-sm text-link hover:text-link-pressed"
-            >
-              × 清除月份筛选
-            </button>
-          )}
-          <div className="ml-auto flex items-center rounded-sm border border-hairline p-0.5" role="group" aria-label="网格密度">
-            <button
-              type="button"
-              onClick={() => setDensity("comfortable")}
-              aria-pressed={density === "comfortable"}
-              className={[
-                "inline-flex h-7 items-center gap-1 rounded-sm px-2 text-caption-sm transition-colors",
-                density === "comfortable"
-                  ? "bg-secondary-bg text-ink"
-                  : "text-mute hover:bg-secondary-bg/60 hover:text-ink",
-              ].join(" ")}
-            >
-              <LayoutGrid className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
-              大图
-            </button>
-            <button
-              type="button"
-              onClick={() => setDensity("compact")}
-              aria-pressed={density === "compact"}
-              className={[
-                "inline-flex h-7 items-center gap-1 rounded-sm px-2 text-caption-sm transition-colors",
-                density === "compact"
-                  ? "bg-secondary-bg text-ink"
-                  : "text-mute hover:bg-secondary-bg/60 hover:text-ink",
-              ].join(" ")}
-            >
-              <Grid3X3 className="h-4 w-4" strokeWidth={1.5} aria-hidden="true" />
-              紧凑
-            </button>
-          </div>
-        </div>
-
-        {canDeletePhoto && selectedCount > 0 && (
-          <div className="fixed left-4 right-4 lg:left-[244px] lg:right-auto top-16 z-30 rounded-md border border-hairline bg-canvas p-3 shadow-lg lg:w-[min(28rem,calc(100vw-2rem))]">
-            <div className="flex flex-wrap items-center gap-3">
-              <span className="text-body-sm text-ink">已选 {selectedCount} 张</span>
-              {currentMonthPhotoIds.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => toggleSelectByPhotoIds(currentMonthPhotoIds)}
-                  className="text-caption-sm text-mute hover:text-ink"
-                >
-                  {currentMonthSelected ? "取消当前月" : "选择当前月"}
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={clearSelected}
-                className="text-caption-sm text-mute hover:text-ink"
-              >
-                清空选择
-              </button>
-              <details className="relative ml-auto">
-                <summary className="inline-flex h-8 cursor-pointer list-none items-center gap-1.5 rounded-sm border border-hairline px-2.5 text-caption-md font-medium text-ink hover:bg-secondary-bg [&::-webkit-details-marker]:hidden">
-                  更多操作
-                </summary>
-                <div className="absolute right-0 z-10 mt-1 w-64 space-y-1 rounded-md border border-hairline bg-canvas p-2 shadow-lg">
-                  <button
-                    type="button"
-                    onClick={() => handleBatchDelete(false)}
-                    disabled={batchDeleteMutation.isPending}
-                    className="inline-flex w-full items-center gap-1.5 rounded-sm px-2 py-1.5 text-left text-caption-md text-ink hover:bg-surface-card disabled:opacity-60"
-                  >
-                    移除所选库记录
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleBatchDelete(true)}
-                    disabled={batchDeleteMutation.isPending}
-                    className="inline-flex w-full items-center gap-1.5 rounded-sm px-2 py-1.5 text-left text-caption-md text-danger hover:bg-danger/10 disabled:opacity-60"
-                  >
-                    移除并提交 NAS 垃圾箱清单
-                  </button>
-                </div>
-              </details>
-            </div>
-            {batchDeleteMutation.isPending && (
-              <p className="mt-2 flex items-center gap-1.5 text-caption-sm text-mute" role="status">
-                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                正在移除…
-              </p>
+            ) : (
+              <PhotoGrid
+                entries={entries}
+                start={virtual.start}
+                end={virtual.end}
+                offsetY={virtual.offsetY}
+                totalHeight={virtual.totalHeight}
+                selectMode={canDeletePhoto}
+                selectedIds={selection.selectedIds}
+                activePhotoId={inspectorPhotoId}
+                onOpenPhoto={openInspector}
+                onPreviewPhoto={openViewer}
+                onToggleSelect={selection.toggle}
+              />
             )}
           </div>
-        )}
+          {hasNextPage && (
+            <div className="flex justify-center py-6">
+              <button
+                type="button"
+                onClick={() => fetchNextPage()}
+                disabled={isFetchingNextPage}
+                className="inline-flex h-9 items-center gap-2 rounded-md border border-hairline px-4 text-btn-sm text-ink hover:bg-secondary-bg disabled:opacity-50"
+              >
+                {isFetchingNextPage ? "正在加载…" : "加载更多"}
+              </button>
+            </div>
+          )}
+        </div>
 
-        {batchMessage && <p className="text-caption-sm text-mute">{batchMessage}</p>}
-
-        {isInitialLoading && (
-          <div className="flex items-center justify-center gap-2 py-10 text-mute">
-            <Loader2 className="w-4 h-4 animate-spin" />
-            <span className="text-body-sm">正在加载首批照片…</span>
-          </div>
-        )}
-
-        {[...groups.entries()].map(([key, photos]) => (
-          <section key={key}>
-            {(() => {
-              const groupPhotoIds = photos.map((photo) => photo.id);
-              const groupAllSelected =
-                groupPhotoIds.length > 0 && groupPhotoIds.every((id) => selectedIds.has(id));
-
-              return (
-                <div className="sticky top-0 z-10 -mx-1 mb-3 flex flex-wrap items-center gap-2 bg-canvas/95 px-1 py-1 backdrop-blur">
-                  {canDeletePhoto ? (
-                    <button
-                      type="button"
-                      onClick={() => toggleSelectByPhotoIds(groupPhotoIds)}
-                      className="text-heading-md font-semibold text-ink hover:text-link-pressed"
-                      title={groupAllSelected ? "取消该日期全选" : "全选该日期"}
-                    >
-                      {formatGroupLabel(key)}
-                      <span className="ml-2 text-body-sm font-normal text-mute">
-                        {photos.length} 张
-                      </span>
-                      <span className="ml-2 text-caption-sm text-link">
-                        {groupAllSelected ? "取消全选" : "全选"}
-                      </span>
-                    </button>
-                  ) : (
-                    <p className="text-heading-md font-semibold text-ink">
-                      {formatGroupLabel(key)}
-                      <span className="ml-2 text-body-sm font-normal text-mute">
-                        {photos.length} 张
-                      </span>
-                    </p>
-                  )}
-                </div>
-              );
-            })()}
-            <MasonryGrid
-              items={photos}
-              getKey={(photo) => photo.id}
-              getItemHeight={getPhotoHeight}
-              density={density}
-              renderItem={(photo) => (
-                <PhotoCard
-                  photo={photo}
-                  priority={priorityPhotoIds.has(photo.id)}
-                  selectMode={canDeletePhoto}
-                  selected={selectedIds.has(photo.id)}
-                  onToggleSelect={togglePhotoSelection}
-                  onOpen={setDetailPhoto}
-                  highlighted={photo.id === targetPhotoId && targetAvailable !== false}
-                />
-              )}
-            />
-          </section>
-        ))}
-
-        <div ref={sentinelRef} className="h-4" />
-
-        {isFetchingNextPage && (
-          <div className="flex justify-center py-6">
-            <Loader2 className="w-5 h-5 animate-spin text-mute" />
-          </div>
+        {inspectorPhoto && (
+          <PhotoInspector
+            photo={inspectorPhoto}
+            onClose={() => setInspectorPhotoId(null)}
+            onPrev={inspectorIndex > 0 ? () => { captureAnchor(); setInspectorPhotoId(orderedIds[inspectorIndex - 1]); } : undefined}
+            onNext={inspectorIndex >= 0 && inspectorIndex < orderedIds.length - 1 ? () => { captureAnchor(); setInspectorPhotoId(orderedIds[inspectorIndex + 1]); } : undefined}
+            hasPrev={inspectorIndex > 0}
+            hasNext={inspectorIndex >= 0 && inspectorIndex < orderedIds.length - 1}
+          />
         )}
       </div>
-
-      {/* Right-side timeline rail */}
-      {targetPhotoId == null && (
-        <TimelineRail
-          projectId={projectId}
-          folderId={folderId}
-          folderScope={folderScope}
-          activeKey={activeKey}
-          onSelect={handleMonthSelect}
+      {renderSelectionToolbar()}
+      {viewerIndex != null && allPhotos[viewerIndex] && (
+        <PhotoViewer
+          photo={allPhotos[viewerIndex]}
+          index={viewerIndex}
+          total={allPhotos.length}
+          onClose={() => setViewerIndex(null)}
+          onPrev={viewerIndex > 0 ? () => setViewerIndex(viewerIndex - 1) : undefined}
+          onNext={viewerIndex < allPhotos.length - 1 ? () => setViewerIndex(viewerIndex + 1) : undefined}
         />
-      )}
-
-      {detailPhoto && (
-        <Suspense
-          fallback={
-            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 text-white">
-              <span className="text-body-sm">正在加载照片详情…</span>
-            </div>
-          }
-        >
-          <PhotoDetailModal
-            photo={detailPhoto}
-            onClose={closeDetail}
-            onDeleted={(photoId) => {
-              handlePhotoDeleted(photoId);
-              setDetailPhoto(null);
-            }}
-            onPrev={
-              hasPrevPhoto ? () => setDetailPhoto(allPhotos[detailIndex - 1]) : undefined
-            }
-            onNext={
-              hasNextPhoto ? () => setDetailPhoto(allPhotos[detailIndex + 1]) : undefined
-            }
-            hasPrev={hasPrevPhoto}
-            hasNext={hasNextPhoto}
-          />
-        </Suspense>
       )}
     </div>
   );

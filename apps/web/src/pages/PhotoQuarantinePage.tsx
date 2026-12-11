@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { PageShell } from "@/app/PageShell";
 import {
   AlertTriangle,
   ArchiveRestore,
@@ -475,12 +476,12 @@ export function PhotoQuarantinePage() {
   const calibration = calibrationQuery.data;
 
   if (selectedProjectId == null) {
-    return <main className="max-w-6xl mx-auto px-6 py-8 text-mute">请先选择一个项目。</main>;
+    return <PageShell className="max-w-6xl mx-auto px-6 py-8 text-mute">请先选择一个项目。</PageShell>;
   }
   if (projects.length > 0 && !projectExists) return <Navigate to="/photos" replace />;
 
   return (
-    <main className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+    <PageShell className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex min-w-0 items-start gap-3">
           <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-danger/10 text-danger">
@@ -855,7 +856,7 @@ export function PhotoQuarantinePage() {
           </nav>
         )}
       </section>
-    </main>
+    </PageShell>
   );
 }
 

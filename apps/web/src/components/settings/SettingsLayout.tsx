@@ -10,6 +10,7 @@ import {
   UsersRound,
 } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
+import { PageShell } from "@/app/PageShell";
 import { AI_MODELS_SECTION } from "@/lib/settingsPaths";
 
 const globalNavItems = [
@@ -21,7 +22,7 @@ const globalNavItems = [
 
 function navClass(isActive: boolean) {
   return [
-    "group flex min-w-0 items-center gap-3 rounded-xl border px-3 py-2.5 text-body-sm transition-colors",
+    "group flex min-w-0 items-center gap-3 rounded-lg border px-3 py-2.5 text-body-sm transition-colors",
     "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-2",
     isActive
       ? "border-primary/25 bg-primary/10 text-link font-semibold"
@@ -38,7 +39,7 @@ function SettingsSidebar({ projectId }: { projectId: number | null }) {
     projectId != null ? `/projects/${projectId}/settings/${AI_MODELS_SECTION}` : `/settings/${AI_MODELS_SECTION}`;
 
   return (
-    <aside className="h-fit space-y-5 rounded-2xl border border-hairline bg-canvas p-3 shadow-sm lg:sticky lg:top-20">
+    <aside className="h-fit space-y-5 rounded-xl border border-hairline bg-canvas p-3 shadow-sm lg:sticky lg:top-20">
       {isAdmin ? (
         <div>
           <p className="px-3 pb-2 text-caption-sm font-medium text-mute">系统</p>
@@ -90,10 +91,10 @@ export function SettingsLayout({
   children: React.ReactNode;
 }) {
   return (
-    <main className="mx-auto max-w-[1440px] space-y-5 px-4 py-5 sm:px-6 sm:py-7">
-      <header className="flex flex-col gap-4 rounded-2xl border border-hairline bg-canvas p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:p-5">
+    <PageShell className="mx-auto max-w-[1440px] space-y-5 px-4 py-5 sm:px-6 sm:py-7">
+      <header className="flex flex-col gap-4 rounded-xl border border-hairline bg-canvas p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:p-5">
         <div className="flex min-w-0 items-start gap-3">
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-link">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-link">
             <Settings2 className="h-5 w-5" aria-hidden="true" />
           </span>
           <div className="min-w-0">
@@ -102,7 +103,7 @@ export function SettingsLayout({
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2 sm:justify-end">
-          <div className="flex h-10 items-center gap-2 rounded-xl bg-secondary-bg px-3 text-body-sm">
+          <div className="flex h-10 items-center gap-2 rounded-lg bg-secondary-bg px-3 text-body-sm">
             <span className="text-mute">当前项目</span>
             <span className="font-semibold tabular-nums text-ink">
               {currentProjectId != null ? `#${currentProjectId}` : "未选择"}
@@ -111,7 +112,7 @@ export function SettingsLayout({
           {currentProjectId != null && showProjectSettingsLink && (
             <Link
               to={`/projects/${currentProjectId}/settings/${AI_MODELS_SECTION}`}
-              className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-hairline px-3 text-body-sm font-medium text-ink transition-colors hover:bg-surface-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-2"
+              className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-hairline px-3 text-body-sm font-medium text-ink transition-colors hover:bg-surface-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-2"
             >
               项目设置
               <ChevronRight className="h-4 w-4" aria-hidden="true" />
@@ -125,6 +126,6 @@ export function SettingsLayout({
         <SettingsSidebar projectId={currentProjectId} />
         <section className="min-w-0 space-y-5" aria-label="设置内容">{children}</section>
       </div>
-    </main>
+    </PageShell>
   );
 }

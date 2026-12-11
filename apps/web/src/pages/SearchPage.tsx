@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { PageShell } from "@/app/PageShell";
 import { Bookmark, X } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 import {
@@ -243,7 +244,7 @@ export function SearchPage() {
   }
 
   return (
-    <main className="mx-auto max-w-[1440px] space-y-5 px-4 py-5 sm:px-6">
+    <PageShell className="mx-auto max-w-[1440px] space-y-5 px-4 py-5 sm:px-6">
       <div className={hasResults ? "" : "mx-auto max-w-3xl pt-[10vh] space-y-4"}>
         <SearchInput
           value={input}
@@ -305,6 +306,6 @@ export function SearchPage() {
           />
         </>
       ) : null}
-    </main>
+    </PageShell>
   );
 }

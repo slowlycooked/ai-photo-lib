@@ -1,7 +1,10 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Navigate } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
+import { PageShell } from "@/app/PageShell";
 import { api } from "@/api";
+import { PeopleGallery } from "@/features/people/PeopleGallery";
 import { PeopleHeader } from "@/components/people/PeopleHeader";
 import { PeopleSidebar } from "@/components/people/PeopleSidebar";
 import { PeopleToolbar } from "@/components/people/PeopleToolbar";
@@ -10,6 +13,16 @@ import { usePeoplePage } from "@/hooks/usePeoplePage";
 
 export function PeoplePage() {
   const [mobilePane, setMobilePane] = useState<"list" | "detail">("list");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const viewMode: "gallery" | "workspace" = searchParams.get("view") === "gallery" ? "gallery" : "workspace";
+
+  const setViewMode = (mode: "gallery" | "workspace") => {
+    const next = new URLSearchParams(searchParams);
+    if (mode === "gallery") next.set("view", "gallery");
+    else next.delete("view");
+    setSearchParams(next, { replace: true });
+  };
+
   const {
     currentProject,
     selectedProjectId,
@@ -89,11 +102,11 @@ export function PeoplePage() {
 
   if (selectedProjectId == null) {
     return (
-      <main className="max-w-[1440px] mx-auto px-4 sm:px-6 py-6">
-        <div className="bg-canvas border border-hairline rounded-xl p-6 text-mute">
+      <PageShell className="max-w-[1440px] mx-auto px-4 sm:px-6 py-6">
+        <div className="bg-canvas border border-hairline rounded-lg p-6 text-mute">
           请先选择一个项目，再查看人物页。
         </div>
-      </main>
+      </PageShell>
     );
   }
 
@@ -102,7 +115,7 @@ export function PeoplePage() {
   }
 
   return (
-    <main className="mx-auto max-w-[1440px] space-y-4 px-4 py-5 sm:px-6">
+    <PageShell className="mx-auto max-w-[1440px] space-y-4 px-4 py-5 sm:px-6">
       <PeopleHeader
         projectId={selectedProjectId}
         projectName={
@@ -139,6 +152,44 @@ export function PeoplePage() {
         }}
       />
 
+      <div className="flex items-center justify-between">
+        <div className="flex items-center rounded-md border border-hairline p-0.5" role="group" aria-label="人物视图">
+          {([
+            ["gallery", "画廊"],
+            ["workspace", "工作台"],
+          ] as const).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={viewMode === value}
+              onClick={() => setViewMode(value)}
+              className={[
+                "min-h-8 rounded-sm px-3 text-caption-md font-medium transition-colors",
+                viewMode === value ? "bg-secondary-bg text-ink" : "text-mute hover:text-ink",
+              ].join(" ")}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        {viewMode === "gallery" && <p className="text-caption-sm text-mute">点击人物进入工作台</p>}
+      </div>
+
+      {viewMode === "gallery" ? (
+        <PeopleGallery
+          projectId={selectedProjectId}
+          faceCropEnabled={faceCropEnabled}
+          people={people}
+          loading={peopleLoading}
+          error={(peopleError as Error | null) ?? null}
+          onSelect={(personId) => {
+            setViewMode("workspace");
+            setSelectedPersonId(personId);
+            setMobilePane("detail");
+          }}
+        />
+      ) : (
+        <>
       <nav
         className="grid grid-cols-2 gap-1 rounded-lg border border-hairline bg-surface-soft p-1 lg:hidden"
         aria-label="人物页面视图"
@@ -262,6 +313,8 @@ export function PeoplePage() {
           />
         </section>
       </div>
-    </main>
+        </>
+      )}
+    </PageShell>
   );
 }

@@ -21,7 +21,7 @@ interface AIModelsPageProps {
 }
 
 const ACTION_BASE =
-  "inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl px-4 text-body-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-outer focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50";
+  "inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-lg px-4 text-body-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-outer focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50";
 const ACTION_PRIMARY = `${ACTION_BASE} bg-primary text-white hover:opacity-90`;
 const ACTION_SECONDARY = `${ACTION_BASE} border border-hairline text-ink hover:bg-secondary-bg`;
 
@@ -190,7 +190,7 @@ export function AIModelsPage({
       <div className="space-y-5">
         <section
           aria-labelledby={headingId}
-          className="overflow-hidden rounded-2xl border border-hairline bg-canvas shadow-sm"
+          className="overflow-hidden rounded-xl border border-hairline bg-canvas shadow-sm"
         >
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-hairline px-4 py-3.5 sm:px-5">
             <div className="min-w-0">

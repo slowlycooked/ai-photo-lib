@@ -8,6 +8,9 @@ export default {
         // 语义令牌：值由 index.css 的 CSS 变量按主题提供。
         primary: "rgb(var(--c-primary) / <alpha-value>)",
         "primary-pressed": "rgb(var(--c-primary-pressed) / <alpha-value>)",
+        info: "rgb(var(--c-info) / <alpha-value>)",
+        "info-pressed": "rgb(var(--c-info-pressed) / <alpha-value>)",
+        selected: "rgb(var(--c-selected) / <alpha-value>)",
         link: "rgb(var(--c-link) / <alpha-value>)",
         "link-pressed": "rgb(var(--c-link-pressed) / <alpha-value>)",
         danger: "rgb(var(--c-danger) / <alpha-value>)",
@@ -36,10 +39,11 @@ export default {
         "focus-outer": "rgb(var(--c-focus) / <alpha-value>)",
       },
       borderRadius: {
-        // 三档圆角：控件 6 / 卡片与照片 8 / 面板与浮层 16
+        // PRD V2 圆角：图片 6 / 控件 8 / 卡片 12 / 面板与浮层 16
         sm: "6px",
         md: "8px",
-        lg: "16px",
+        lg: "12px",
+        xl: "16px",
       },
       fontFamily: {
         sans: [
@@ -62,15 +66,16 @@ export default {
       },
       fontSize: {
         // Typography scale from DESIGN.md
-        "display-xl": ["70px", { lineHeight: "1.1", letterSpacing: "-1.2px", fontWeight: "600" }],
-        "display-lg": ["44px", { lineHeight: "1.15", letterSpacing: "-0.8px", fontWeight: "700" }],
-        "heading-xl": ["28px", { lineHeight: "1.2", letterSpacing: "-1.2px", fontWeight: "700" }],
-        "heading-lg": ["22px", { lineHeight: "1.25", fontWeight: "600" }],
+        "display-xl": ["70px", { lineHeight: "1.1", fontWeight: "600" }],
+        "display-lg": ["44px", { lineHeight: "1.15", fontWeight: "600" }],
+        "heading-xl": ["28px", { lineHeight: "1.2", fontWeight: "600" }],
+        "heading-lg": ["24px", { lineHeight: "1.25", fontWeight: "600" }],
         "heading-md": ["18px", { lineHeight: "1.3", fontWeight: "600" }],
+        "heading-sm": ["16px", { lineHeight: "1.4", fontWeight: "600" }],
         "body-md": ["16px", { lineHeight: "1.4" }],
         "body-sm": ["14px", { lineHeight: "1.4" }],
         "caption-md": ["12px", { lineHeight: "1.5", fontWeight: "500" }],
-        "caption-sm": ["13px", { lineHeight: "1.4" }],
+        "caption-sm": ["12px", { lineHeight: "1.4", fontWeight: "400" }],
         "btn-md": ["14px", { lineHeight: "1", fontWeight: "600" }],
         "btn-sm": ["12px", { lineHeight: "1", fontWeight: "600" }],
       },

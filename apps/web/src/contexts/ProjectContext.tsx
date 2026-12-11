@@ -3,10 +3,11 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type Project } from "@/api";
 import { queryKeys } from "@/api/queryKeys";
 
@@ -54,6 +55,7 @@ const ProjectContext = createContext<ProjectContextValue>({
 });
 
 export function ProjectProvider({ children }: { children: ReactNode }) {
+  const queryClient = useQueryClient();
   const { data, isLoading } = useQuery({
     queryKey: queryKeys.projects(),
     queryFn: api.projectCore.list,
@@ -64,9 +66,13 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
 
   const projects = data?.items ?? [];
 
-  const [currentProjectId, setCurrentProjectIdState] = useState<number | null>(() => {
-    return readStoredProjectId();
-  });
+  const initialProjectId = useRef<number | null>(readStoredProjectId());
+  const [currentProjectId, setCurrentProjectIdState] = useState<number | null>(initialProjectId.current);
+
+  // 同步 ref，供切换项目时判断是否真的变化
+  useEffect(() => {
+    initialProjectId.current = currentProjectId;
+  }, [currentProjectId]);
 
   // Auto-select: restore from localStorage (if valid) or pick the default project
   useEffect(() => {
@@ -88,10 +94,21 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
     }
   }, [projects]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const setCurrentProjectId = useCallback((id: number) => {
-    setCurrentProjectIdState(id);
-    writeStoredProjectId(id);
-  }, []);
+  const setCurrentProjectId = useCallback(
+    (id: number) => {
+      if (initialProjectId.current === id) return;
+      // 项目切换必须隔离：取消在途请求并清掉项目作用域缓存，
+      // 只保留全局项目列表，避免旧项目响应覆盖新项目数据。
+      void queryClient.cancelQueries();
+      queryClient.removeQueries({
+        predicate: (query) => query.queryKey[0] !== "projects",
+      });
+      initialProjectId.current = id;
+      setCurrentProjectIdState(id);
+      writeStoredProjectId(id);
+    },
+    [queryClient],
+  );
 
   const currentProject =
     projects.find((p) => p.id === currentProjectId) ?? null;

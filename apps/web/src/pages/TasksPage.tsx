@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
+import { PageShell } from "@/app/PageShell";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
 import {
   Brain,
@@ -845,7 +846,7 @@ export function TasksPage() {
     ].join(" ");
 
   return (
-    <main className="mx-auto max-w-6xl space-y-5 px-4 py-6 sm:px-6 lg:py-8">
+    <PageShell className="mx-auto max-w-6xl space-y-5 px-4 py-6 sm:px-6 lg:py-8">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="flex items-center gap-2 text-heading-md font-semibold text-ink">
@@ -939,6 +940,6 @@ export function TasksPage() {
         </section>
       )}
 
-    </main>
+    </PageShell>
   );
 }

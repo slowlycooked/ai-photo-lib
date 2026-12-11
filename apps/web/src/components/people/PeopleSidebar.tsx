@@ -83,17 +83,17 @@ export function PeopleSidebar({
       </div>
 
       {peopleLoading ? (
-        <div className="bg-canvas rounded-xl border border-hairline p-6 flex items-center gap-3 text-mute">
+        <div className="bg-canvas rounded-lg border border-hairline p-6 flex items-center gap-3 text-mute">
           <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />
           正在加载人物列表...
         </div>
       ) : peopleError ? (
-        <div className="bg-canvas rounded-xl border border-hairline p-6 flex items-center gap-3 text-danger">
+        <div className="bg-canvas rounded-lg border border-hairline p-6 flex items-center gap-3 text-danger">
           <AlertCircle className="h-4 w-4" aria-hidden="true" />
           {peopleError.message}
         </div>
       ) : people.length === 0 && archivedPeople.length === 0 ? (
-        <div className="bg-canvas rounded-xl border border-hairline p-8 text-center text-mute">
+        <div className="bg-canvas rounded-lg border border-hairline p-8 text-center text-mute">
           <ScanFace className="mx-auto mb-3 h-8 w-8" aria-hidden="true" />
           还没有人物分组。请先在 AI / Face 配置中启用人脸识别，然后执行项目级人脸扫描。
         </div>

@@ -1,6 +1,8 @@
 import { AlertCircle, Loader2, ZoomIn } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
+import type { KeyboardEvent as ReactKeyboardEvent } from "react";
+import { PageShell } from "@/app/PageShell";
 import { api, type PersonFaceAssignment } from "@/api";
 import { OriginalPhotoLightbox } from "@/components/people/OriginalPhotoLightbox";
 import { personTint } from "@/components/people/PeopleHeader";
@@ -131,6 +133,36 @@ export function PeopleReviewPage() {
   const movePickerOpen =
     activePersonIdResolved != null && movePickerPersonId === activePersonIdResolved;
 
+  const jumpToPerson = (delta: number) => {
+    if (grouped.length === 0) return;
+    const baseIndex = activeGroupIndex >= 0 ? activeGroupIndex : 0;
+    const next = grouped[(baseIndex + delta + grouped.length) % grouped.length];
+    if (next) setActivePersonId(next[0]);
+  };
+
+  const handleReviewKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    const target = event.target as HTMLElement | null;
+    if (!target) return;
+    const tag = target.tagName;
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable) return;
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    if (activePersonIdResolved == null || actionBusy) return;
+
+    if (event.key === "Enter") {
+      event.preventDefault();
+      batchConfirmReview(activePersonIdResolved, activeActionFaceIds);
+    } else if (event.key === "r" || event.key === "R") {
+      event.preventDefault();
+      batchRejectReview(activePersonIdResolved, activeActionFaceIds);
+    } else if (event.key === "s" || event.key === "S" || event.key === "ArrowRight") {
+      event.preventDefault();
+      jumpToPerson(1);
+    } else if (event.key === "ArrowLeft") {
+      event.preventDefault();
+      jumpToPerson(-1);
+    }
+  };
+
   useEffect(() => {
     if (grouped.length === 0) {
       setActivePersonId(null);
@@ -196,7 +228,8 @@ export function PeopleReviewPage() {
   }
 
   return (
-    <main className="max-w-[1440px] mx-auto px-4 sm:px-6 py-6 space-y-5">
+    <PageShell className="max-w-[1440px] mx-auto px-4 sm:px-6 py-6">
+      <div className="space-y-5 outline-none" onKeyDown={handleReviewKeyDown}>
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div>
           <h1 className="text-heading-md font-semibold text-ink">人脸审核</h1>
@@ -258,6 +291,10 @@ export function PeopleReviewPage() {
         </div>
       </div>
 
+      <p className="text-caption-sm text-mute">
+        快捷键（焦点在审核区内生效）：Enter 确认归属 · R 不是此人 · S 或 → 跳到下一个人物 · ← 上一个人物
+      </p>
+
       {statusMessage && (
         <div className="rounded-md border border-success/30 bg-success/10 px-3 py-2 text-caption-sm text-success">
           {statusMessage}
@@ -269,7 +306,7 @@ export function PeopleReviewPage() {
         </div>
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-canvas border border-hairline rounded-xl p-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 bg-canvas border border-hairline rounded-lg p-3">
         <button
           type="button"
           className="px-3 py-1.5 rounded-md border border-hairline text-body-sm disabled:opacity-50"
@@ -298,17 +335,17 @@ export function PeopleReviewPage() {
       </div>
 
       {isLoading ? (
-        <div className="bg-canvas rounded-xl border border-hairline p-6 flex items-center gap-3 text-mute">
+        <div className="bg-canvas rounded-lg border border-hairline p-6 flex items-center gap-3 text-mute">
           <Loader2 className="w-4 h-4 animate-spin" />
           正在加载待确认列表...
         </div>
       ) : error ? (
-        <div className="bg-canvas rounded-xl border border-hairline p-6 flex items-center gap-3 text-danger">
+        <div className="bg-canvas rounded-lg border border-hairline p-6 flex items-center gap-3 text-danger">
           <AlertCircle className="w-4 h-4" />
           {(error as Error).message}
         </div>
       ) : grouped.length === 0 ? (
-        <div className="bg-canvas rounded-xl border border-hairline p-8 text-center text-mute">
+        <div className="bg-canvas rounded-lg border border-hairline p-8 text-center text-mute">
           {selectedReviewPersonId == null
             ? "当前没有待确认人脸"
             : "当前人物没有待确认人脸"}
@@ -325,7 +362,7 @@ export function PeopleReviewPage() {
                 <article
                   key={personId}
                   className={[
-                    "bg-canvas rounded-xl border p-4 space-y-3",
+                    "bg-canvas rounded-lg border p-4 space-y-3",
                     selected ? "border-primary shadow-sm" : "border-hairline",
                   ].join(" ")}
                 >
@@ -474,7 +511,7 @@ export function PeopleReviewPage() {
 
           </section>
 
-          <aside className="min-h-0 rounded-xl border border-hairline bg-canvas p-4">
+          <aside className="min-h-0 rounded-lg border border-hairline bg-canvas p-4">
             <div className="h-full overflow-y-auto space-y-4">
               <div>
                 <p className="text-caption-sm text-mute">审核操作</p>
@@ -604,6 +641,7 @@ export function PeopleReviewPage() {
           onClose={() => setPreviewTarget(null)}
         />
       )}
-    </main>
+      </div>
+    </PageShell>
   );
 }

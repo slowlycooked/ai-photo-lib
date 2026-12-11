@@ -73,7 +73,7 @@ export function SystemDefaultsPanel({ open, onToggle, state }: SystemDefaultsPan
   const { data, isLoading, isError, error, isFetching, retry } = state;
 
   return (
-    <section className="overflow-hidden rounded-2xl border border-hairline bg-canvas shadow-sm">
+    <section className="overflow-hidden rounded-xl border border-hairline bg-canvas shadow-sm">
       <button
         type="button"
         onClick={onToggle}

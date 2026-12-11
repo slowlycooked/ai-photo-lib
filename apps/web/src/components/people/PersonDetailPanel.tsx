@@ -19,6 +19,7 @@ import { formatDateTime } from "./formatDateTime";
 
 function AssignmentOverview({
   total,
+  loadedCount,
   positive,
   candidate,
   negative,
@@ -26,6 +27,7 @@ function AssignmentOverview({
   reviewPending,
 }: {
   total: number;
+  loadedCount: number;
   positive: number;
   candidate: number;
   negative: number;
@@ -43,7 +45,7 @@ function AssignmentOverview({
     <section className="rounded-lg border border-hairline bg-surface-soft p-3" aria-labelledby="sample-overview-title">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-baseline gap-2">
-          <h3 id="sample-overview-title" className="text-caption-sm font-medium text-mute">样本结构</h3>
+          <h3 id="sample-overview-title" className="text-caption-sm font-medium text-mute">已加载样本结构</h3>
           <strong className="text-heading-md font-semibold tabular-nums text-ink">{total.toLocaleString()}</strong>
         </div>
         <div className="flex flex-wrap gap-2 text-caption-sm text-secondary">
@@ -51,6 +53,11 @@ function AssignmentOverview({
           <span>待确认 <strong className="tabular-nums text-ink">{reviewPending.toLocaleString()}</strong></span>
         </div>
       </div>
+      {loadedCount < total && (
+        <p className="mt-2 text-caption-sm text-mute">
+          正/候选/负计数基于已加载的 {loadedCount.toLocaleString()} 条样本；总数 {total.toLocaleString()} 为服务端样本统计。
+        </p>
+      )}
       <div
         className="mt-3 flex h-2.5 overflow-hidden rounded-full bg-secondary-bg"
         role="img"
@@ -187,7 +194,7 @@ export function PersonDetailPanel({
 
   if (isLoading) {
     return (
-      <div className="bg-canvas rounded-xl border border-hairline p-6 flex items-center gap-3 text-mute">
+      <div className="bg-canvas rounded-lg border border-hairline p-6 flex items-center gap-3 text-mute">
         <Loader2 className="w-4 h-4 animate-spin" />
         正在加载人物详情...
       </div>
@@ -196,7 +203,7 @@ export function PersonDetailPanel({
 
   if (error) {
     return (
-      <div className="bg-canvas rounded-xl border border-hairline p-6 flex items-center gap-3 text-danger">
+      <div className="bg-canvas rounded-lg border border-hairline p-6 flex items-center gap-3 text-danger">
         <AlertCircle className="w-4 h-4" />
         {error.message}
       </div>
@@ -205,7 +212,7 @@ export function PersonDetailPanel({
 
   if (!detail) {
     return (
-      <div className="bg-canvas rounded-xl border border-hairline p-8 text-center text-mute">
+      <div className="bg-canvas rounded-lg border border-hairline p-8 text-center text-mute">
         <Users className="w-8 h-8 mx-auto mb-3" />
         请选择左侧人物查看详情
       </div>
@@ -421,7 +428,7 @@ export function PersonDetailPanel({
   };
 
   return (
-    <div className="overflow-hidden rounded-xl border border-hairline bg-canvas">
+    <div className="overflow-hidden rounded-lg border border-hairline bg-canvas">
       <div className="border-b border-hairline p-4 sm:p-5">
         {statusMessage && (
           <div role="status" aria-live="polite" className="mb-3 rounded-md border border-success/30 bg-success/5 px-3 py-2 text-caption-sm text-success">
@@ -434,7 +441,7 @@ export function PersonDetailPanel({
           </div>
         )}
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
-          <div className="h-20 w-20 flex-shrink-0 overflow-hidden rounded-xl border border-hairline bg-surface-soft">
+          <div className="h-20 w-20 flex-shrink-0 overflow-hidden rounded-lg border border-hairline bg-surface-soft">
             {faceCropEnabled && detail.representative_face_detection_id ? (
               <button
                 type="button"
@@ -555,6 +562,7 @@ export function PersonDetailPanel({
         <div className="mt-4">
           <AssignmentOverview
             total={detail.sample_count}
+            loadedCount={detail.assignments.length}
             positive={confirmed}
             candidate={candidateAssignments.length}
             negative={negativeAssignments.length}

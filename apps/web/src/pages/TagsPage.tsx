@@ -6,6 +6,7 @@ import { api, type TagCount } from "@/api";
 import type { TagField } from "@/api/types";
 import { queryKeys } from "@/api/queryKeys";
 import { useProjectContext } from "@/contexts/ProjectContext";
+import { PageShell } from "@/app/PageShell";
 import { TagCloud } from "@/components/tag-cloud/TagCloud";
 import { CLOUD_LIMIT, mergeTopTags } from "@/components/tag-cloud/cloudLayout";
 
@@ -137,7 +138,7 @@ export function TagsPage() {
     : 0;
 
   return (
-    <main className="max-w-[1440px] mx-auto px-4 sm:px-6 py-6 space-y-8">
+    <PageShell className="max-w-[1440px] mx-auto px-4 sm:px-6 py-6 space-y-8">
       <header className="space-y-4">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h1 className="text-heading-md font-semibold text-ink">标签浏览</h1>
@@ -297,6 +298,6 @@ export function TagsPage() {
           </button>
         </div>
       )}
-    </main>
+    </PageShell>
   );
 }

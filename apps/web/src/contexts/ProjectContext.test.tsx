@@ -23,9 +23,13 @@ vi.mock("@/api", async () => {
 
 vi.mock("@tanstack/react-query", async () => {
   const actual = await vi.importActual<typeof import("@tanstack/react-query")>("@tanstack/react-query");
+  const testQueryClient = new actual.QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
   return {
     ...actual,
     useQuery: (...args: unknown[]) => useQueryMock(...args),
+    useQueryClient: () => testQueryClient,
   };
 });
 

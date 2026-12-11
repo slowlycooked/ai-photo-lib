@@ -95,8 +95,8 @@ function RuntimeMetric({
   icon: React.ReactNode;
 }) {
   return (
-    <div className="flex min-w-0 items-center gap-3 rounded-xl border border-hairline bg-surface-card p-4">
-      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-canvas text-link shadow-sm">
+    <div className="flex min-w-0 items-center gap-3 rounded-lg border border-hairline bg-surface-card p-4">
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-canvas text-link shadow-sm">
         {icon}
       </span>
       <div className="min-w-0">
@@ -122,7 +122,7 @@ export function GeneralRuntimeOverview({
       title="任务处理"
       description="后台任务的全局运行参数"
       icon={
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-link">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-link">
           <Gauge className="h-4 w-4" aria-hidden="true" />
         </span>
       }
@@ -153,10 +153,10 @@ export function GeneralRuntimeOverview({
 
 export function TechnicalPaths({ hostPath, containerPath }: { hostPath: string; containerPath: string }) {
   return (
-    <details className="group overflow-hidden rounded-2xl border border-hairline bg-canvas shadow-sm">
+    <details className="group overflow-hidden rounded-xl border border-hairline bg-canvas shadow-sm">
       <summary className="flex min-h-16 cursor-pointer list-none items-center justify-between gap-4 px-4 py-3.5 transition-colors hover:bg-surface-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/40 sm:px-5 [&::-webkit-details-marker]:hidden">
         <div className="flex min-w-0 items-center gap-3">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-secondary-bg text-mute">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-secondary-bg text-mute">
             <Server className="h-4 w-4" aria-hidden="true" />
           </span>
           <div className="min-w-0">
@@ -364,7 +364,7 @@ export function LibraryForm({
             value={values.name}
             onChange={(e) => setName(e.target.value)}
             placeholder="我的图片库"
-            className="h-10 w-full rounded-xl border border-hairline bg-surface-card px-3 text-body-sm text-ink placeholder:text-mute focus:outline-none focus:ring-2 focus:ring-primary/40"
+            className="h-10 w-full rounded-lg border border-hairline bg-surface-card px-3 text-body-sm text-ink placeholder:text-mute focus:outline-none focus:ring-2 focus:ring-primary/40"
           />
         </div>
         <div className="min-w-0 space-y-2">
@@ -383,7 +383,7 @@ export function LibraryForm({
                   value={path}
                   onChange={(e) => setPathAt(index, e.target.value)}
                   placeholder={hostExample}
-                  className="h-10 w-full rounded-xl border border-hairline bg-surface-card px-3 font-mono text-body-sm text-ink placeholder:text-mute focus:outline-none focus:ring-2 focus:ring-primary/40"
+                  className="h-10 w-full rounded-lg border border-hairline bg-surface-card px-3 font-mono text-body-sm text-ink placeholder:text-mute focus:outline-none focus:ring-2 focus:ring-primary/40"
                 />
               </div>
               {values.photo_library_paths.length > 1 && (
@@ -392,7 +392,7 @@ export function LibraryForm({
                   onClick={() => removePathAt(index)}
                   title="删除此路径"
                   aria-label={`删除图片库路径 ${index + 1}`}
-                  className="mt-6 inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-xl text-mute transition-colors hover:bg-danger/10 hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger/40"
+                  className="mt-6 inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-lg text-mute transition-colors hover:bg-danger/10 hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger/40"
                 >
                   <Trash2 className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -402,7 +402,7 @@ export function LibraryForm({
           <button
             type="button"
             onClick={addPath}
-            className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-dashed border-hairline px-3 text-caption-sm font-medium text-mute transition-colors hover:bg-secondary-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+            className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-dashed border-hairline px-3 text-caption-sm font-medium text-mute transition-colors hover:bg-secondary-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
           >
             <Plus className="h-3.5 w-3.5" aria-hidden="true" />
             添加路径
@@ -411,7 +411,7 @@ export function LibraryForm({
       </div>
       <label
         htmlFor={defaultInputId}
-        className="flex min-h-10 cursor-pointer select-none items-center gap-2 rounded-xl px-1 text-body-sm text-ink focus-within:ring-2 focus-within:ring-primary/40"
+        className="flex min-h-10 cursor-pointer select-none items-center gap-2 rounded-lg px-1 text-body-sm text-ink focus-within:ring-2 focus-within:ring-primary/40"
       >
         <input
           id={defaultInputId}
@@ -426,7 +426,7 @@ export function LibraryForm({
         <button
           type="submit"
           disabled={isSubmitting || !values.name.trim() || !hasValidPath}
-          className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl bg-primary px-4 text-body-sm font-medium text-white transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+          className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-lg bg-primary px-4 text-body-sm font-medium text-white transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
         >
           {isSubmitting ? (
             <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />
@@ -438,7 +438,7 @@ export function LibraryForm({
         <button
           type="button"
           onClick={onCancel}
-          className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl border border-hairline px-4 text-body-sm text-ink transition-colors hover:bg-secondary-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-2"
+          className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-lg border border-hairline px-4 text-body-sm text-ink transition-colors hover:bg-secondary-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-2"
         >
           <X className="h-4 w-4" aria-hidden="true" />
           取消
@@ -520,7 +520,7 @@ function LibraryRow({
 
   return (
     <div className="group flex flex-wrap items-center gap-3 border-b border-hairline py-4 last:border-0">
-      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-link">
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-link">
         <FolderOpen className="h-5 w-5" aria-hidden="true" />
       </span>
       <div className="min-w-0 flex-1">
@@ -631,7 +631,7 @@ function LibraryManagementCard() {
       title="图片库"
       description={isLoading ? "正在读取…" : `${projects.length} 个图片库${projects.some((project) => project.is_default) ? " · 已设默认" : ""}`}
       icon={
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-link">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-link">
           <FolderOpen className="h-4 w-4" aria-hidden="true" />
         </span>
       }
@@ -640,7 +640,7 @@ function LibraryManagementCard() {
           <button
             type="button"
             onClick={() => { setShowAddForm(true); setEditingId(null); }}
-            className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-hairline px-3 text-body-sm font-medium text-ink transition-colors hover:bg-secondary-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-2"
+            className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-hairline px-3 text-body-sm font-medium text-ink transition-colors hover:bg-secondary-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-2"
           >
             <Plus className="h-4 w-4" aria-hidden="true" />
             <span className="hidden sm:inline">添加图片库</span>
@@ -690,7 +690,7 @@ function LibraryManagementCard() {
             aria-label={`确认删除图片库 ${project.name}`}
           >
             <div className="flex min-w-0 items-start gap-3">
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-danger/10 text-danger">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-danger/10 text-danger">
                 <Trash2 className="h-4 w-4" aria-hidden="true" />
               </span>
               <div className="min-w-0">
@@ -703,7 +703,7 @@ function LibraryManagementCard() {
                 type="button"
                 disabled={deleteProject.isPending}
                 onClick={() => handleDelete(project.id)}
-                className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl bg-danger px-3 text-body-sm font-medium text-canvas transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger/40 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg bg-danger px-3 text-body-sm font-medium text-canvas transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger/40 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {deleteProject.isPending ? (
                   <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />
@@ -715,7 +715,7 @@ function LibraryManagementCard() {
               <button
                 type="button"
                 onClick={() => setDeleteConfirmId(null)}
-                className="h-9 cursor-pointer rounded-xl border border-hairline px-3 text-body-sm text-ink transition-colors hover:bg-secondary-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-2"
+                className="h-9 cursor-pointer rounded-lg border border-hairline px-3 text-body-sm text-ink transition-colors hover:bg-secondary-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-2"
               >
                 取消
               </button>
@@ -1547,17 +1547,17 @@ export function SettingsPage() {
           <div className="min-w-0 space-y-5 xl:sticky xl:top-20">
             {isLoading && (
               <div
-                className="space-y-3 rounded-2xl border border-hairline bg-canvas p-5 shadow-sm"
+                className="space-y-3 rounded-xl border border-hairline bg-canvas p-5 shadow-sm"
                 aria-label="正在加载运行参数"
               >
-                <div className="h-20 animate-pulse rounded-xl bg-secondary-bg motion-reduce:animate-none" />
-                <div className="h-20 animate-pulse rounded-xl bg-secondary-bg motion-reduce:animate-none" />
+                <div className="h-20 animate-pulse rounded-lg bg-secondary-bg motion-reduce:animate-none" />
+                <div className="h-20 animate-pulse rounded-lg bg-secondary-bg motion-reduce:animate-none" />
               </div>
             )}
 
             {isError && (
               <div
-                className="flex items-start gap-3 rounded-2xl border border-danger/20 bg-danger/5 p-4 text-danger"
+                className="flex items-start gap-3 rounded-xl border border-danger/20 bg-danger/5 p-4 text-danger"
                 role="alert"
               >
                 <AlertCircle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />

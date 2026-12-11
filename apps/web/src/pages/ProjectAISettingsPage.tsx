@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { Navigate, useLocation, useParams } from "react-router-dom";
+import { PageShell } from "@/app/PageShell";
 import { useProjectContext } from "@/contexts/ProjectContext";
 import { useAuth } from "@/contexts/AuthContext";
 import { AIModelsPage } from "@/pages/AIModelsPage";
@@ -39,11 +40,11 @@ export function ProjectAISettingsPage() {
 
   if (selectedProjectId == null) {
     return (
-      <main className="max-w-5xl mx-auto px-4 sm:px-6 py-6">
+      <PageShell className="max-w-5xl mx-auto px-4 sm:px-6 py-6">
         <div className="bg-canvas border border-hairline rounded-md px-5 py-4 text-body-sm text-mute">
           请先选择一个项目，再进入 AI 模型页。
         </div>
-      </main>
+      </PageShell>
     );
   }
 

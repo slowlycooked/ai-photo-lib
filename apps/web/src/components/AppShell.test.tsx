@@ -43,7 +43,7 @@ describe("AppShell 侧栏收展", () => {
 
   it("默认展开：显示标签与收起按钮", () => {
     renderShell();
-    expect(desktopAside()?.className).toContain("w-[228px]");
+    expect(desktopAside()?.className).toContain("w-[208px]");
     expect(screen.getByText("照片")).toBeVisible();
     expect(screen.getByRole("button", { name: "收起侧栏" })).toBeVisible();
   });
@@ -55,7 +55,7 @@ describe("AppShell 侧栏收展", () => {
     await user.click(screen.getByRole("button", { name: "收起侧栏" }));
 
     const aside = desktopAside();
-    expect(aside?.className).toContain("w-14");
+    expect(aside?.className).toContain("w-16");
     expect(screen.queryByText("照片")).toBeNull();
     // 图标项保留可访问名称
     expect(screen.getByRole("link", { name: "照片" })).toBeVisible();
@@ -68,11 +68,11 @@ describe("AppShell 侧栏收展", () => {
     const user = userEvent.setup();
     renderShell();
 
-    expect(desktopAside()?.className).toContain("w-14");
+    expect(desktopAside()?.className).toContain("w-16");
     expect(screen.queryByText("照片")).toBeNull();
 
     await user.click(screen.getByRole("button", { name: "展开侧栏" }));
-    expect(desktopAside()?.className).toContain("w-[228px]");
+    expect(desktopAside()?.className).toContain("w-[208px]");
     expect(screen.getByText("照片")).toBeVisible();
     expect(localStorage.getItem("ai-photo-lib:nav-collapsed")).toBe("0");
   });
