@@ -53,22 +53,8 @@ function PhotoTileImpl({
     <div
       id={`photo-${photo.id}`}
       data-photo-id={photo.id}
-      role="button"
-      tabIndex={0}
-      aria-label={`${isVideo ? "查看视频" : "查看照片"} ${photo.file_name}`}
-      onClick={() => onOpen(photo)}
-      onDoubleClick={() => onPreview(photo)}
-      onKeyDown={(event) => {
-        if (event.key === "Enter") {
-          event.preventDefault();
-          onOpen(photo);
-        } else if (event.key === " ") {
-          event.preventDefault();
-          onPreview(photo);
-        }
-      }}
       className={[
-        "group relative cursor-pointer overflow-hidden bg-surface-card rounded-md",
+        "group relative overflow-hidden bg-surface-card rounded-md",
         "focus:outline-none focus-visible:ring-2 focus-visible:ring-accent",
         highlighted ? "ring-2 ring-accent" : "",
       ].join(" ")}
@@ -121,17 +107,34 @@ function PhotoTileImpl({
           <span className="text-caption-sm text-stone">无法加载，点击重试</span>
         </button>
       ) : (
-        <img
-          src={retryThumbnailUrl}
-          alt={photo.file_name}
-          className="block h-full w-full object-cover"
-          style={{ opacity: loaded ? 1 : 0, transition: "opacity 0.2s" }}
-          loading={priority ? "eager" : "lazy"}
-          fetchPriority={priority ? "high" : "auto"}
-          decoding="async"
-          onLoad={() => setLoaded(true)}
-          onError={() => setErrored(true)}
-        />
+        <button
+          type="button"
+          aria-label={`${isVideo ? "查看视频" : "查看照片"} ${photo.file_name}`}
+          onClick={() => onOpen(photo)}
+          onDoubleClick={() => onPreview(photo)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") {
+              event.preventDefault();
+              onOpen(photo);
+            } else if (event.key === " ") {
+              event.preventDefault();
+              onPreview(photo);
+            }
+          }}
+          className="block h-full w-full cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        >
+          <img
+            src={retryThumbnailUrl}
+            alt=""
+            className="block h-full w-full object-cover"
+            style={{ opacity: loaded ? 1 : 0, transition: "opacity 0.2s" }}
+            loading={priority ? "eager" : "lazy"}
+            fetchPriority={priority ? "high" : "auto"}
+            decoding="async"
+            onLoad={() => setLoaded(true)}
+            onError={() => setErrored(true)}
+          />
+        </button>
       )}
 
       {(locationSummary || gpsFallback) && (

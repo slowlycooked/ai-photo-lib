@@ -90,7 +90,7 @@ describe("SearchResultGrid", () => {
 
     render(<SearchResultGrid query="海边" projectId={1} />);
 
-    fireEvent.click(document.querySelector('[data-photo-id="1"]') as HTMLElement);
+    fireEvent.click(document.querySelector('[data-photo-id="1"] button') as HTMLElement);
     fireEvent.click(screen.getByTestId("result-inspector"));
 
     expect(tileIdsInGrid()).toEqual([2]);

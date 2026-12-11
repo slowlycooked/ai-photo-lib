@@ -62,6 +62,18 @@ export function PhotoInspector({
     setTab("overview");
   }, [photo.id]);
 
+  // Esc 关闭最上层：输入控件聚焦时不误触
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      const target = event.target as HTMLElement | null;
+      if (target?.closest("input, textarea, select")) return;
+      onClose();
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [onClose]);
+
   return (
     <aside
       aria-label="照片详情"

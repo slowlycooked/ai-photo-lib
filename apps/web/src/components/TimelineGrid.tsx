@@ -149,7 +149,7 @@ export function TimelineGrid({
   const [containerWidth, setContainerWidth] = useState(0);
 
   const galleryScrollRef = useRef<HTMLDivElement | null>(null);
-  const gridWrapRef = useRef<HTMLDivElement | null>(null);
+  const [gridWrapEl, setGridWrapEl] = useState<HTMLDivElement | null>(null);
   const pendingAnchorPhotoId = useRef<number | null>(null);
   const prevContainerWidthRef = useRef(0);
 
@@ -194,14 +194,14 @@ export function TimelineGrid({
 
   // 容器宽度：滚动内容区的可视宽度（去掉左右 padding）
   useLayoutEffect(() => {
-    const element = gridWrapRef.current;
+    const element = gridWrapEl;
     if (!element) return;
     const update = () => setContainerWidth(element.clientWidth);
     update();
     const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(update) : null;
     observer?.observe(element);
     return () => observer?.disconnect();
-  }, []);
+  }, [gridWrapEl]);
 
   const firstVisiblePhotoId = useCallback((): number | null => {
     for (let i = virtual.start; i < entries.length; i += 1) {
@@ -500,7 +500,7 @@ export function TimelineGrid({
       {renderToolbar()}
       <div className="flex min-h-0 flex-1">
         <div ref={galleryScrollRef} className="min-w-0 flex-1 overflow-y-auto px-4 pb-16">
-          <div ref={gridWrapRef}>
+          <div ref={setGridWrapEl}>
             {isInitialLoading ? (
               <div className="flex items-center justify-center gap-2 py-24 text-mute">
                 <span className="h-5 w-5 animate-spin rounded-full border-2 border-hairline border-t-accent motion-reduce:animate-none" />

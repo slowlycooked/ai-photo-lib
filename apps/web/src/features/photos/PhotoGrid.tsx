@@ -34,7 +34,7 @@ function PhotoGridImpl({
   const visible = entries.slice(start, end);
 
   return (
-    <div style={{ height: totalHeight }} role="list" aria-label="照片网格">
+    <div style={{ height: totalHeight }} role="group" aria-label="照片网格">
       <div style={{ transform: `translateY(${offsetY}px)` }}>
         {visible.map((entry, position) => {
           const itemHeight = entry.height;

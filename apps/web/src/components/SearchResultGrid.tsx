@@ -227,7 +227,7 @@ export function SearchResultGrid({
   const [explanationOpen, setExplanationOpen] = useState(false);
   const [cancelled, setCancelled] = useState(false);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
-  const gridWrapRef = useRef<HTMLDivElement | null>(null);
+  const [gridWrapEl, setGridWrapEl] = useState<HTMLDivElement | null>(null);
   const [containerWidth, setContainerWidth] = useState(0);
   const explanationPanelId = `${useId()}-explanation`;
   const sentinelRef = useInfiniteScrollSentinel<HTMLDivElement>({
@@ -340,14 +340,14 @@ export function SearchResultGrid({
   const range = scrollRef != null ? virtual : fallbackRange;
 
   useLayoutEffect(() => {
-    const element = gridWrapRef.current;
+    const element = gridWrapEl;
     if (!element) return;
     const update = () => setContainerWidth(element.clientWidth);
     update();
     const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(update) : null;
     observer?.observe(element);
     return () => observer?.disconnect();
-  }, [scrollRef]);
+  }, [gridWrapEl, scrollRef]);
   const status = describeSearchStatus(reported, allItems.length);
   const explanation = useMemo(
     () => buildSearchExplanation(firstPage?.interpretation),
@@ -585,7 +585,7 @@ export function SearchResultGrid({
         </div>
       ) : (
         <div className="flex min-w-0 items-start">
-          <div ref={gridWrapRef} data-testid="search-results-grid" className="min-w-0 flex-1">
+          <div ref={setGridWrapEl} data-testid="search-results-grid" className="min-w-0 flex-1">
             <PhotoGrid
               entries={entries}
               start={range.start}
