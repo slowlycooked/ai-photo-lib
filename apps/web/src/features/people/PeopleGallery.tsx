@@ -1,6 +1,7 @@
 import { Users } from "lucide-react";
 import type { PersonSummary } from "@/api";
 import { api } from "@/api";
+import { EmptyState, StatusBadge } from "@/design-system";
 import { formatDateTime } from "@/components/people/formatDateTime";
 
 interface PeopleGalleryProps {
@@ -10,19 +11,6 @@ interface PeopleGalleryProps {
   loading: boolean;
   error: Error | null;
   onSelect: (personId: number) => void;
-}
-
-function StatusBadge({ isNamed }: { isNamed: boolean }) {
-  return (
-    <span
-      className={[
-        "inline-flex items-center rounded-full px-2 py-0.5 text-caption-sm font-medium",
-        isNamed ? "bg-success/10 text-success" : "bg-secondary-bg text-mute",
-      ].join(" ")}
-    >
-      {isNamed ? "已命名" : "未命名"}
-    </span>
-  );
 }
 
 export function PeopleGallery({ projectId, faceCropEnabled, people, loading, error, onSelect }: PeopleGalleryProps) {
@@ -52,10 +40,7 @@ export function PeopleGallery({ projectId, faceCropEnabled, people, loading, err
 
   if (people.length === 0) {
     return (
-      <div className="flex flex-col items-center gap-3 rounded-md border border-dashed border-hairline p-10 text-center text-mute">
-        <Users className="h-8 w-8 text-stone" aria-hidden="true" />
-        <p className="text-body-sm">没有符合条件的人物</p>
-      </div>
+      <EmptyState icon={Users} title="没有符合条件的人物" />
     );
   }
 
@@ -98,7 +83,7 @@ export function PeopleGallery({ projectId, faceCropEnabled, people, loading, err
                 <span className="min-w-0 truncate text-body-sm font-semibold text-ink">
                   {person.display_name || "未命名人物"}
                 </span>
-                <StatusBadge isNamed={person.is_named} />
+                <StatusBadge tone={person.is_named ? "success" : "neutral"} label={person.is_named ? "已命名" : "未命名"} />
               </div>
               <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-caption-sm text-mute">
                 <span>样本 <strong className="tabular-nums text-ink">{person.sample_count.toLocaleString()}</strong></span>
