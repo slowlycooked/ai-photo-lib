@@ -56,7 +56,13 @@ export function PhotoInspector({
     handleDeleteRecord,
     projectId,
     refreshFaces,
-  } = usePhotoDetailModalData({ photo, onClose, onDeleted });
+  } = usePhotoDetailModalData({
+    photo,
+    onClose,
+    onDeleted,
+    loadAi: tab === "ai",
+    loadFaces: tab === "ai" && !isVideo,
+  });
 
   useEffect(() => {
     setTab("overview");

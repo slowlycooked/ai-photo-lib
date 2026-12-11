@@ -82,11 +82,10 @@ function PhotoGridImpl({
                   selectMode={selectMode}
                   highlighted={activePhotoId === photo.id}
                   priority={entry.startIndex + photoIndex < 8}
-                  onOpen={(target) => onOpenPhoto(target, entry.startIndex + photoIndex)}
-                  onPreview={(target) => onPreviewPhoto(target, entry.startIndex + photoIndex)}
-                  onToggleSelect={(photoId, checked, shiftKey) =>
-                    onToggleSelect(photoId, checked, entry.startIndex + photoIndex, shiftKey)
-                  }
+                  index={entry.startIndex + photoIndex}
+                  onOpen={onOpenPhoto}
+                  onPreview={onPreviewPhoto}
+                  onToggleSelect={onToggleSelect}
                 />
               ))}
             </div>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeOffsets, findRangeForScroll } from "./useVirtualRows";
+import { computeOffsets, computeOffsetsIncremental, findRangeForScroll } from "./useVirtualRows";
 
 describe("computeOffsets", () => {
   it("空列表返回 0，不访问越界下标", () => {
@@ -10,6 +10,35 @@ describe("computeOffsets", () => {
     const { offsets, totalHeight } = computeOffsets([100, 200, 50], 8);
     expect(offsets).toEqual([0, 108, 316]);
     expect(totalHeight).toBe(366);
+  });
+});
+
+describe("computeOffsetsIncremental", () => {
+  it("reuses the stable prefix when pages are appended", () => {
+    const first = computeOffsetsIncremental([100, 200], 8);
+    const second = computeOffsetsIncremental([100, 200, 50, 75], 8, first);
+
+    expect(second.stablePrefix).toBe(2);
+    expect(second.offsets).toEqual([0, 108, 316, 374]);
+    expect(second.totalHeight).toBe(449);
+  });
+
+  it("rebuilds when an existing height changes", () => {
+    const first = computeOffsetsIncremental([100, 200, 50], 8);
+    const second = computeOffsetsIncremental([100, 210, 50], 8, first);
+
+    expect(second.stablePrefix).toBe(1);
+    expect(second.offsets).toEqual([0, 108, 326]);
+    expect(second.totalHeight).toBe(376);
+  });
+
+  it("rebuilds when gap changes", () => {
+    const first = computeOffsetsIncremental([100, 200], 8);
+    const second = computeOffsetsIncremental([100, 200], 12, first);
+
+    expect(second.stablePrefix).toBe(0);
+    expect(second.offsets).toEqual([0, 112]);
+    expect(second.totalHeight).toBe(312);
   });
 });
 

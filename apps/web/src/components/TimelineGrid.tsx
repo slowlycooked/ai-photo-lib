@@ -553,6 +553,8 @@ export function TimelineGrid({
           photo={allPhotos[viewerIndex]}
           index={viewerIndex}
           total={allPhotos.length}
+          prevPhoto={viewerIndex > 0 ? allPhotos[viewerIndex - 1] : null}
+          nextPhoto={viewerIndex < allPhotos.length - 1 ? allPhotos[viewerIndex + 1] : null}
           onClose={() => setViewerIndex(null)}
           onPrev={viewerIndex > 0 ? () => setViewerIndex(viewerIndex - 1) : undefined}
           onNext={viewerIndex < allPhotos.length - 1 ? () => setViewerIndex(viewerIndex + 1) : undefined}

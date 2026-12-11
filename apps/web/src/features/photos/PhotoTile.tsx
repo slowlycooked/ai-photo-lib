@@ -12,9 +12,15 @@ interface PhotoTileProps {
   selectMode: boolean;
   highlighted?: boolean;
   priority?: boolean;
-  onOpen: (photo: PhotoTileData) => void;
-  onPreview: (photo: PhotoTileData) => void;
-  onToggleSelect: (photoId: number, checked: boolean, shiftKey: boolean) => void;
+  index: number;
+  onOpen: (photo: PhotoTileData, index: number) => void;
+  onPreview: (photo: PhotoTileData, index: number) => void;
+  onToggleSelect: (
+    photoId: number,
+    checked: boolean,
+    index: number,
+    shiftKey: boolean,
+  ) => void;
 }
 
 function PhotoTileImpl({
@@ -25,6 +31,7 @@ function PhotoTileImpl({
   selectMode,
   highlighted = false,
   priority = false,
+  index,
   onOpen,
   onPreview,
   onToggleSelect,
@@ -42,7 +49,12 @@ function PhotoTileImpl({
   const thumbnailUrl =
     photo.thumbnailUrl ??
     (photo.project_id != null
-      ? api.projectPhotos.thumbnailUrl(photo.project_id, photo.id, photo.updated_at)
+      ? api.projectPhotos.thumbnailUrl(
+          photo.project_id,
+          photo.id,
+          photo.updated_at,
+          preferredThumbnailSize(width),
+        )
       : "");
   const retryThumbnailUrl = retryNonce
     ? `${thumbnailUrl}${thumbnailUrl.includes("?") ? "&" : "?"}retry=${retryNonce}`
@@ -75,7 +87,9 @@ function PhotoTileImpl({
               e.stopPropagation();
               checkboxShiftRef.current = e.shiftKey;
             }}
-            onChange={(e) => onToggleSelect(photo.id, e.target.checked, checkboxShiftRef.current)}
+            onChange={(e) =>
+              onToggleSelect(photo.id, e.target.checked, index, checkboxShiftRef.current)
+            }
             className="h-4 w-4"
             aria-label={`选择照片 ${photo.file_name}`}
           />
@@ -110,15 +124,14 @@ function PhotoTileImpl({
         <button
           type="button"
           aria-label={`${isVideo ? "查看视频" : "查看照片"} ${photo.file_name}`}
-          onClick={() => onOpen(photo)}
-          onDoubleClick={() => onPreview(photo)}
+          onClick={() => onOpen(photo, index)}
           onKeyDown={(event) => {
             if (event.key === "Enter") {
               event.preventDefault();
-              onOpen(photo);
+              onOpen(photo, index);
             } else if (event.key === " ") {
               event.preventDefault();
-              onPreview(photo);
+              onPreview(photo, index);
             }
           }}
           className="block h-full w-full cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
@@ -126,10 +139,10 @@ function PhotoTileImpl({
           <img
             src={retryThumbnailUrl}
             alt=""
+            ref={(image) => image?.setAttribute("fetchpriority", priority ? "high" : "auto")}
             className="block h-full w-full object-cover"
             style={{ opacity: loaded ? 1 : 0, transition: "opacity 0.2s" }}
             loading={priority ? "eager" : "lazy"}
-            fetchPriority={priority ? "high" : "auto"}
             decoding="async"
             onLoad={() => setLoaded(true)}
             onError={() => setErrored(true)}
@@ -153,3 +166,12 @@ function PhotoTileImpl({
 }
 
 export const PhotoTile = memo(PhotoTileImpl);
+
+const THUMBNAIL_SIZES = [160, 320, 640, 1280] as const;
+type ThumbnailSize = (typeof THUMBNAIL_SIZES)[number];
+
+function preferredThumbnailSize(displayWidth: number): ThumbnailSize {
+  const pixelRatio = typeof window === "undefined" ? 1 : window.devicePixelRatio || 1;
+  const target = Math.ceil(displayWidth * pixelRatio);
+  return THUMBNAIL_SIZES.find((size) => size >= target) ?? 1280;
+}

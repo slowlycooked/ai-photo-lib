@@ -129,6 +129,31 @@ describe("usePhotoDetailModalData", () => {
     );
   });
 
+  it("defers AI and face payloads until the Inspector tabs request them", async () => {
+    const { wrapper } = createQueryClientWrapper();
+
+    const first = renderHook(
+      (options) => usePhotoDetailModalData({ photo, onClose: vi.fn(), ...options }),
+      {
+        wrapper,
+        initialProps: { loadAi: false, loadFaces: false },
+      },
+    );
+
+    await waitFor(() => {
+      expect(photoMock).toHaveBeenCalledWith(photo.project_id, photo.id, expect.any(AbortSignal));
+    });
+    expect(photoAIMock).not.toHaveBeenCalled();
+    expect(facesMock).not.toHaveBeenCalled();
+
+    first.rerender({ loadAi: true, loadFaces: true });
+
+    await waitFor(() => {
+      expect(photoAIMock).toHaveBeenCalledWith(photo.project_id, photo.id, expect.any(AbortSignal));
+      expect(facesMock).toHaveBeenCalledWith(photo.project_id, 1, 50, photo.id, undefined, expect.any(AbortSignal));
+    });
+  });
+
   it("invalidates library views and closes the modal after deleting a photo", async () => {
     deletePhotoRecordMock.mockResolvedValue({
       project_id: photo.project_id,

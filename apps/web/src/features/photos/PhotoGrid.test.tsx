@@ -62,6 +62,13 @@ describe("PhotoGrid", () => {
     expect(screen.getByText("2025年12月")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "查看照片 photo-1" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "查看照片 photo-3" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "查看照片 photo-1" }).querySelector("img"),
+    ).toHaveAttribute("fetchpriority", "high");
+    const thumbnail = screen.getByRole("button", { name: "查看照片 photo-1" }).querySelector("img");
+    expect(thumbnail).toHaveAttribute("src");
+    const size = Number(new URL(thumbnail!.getAttribute("src") || "", "http://localhost").searchParams.get("size"));
+    expect([160, 320, 640, 1280]).toContain(size);
   });
 
   it("月份标题高度为 40px token", () => {

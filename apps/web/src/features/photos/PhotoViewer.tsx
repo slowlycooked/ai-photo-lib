@@ -7,6 +7,8 @@ interface PhotoViewerProps {
   photo: Photo;
   index: number;
   total: number;
+  prevPhoto?: Photo | null;
+  nextPhoto?: Photo | null;
   onClose: () => void;
   onPrev?: () => void;
   onNext?: () => void;
@@ -16,10 +18,32 @@ interface PhotoViewerProps {
  * 沉浸式原图预览：HEIC 走 preview 派生，下载保持原格式。
  * 左右方向键连续浏览，Esc 关闭，Space 切换适应窗口 / 1:1。
  */
-export function PhotoViewer({ photo, index, total, onClose, onPrev, onNext }: PhotoViewerProps) {
+export function PhotoViewer({
+  photo,
+  index,
+  total,
+  prevPhoto,
+  nextPhoto,
+  onClose,
+  onPrev,
+  onNext,
+}: PhotoViewerProps) {
   const [actualSize, setActualSize] = useState(false);
   const previewUrl = api.projectPhotos.previewUrl(photo.project_id, photo.id);
   const originalUrl = api.projectPhotos.originalUrl(photo.project_id, photo.id);
+
+  // Two previews are enough for keyboard browsing. Never fan out requests for
+  // the full loaded collection just because Viewer was opened.
+  useEffect(() => {
+    const preload = (target: Photo | null | undefined) => {
+      if (!target || target.project_id == null) return;
+      const image = new Image();
+      image.decoding = "async";
+      image.src = api.projectPhotos.previewUrl(target.project_id, target.id);
+    };
+    preload(prevPhoto);
+    preload(nextPhoto);
+  }, [nextPhoto, prevPhoto]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {

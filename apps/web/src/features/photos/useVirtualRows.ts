@@ -7,6 +7,15 @@ export interface VirtualRange {
   totalHeight: number;
 }
 
+export interface OffsetSnapshot {
+  heights: number[];
+  gap: number;
+  offsets: number[];
+  totalHeight: number;
+  /** Number of leading entries copied from the previous snapshot. */
+  stablePrefix: number;
+}
+
 export function computeOffsets(heights: number[], gap: number): { offsets: number[]; totalHeight: number } {
   if (heights.length === 0) return { offsets: [], totalHeight: 0 };
   const offsets: number[] = new Array(heights.length);
@@ -16,6 +25,51 @@ export function computeOffsets(heights: number[], gap: number): { offsets: numbe
     acc += heights[i] + gap;
   }
   return { offsets, totalHeight: Math.max(0, acc - gap) };
+}
+
+/**
+ * Photo pagination appends rows whose leading heights are stable. Reusing that
+ * prefix turns the common O(n) append into O(new rows) while keeping the pure
+ * function deterministic; any prefix or gap change safely invalidates it.
+ */
+export function computeOffsetsIncremental(
+  heights: number[],
+  gap: number,
+  previous?: OffsetSnapshot | null,
+): OffsetSnapshot {
+  if (heights.length === 0) {
+    return { heights, gap, offsets: [], totalHeight: 0, stablePrefix: 0 };
+  }
+
+  let stablePrefix = 0;
+  if (previous?.gap === gap) {
+    stablePrefix = Math.min(previous.heights.length, heights.length);
+    for (let i = 0; i < stablePrefix; i += 1) {
+      if (heights[i] !== previous.heights[i]) {
+        stablePrefix = i;
+        break;
+      }
+    }
+  }
+  const offsets = stablePrefix > 0
+    ? previous!.offsets.slice(0, stablePrefix)
+    : new Array<number>(heights.length);
+  let acc = stablePrefix > 0
+    ? offsets[stablePrefix - 1] + heights[stablePrefix - 1] + gap
+    : 0;
+
+  for (let i = stablePrefix; i < heights.length; i += 1) {
+    offsets[i] = acc;
+    acc += heights[i] + gap;
+  }
+
+  return {
+    heights,
+    gap,
+    offsets,
+    totalHeight: Math.max(0, acc - gap),
+    stablePrefix,
+  };
 }
 
 export function findRangeForScroll(
@@ -75,6 +129,7 @@ export function useVirtualWindow({
   const [scrollTop, setScrollTop] = useState(0);
   const [viewportHeight, setViewportHeight] = useState(0);
   const rafRef = useRef<number | null>(null);
+  const offsetsRef = useRef<OffsetSnapshot | null>(null);
 
   useEffect(() => {
     const element = scrollRef.current;
@@ -103,7 +158,11 @@ export function useVirtualWindow({
     };
   }, [scrollRef, enabled]);
 
-  const { offsets, totalHeight } = useMemo(() => computeOffsets(heights, gap), [heights, gap]);
+  const { offsets, totalHeight } = useMemo(() => {
+    const snapshot = computeOffsetsIncremental(heights, gap, offsetsRef.current);
+    offsetsRef.current = snapshot;
+    return snapshot;
+  }, [heights, gap]);
   const range = useMemo(
     () => findRangeForScroll(offsets, totalHeight, scrollTop, viewportHeight, overscan, gap),
     [offsets, totalHeight, scrollTop, viewportHeight, overscan, gap],

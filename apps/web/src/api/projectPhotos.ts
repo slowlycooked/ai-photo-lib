@@ -64,11 +64,18 @@ export const projectPhotosApi = {
   ai: (projectId: number, photoId: number, signal?: AbortSignal) =>
     request<AIAnalysis>(`/projects/${projectId}/photos/${photoId}/ai`, { signal }),
 
-  thumbnailUrl: (projectId: number, photoId: number, updatedAt?: string | null) => {
+  thumbnailUrl: (
+    projectId: number,
+    photoId: number,
+    updatedAt?: string | null,
+    size?: 160 | 320 | 640 | 1280,
+  ) => {
     const base = `${BASE}/projects/${projectId}/photos/${photoId}/thumbnail`;
-    if (!updatedAt) return base;
-    const version = Date.parse(updatedAt);
-    return Number.isNaN(version) ? base : `${base}?v=${version}`;
+    const query = qs({
+      size,
+      v: updatedAt ? Date.parse(updatedAt) : undefined,
+    });
+    return query ? `${base}${query}` : base;
   },
 
   originalUrl: (projectId: number, photoId: number) =>

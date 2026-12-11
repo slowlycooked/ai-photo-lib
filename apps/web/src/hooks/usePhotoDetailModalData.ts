@@ -7,12 +7,17 @@ interface UsePhotoDetailModalDataOptions {
   photo: Photo;
   onClose: () => void;
   onDeleted?: (photoId: number) => void;
+  /** Two-phase rendering: only the visible Inspector tab fetches heavy payloads. */
+  loadAi?: boolean;
+  loadFaces?: boolean;
 }
 
 export function usePhotoDetailModalData({
   photo,
   onClose,
   onDeleted,
+  loadAi = true,
+  loadFaces = true,
 }: UsePhotoDetailModalDataOptions) {
   const [faceMessage, setFaceMessage] = useState<string | null>(null);
   const [deleteMessage, setDeleteMessage] = useState<string | null>(null);
@@ -29,7 +34,7 @@ export function usePhotoDetailModalData({
   const { data: aiData, isLoading: aiLoading } = useQuery({
     queryKey: queryKeys.projectPhotoAi(projectId, photo.id),
     queryFn: ({ signal }) => api.projectPhotos.ai(projectId, photo.id, signal),
-    enabled: projectId != null,
+    enabled: projectId != null && loadAi,
     retry: false,
   });
 
@@ -41,7 +46,7 @@ export function usePhotoDetailModalData({
   } = useQuery({
     queryKey: queryKeys.projectFaces(projectId, photo.id),
     queryFn: ({ signal }) => api.projectFaces.list(projectId, 1, 50, photo.id, undefined, signal),
-    enabled: projectId != null,
+    enabled: projectId != null && loadFaces,
     staleTime: 10_000,
   });
 
