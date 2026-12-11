@@ -10,6 +10,13 @@ interface TimelineRailProps {
   onSelect: (key: string, dateFrom: string, dateTo: string) => void;
 }
 
+function formatTimelineCount(count: number) {
+  return new Intl.NumberFormat("zh-CN", {
+    notation: "compact",
+    maximumFractionDigits: 1,
+  }).format(count);
+}
+
 /**
  * 时间线导轨：按年分组的月份密度条。
  * 密度条宽度 = 该月张数 / 展示范围内最大月张数；当前选中月份用唯一强调色。
@@ -46,7 +53,7 @@ export function TimelineRail({
 
   return (
     <nav
-      className="sticky top-0 hidden h-full max-h-none w-[112px] shrink-0 flex-col overflow-y-auto pb-4 pr-0.5 2xl:flex"
+      className="sticky top-0 hidden h-full max-h-none w-36 shrink-0 flex-col overflow-y-auto px-2 pb-4 2xl:flex"
       aria-label="时间线"
     >
       {years.map((year) => {
@@ -68,7 +75,7 @@ export function TimelineRail({
                   key={item.key}
                   onClick={() => onSelect(item.key, dateFrom, dateTo)}
                   className={[
-                    "w-full grid grid-cols-[44px_1fr] items-center gap-1.5 h-[26px] px-1 rounded-sm",
+                    "w-full space-y-1 rounded-sm px-1.5 py-1.5",
                     "text-caption-md transition-colors text-left",
                     isActive
                       ? "bg-secondary-bg text-ink font-medium"
@@ -76,13 +83,13 @@ export function TimelineRail({
                   ].join(" ")}
                   title={`${item.year}年${item.month}月 — ${item.count} 张`}
                 >
-                  <span className="flex items-baseline justify-between gap-1">
+                  <span className="flex items-baseline justify-between gap-2">
                     <span>{item.month}月</span>
-                    <span className="tabular-nums text-ash">{item.count}</span>
+                    <span className="shrink-0 tabular-nums text-ash">{formatTimelineCount(item.count)}</span>
                   </span>
-                  <span className="relative h-1 rounded-full">
+                  <span className="block h-1.5 rounded-full bg-hairline">
                     <span
-                      className={`absolute left-0 top-0 h-1 rounded-full ${isActive ? "bg-accent" : "bg-stone"}`}
+                      className={`block h-1.5 rounded-full ${isActive ? "bg-accent" : "bg-secondary"}`}
                       style={{ width: `${width}%` }}
                     />
                   </span>

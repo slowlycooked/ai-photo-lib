@@ -25,7 +25,6 @@ import { queryKeys } from "@/api/queryKeys";
 import { usePhotos } from "@/hooks/usePhotos";
 import { useAuth } from "@/contexts/AuthContext";
 import { canManageProjects } from "@/lib/permissions";
-import { TimelineRail } from "./TimelineRail";
 import {
   PHOTO_GRID_GAP,
   usePhotoGridEntries,
@@ -48,7 +47,7 @@ interface TimelineGridProps {
   targetAvailable?: boolean;
   targetFolderPath?: string | null;
   onClearTarget?: () => void;
-  /** 浏览模式偏好由 PhotosPage 持有，沉浸模式需要隐藏目录/时间轴面板 */
+  /** 浏览模式偏好由 PhotosPage 持有，沉浸模式需要隐藏时间轴面板 */
   mode: GalleryMode;
   rowHeight: GalleryRowHeight;
   immersive: boolean;
