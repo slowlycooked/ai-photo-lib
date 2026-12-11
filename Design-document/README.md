@@ -20,6 +20,8 @@ Design-document stores architecture and domain materials, not runbook procedures
    - [photo-understanding-v3.md](photo-understanding-v3.md)
 8. PC AI model page and desktop search page, first batch of the 2026-12-10 requirement (read-only model snapshot, legacy settings links, V3-ready result groups and condition explanation; commits `33c4634` and `779a066`, merged to `main` on 2026-12-10, not deployed):
    - [pc-ai-models-and-search-p0.md](pc-ai-models-and-search-p0.md)
+9. V2.0 UI/UX development plan for the 2026-12-10 PRD (task cards for GLM 5.3 Flash; plan only, not implemented):
+   - [ui-v2-development-plan.md](ui-v2-development-plan.md)
 
 ## Historical References
 
