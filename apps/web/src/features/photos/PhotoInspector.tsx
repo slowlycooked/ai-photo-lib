@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import type { ReactNode } from "react";
 import type { Photo } from "@/api";
 import { usePhotoDetailModalData } from "@/hooks/usePhotoDetailModalData";
 import { PhotoAiSection } from "@/components/photo-card/PhotoAiSection";
@@ -12,6 +13,9 @@ import { canManageProjects } from "@/lib/permissions";
 interface PhotoInspectorProps {
   photo: Photo;
   onClose: () => void;
+  /** 附加只读信息块（例如搜索匹配依据） */
+  extraSection?: ReactNode;
+  onDeleted?: (photoId: number) => void;
   onPrev?: () => void;
   onNext?: () => void;
   hasPrev?: boolean;
@@ -24,7 +28,16 @@ type InspectorTab = "overview" | "ai" | "exif";
  * 非模态照片详情：与画廊并排、各自滚动、无全局遮罩。
  * 单击照片即可打开，继续点击其他照片会切换内容。
  */
-export function PhotoInspector({ photo, onClose, onPrev, onNext, hasPrev, hasNext }: PhotoInspectorProps) {
+export function PhotoInspector({
+  photo,
+  onClose,
+  extraSection,
+  onDeleted,
+  onPrev,
+  onNext,
+  hasPrev,
+  hasNext,
+}: PhotoInspectorProps) {
   const auth = useAuth();
   const canDeletePhoto = canManageProjects(auth.session);
   const isVideo = photo.mime_type?.startsWith("video/") ?? false;
@@ -43,7 +56,7 @@ export function PhotoInspector({ photo, onClose, onPrev, onNext, hasPrev, hasNex
     handleDeleteRecord,
     projectId,
     refreshFaces,
-  } = usePhotoDetailModalData({ photo, onClose });
+  } = usePhotoDetailModalData({ photo, onClose, onDeleted });
 
   useEffect(() => {
     setTab("overview");
@@ -89,7 +102,14 @@ export function PhotoInspector({ photo, onClose, onPrev, onNext, hasPrev, hasNex
           ))}
         </div>
 
-        {tab === "overview" && <PhotoMetadataSection photo={photo} detail={detail} section="overview" />}
+        {tab === "overview" && (
+          <>
+            {extraSection ? (
+              <div className="border-b border-hairline pb-3">{extraSection}</div>
+            ) : null}
+            <PhotoMetadataSection photo={photo} detail={detail} section="overview" />
+          </>
+        )}
         {tab === "ai" && (
           <>
             <PhotoAiSection aiData={aiData} isLoading={aiLoading} />

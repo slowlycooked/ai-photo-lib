@@ -1,19 +1,19 @@
 import { memo, useMemo, useRef, useState } from "react";
 import { ImageIcon, MapPin, Play } from "lucide-react";
-import type { Photo } from "@/api";
+import type { PhotoTileData } from "./justifiedLayout";
 import { api } from "@/api";
 import { formatLocationAddress, formatLocationSummary } from "@/lib/utils";
 
 interface PhotoTileProps {
-  photo: Photo;
+  photo: PhotoTileData;
   width: number;
   height: number;
   selected: boolean;
   selectMode: boolean;
   highlighted?: boolean;
   priority?: boolean;
-  onOpen: (photo: Photo) => void;
-  onPreview: (photo: Photo) => void;
+  onOpen: (photo: PhotoTileData) => void;
+  onPreview: (photo: PhotoTileData) => void;
   onToggleSelect: (photoId: number, checked: boolean, shiftKey: boolean) => void;
 }
 
@@ -39,7 +39,11 @@ function PhotoTileImpl({
     photo.gps_latitude != null && photo.gps_longitude != null
       ? `${photo.gps_latitude.toFixed(5)}, ${photo.gps_longitude.toFixed(5)}`
       : null;
-  const thumbnailUrl = api.projectPhotos.thumbnailUrl(photo.project_id, photo.id, photo.updated_at);
+  const thumbnailUrl =
+    photo.thumbnailUrl ??
+    (photo.project_id != null
+      ? api.projectPhotos.thumbnailUrl(photo.project_id, photo.id, photo.updated_at)
+      : "");
   const retryThumbnailUrl = retryNonce
     ? `${thumbnailUrl}${thumbnailUrl.includes("?") ? "&" : "?"}retry=${retryNonce}`
     : thumbnailUrl;

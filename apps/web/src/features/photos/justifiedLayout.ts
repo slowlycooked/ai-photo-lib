@@ -1,7 +1,26 @@
-import type { Photo } from "@/api";
+export interface PhotoTileData {
+  id: number;
+  file_name: string;
+  /** 搜索结果自带缩略图 URL；图库照片用 project_id 构建 */
+  thumbnailUrl?: string;
+  project_id?: number;
+  mime_type?: string | null;
+  width?: number | null;
+  height?: number | null;
+  taken_at?: string | null;
+  updated_at?: string | null;
+  gps_latitude?: number | null;
+  gps_longitude?: number | null;
+  country_name?: string | null;
+  admin1?: string | null;
+  admin2?: string | null;
+  city?: string | null;
+  district?: string | null;
+  formatted_address?: string | null;
+}
 
 export interface JustifiedRowItem {
-  photo: Photo;
+  photo: PhotoTileData;
   aspect: number;
 }
 
@@ -33,7 +52,7 @@ function clamp(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, value));
 }
 
-export function photoAspect(photo: Photo, fallbackAspect = DEFAULT_JUSTIFIED_OPTIONS.fallbackAspect): number {
+export function photoAspect(photo: PhotoTileData, fallbackAspect = DEFAULT_JUSTIFIED_OPTIONS.fallbackAspect): number {
   if (photo.width && photo.height && photo.width > 0 && photo.height > 0) {
     return photo.width / photo.height;
   }
@@ -49,7 +68,7 @@ function innerWidth(containerWidth: number, itemCount: number, gap: number) {
  * 末行左对齐、不放大；单张超宽照片按容器宽度定高。
  */
 export function buildJustifiedRows(
-  items: Photo[],
+  items: PhotoTileData[],
   options: JustifiedOptions,
 ): JustifiedRow[] {
   const { containerWidth, targetRowHeight, gap, minRowHeight, maxRowHeight, fallbackAspect } = options;

@@ -1,5 +1,5 @@
 import { memo } from "react";
-import type { Photo } from "@/api";
+import type { PhotoTileData } from "./justifiedLayout";
 import { PHOTO_GRID_GAP, type PhotoGridEntry } from "./photoGridLayout";
 import { PhotoTile } from "./PhotoTile";
 
@@ -13,8 +13,8 @@ interface PhotoGridProps {
   selectMode: boolean;
   selectedIds: Set<number>;
   activePhotoId?: number | null;
-  onOpenPhoto: (photo: Photo, index: number) => void;
-  onPreviewPhoto: (photo: Photo, index: number) => void;
+  onOpenPhoto: (photo: PhotoTileData, index: number) => void;
+  onPreviewPhoto: (photo: PhotoTileData, index: number) => void;
   onToggleSelect: (photoId: number, checked: boolean, index: number, shiftKey: boolean) => void;
 }
 
@@ -39,14 +39,30 @@ function PhotoGridImpl({
         {visible.map((entry, position) => {
           const itemHeight = entry.height;
           if (entry.type === "month") {
+            const Heading = entry.testId ? "h2" : "h3";
             return (
               <div
                 key={`month:${entry.key}`}
                 data-month-key={entry.key}
+                data-testid={entry.testId}
                 style={{ height: itemHeight, marginBottom: PHOTO_GRID_GAP }}
-                className="flex items-center"
+                className="flex flex-col justify-center"
               >
-                <h3 className="text-body-sm font-semibold text-ink">{entry.label}</h3>
+                <div className="flex items-baseline justify-between gap-3">
+                  {entry.label ? (
+                    <Heading
+                      id={entry.headerId}
+                      className={[
+                        "font-semibold text-ink",
+                        entry.testId ? "text-body-md" : "text-body-sm",
+                      ].join(" ")}
+                    >
+                      {entry.label}
+                    </Heading>
+                  ) : null}
+                  {entry.note ? <span className="text-caption-md text-mute">{entry.note}</span> : null}
+                </div>
+                {entry.hint ? <p className="text-caption-md text-mute">{entry.hint}</p> : null}
               </div>
             );
           }

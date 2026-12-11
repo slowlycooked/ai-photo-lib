@@ -1,21 +1,38 @@
 import { useMemo } from "react";
-import type { Photo } from "@/api";
-import { buildJustifiedRows, DEFAULT_JUSTIFIED_OPTIONS } from "./justifiedLayout";
+import type { ReactNode } from "react";
+import { buildJustifiedRows, DEFAULT_JUSTIFIED_OPTIONS, type PhotoTileData } from "./justifiedLayout";
 import type { GalleryRowHeight } from "./galleryPreferences";
 
 export interface PhotoGridGroup {
   key: string;
-  label: string;
-  items: Photo[];
+  /** 为空时不渲染分组标题（例如无分组的搜索结果） */
+  label?: string;
+  items: PhotoTileData[];
+  /** 分组标题右侧的计数说明（搜索结果用） */
+  headerNote?: ReactNode;
+  headerHint?: string;
+  /** 测试与无障碍定位用（同时把标题升级为 h2） */
+  testId?: string;
+  /** 分组标题 id，供 aria-labelledby */
+  headerId?: string;
 }
 
 export type PhotoGridEntry =
-  | { type: "month"; key: string; label: string; height: number }
+  | {
+      type: "month";
+      key: string;
+      label?: string;
+      testId?: string;
+      headerId?: string;
+      note?: ReactNode;
+      hint?: string;
+      height: number;
+    }
   | {
       type: "row";
       groupKey: string;
       startIndex: number;
-      photos: Photo[];
+      photos: PhotoTileData[];
       height: number;
       widths: number[];
     };
@@ -46,12 +63,22 @@ export function usePhotoGridEntries({
     const entries: PhotoGridEntry[] = [];
     let orderedIndex = 0;
     for (const group of groups) {
-      entries.push({
-        type: "month",
-        key: group.key,
-        label: group.label,
-        height: MONTH_HEADER_HEIGHT,
-      });
+      const hasHeader = Boolean(group.label) || Boolean(group.testId) || Boolean(group.headerNote) || Boolean(group.headerHint);
+      if (hasHeader) {
+        entries.push({
+          type: "month",
+          key: group.key,
+          label: group.label,
+          testId: group.testId,
+          headerId: group.headerId,
+          note: group.headerNote,
+          hint: group.headerHint,
+          height:
+            MONTH_HEADER_HEIGHT +
+            (group.headerNote ? 22 : 0) +
+            (group.headerHint ? 18 : 0),
+        });
+      }
       if (group.items.length === 0 || containerWidth <= 0) {
         continue;
       }

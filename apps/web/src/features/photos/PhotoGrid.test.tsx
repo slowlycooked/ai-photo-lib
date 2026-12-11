@@ -67,7 +67,7 @@ describe("PhotoGrid", () => {
   it("月份标题高度为 40px token", () => {
     render(<Harness />);
     expect(MONTH_HEADER_HEIGHT).toBe(40);
-    expect(screen.getByText("2026年1月").closest("div")).toHaveStyle({ height: "40px" });
+    expect(screen.getByText("2026年1月").closest("[data-month-key]")).toHaveStyle({ height: "40px" });
   });
 
   it("复选框触发带索引和 shift 状态的回调", () => {

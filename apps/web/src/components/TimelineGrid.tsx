@@ -37,6 +37,7 @@ import { PhotoInspector } from "@/features/photos/PhotoInspector";
 import { PhotoViewer } from "@/features/photos/PhotoViewer";
 import { useSelection } from "@/features/photos/useSelection";
 import type { GalleryMode, GalleryRowHeight } from "@/features/photos/galleryPreferences";
+import type { PhotoTileData } from "@/features/photos/justifiedLayout";
 
 interface TimelineGridProps {
   projectId?: number | null;
@@ -294,14 +295,14 @@ export function TimelineGrid({
     : [];
 
   const openInspector = useCallback(
-    (photo: Photo) => {
+    (photo: PhotoTileData) => {
       captureAnchor();
       setInspectorPhotoId(photo.id);
     },
     [captureAnchor],
   );
 
-  const openViewer = useCallback((photo: Photo) => {
+  const openViewer = useCallback((photo: PhotoTileData) => {
     const index = orderedIds.indexOf(photo.id);
     if (index >= 0) setViewerIndex(index);
   }, [orderedIds]);
