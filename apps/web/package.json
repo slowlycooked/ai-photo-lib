@@ -8,6 +8,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:e2e": "playwright test",
+    "test:performance": "node scripts/performance-benchmark.mjs",
     "build": "tsc && vite build",
     "preview": "vite preview"
   },
