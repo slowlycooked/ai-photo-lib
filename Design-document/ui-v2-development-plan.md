@@ -1285,10 +1285,10 @@ E2E 在 QA-04 新增 `npm run test:e2e` 后可用。任何命令失败都不得�
 | A-08 | 阻塞 | G-01 至 G-10 待 Martin 批准后处理 |
 | DS-01 | 完成 | index.css 全量 token 替换 + info/selected 变量 |
 | DS-02 | 完成 | 圆角 6/8/12/16 全量 sweep；字号层级对齐；负字距清零 |
-| DS-03 | 部分 | PageShell 落地；Button 等基础组件库未抽取（沿用现有组合） |
+| DS-03 | 完成 | design-system/components：Button、IconButton、SegmentedControl、StatusBadge、EmptyState、Skeleton（14 个单测）；页面渐进替换 |
 | DS-04 | 完成 | 主题 light/dark/system 三态 + 首屏脚本；默认浅色保留已存偏好 |
-| DS-05 | 未开始 | PageHeader/StatStrip 等布局组件未抽取 |
-| DS-06 | 未开始 | 异常状态组件库未抽取（各页沿用现有空/错态） |
+| DS-05 | 部分 | PageHeader、StatStrip、Drawer 已落地并测试；DataTable/Dialog 未做 |
+| DS-06 | 部分 | EmptyState/Skeleton/StatusBadge 已落地；ErrorState/PartialFailureList 未做 |
 | AS-01 | 完成 | AppShell 56px 顶栏、208/64 导航、主题三态控件 |
 | AS-02 | 完成 | PageShell + 全部页面滚动容器迁移 |
 | AS-03 | 完成 | 项目切换取消请求并清项目作用域缓存 |
@@ -1327,7 +1327,7 @@ E2E 在 QA-04 新增 `npm run test:e2e` 后可用。任何命令失败都不得�
 | CU-04 | 完成 | 安全边界沿用：仅写清单、无直接删除调用 |
 | ST-01 | 完成 | 五分区导航与作用域沿用既有实现 |
 | ST-02 | 部分 | 保存态沿用既有表单；SaveBar 等原语未抽取 |
-| ST-03 | 部分 | Debug/监控卡已拆至 features/settings；Library/Users 未拆 |
+| ST-03 | 完成 | SettingsPage 仅剩路由与布局（约 200 行）；全部卡片迁入 features/settings 四个模块 |
 | ST-04 | 完成 | AI 模型页维持只读（D-03 默认结论） |
 | QA-01 | 部分 | typecheck/test/build 全绿；真实库性能基准未测 |
 | QA-02 | 部分 | 断点类按 PRD 调整；三主题截图未采集 |

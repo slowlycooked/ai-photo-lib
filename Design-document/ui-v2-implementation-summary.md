@@ -8,7 +8,7 @@
 | 检查 | 结果 |
 | --- | --- |
 | `npm run typecheck` | 通过 |
-| `npm test` | 42 个文件 / 283 个用例全部通过 |
+| `npm test` | 46 个文件 / 297 个用例全部通过 |
 | `npm run build` | 通过（vite 构建成功，无警告阻塞） |
 
 改版前基线为 41 个文件 / 263 个用例（2026-12-10 记录于计划 2.1）。
@@ -61,14 +61,19 @@
 - 详情改用非模态 `SearchResultInspector`：按 photo_id 取详情，概览顶部展示匹配依据（`SearchMatchEvidence`），支持上一张/下一张与删除后移除结果；`PhotoInspector` 增加 `extraSection` / `onDeleted` 能力。
 - 删除 `SearchResultMasonry`、`SearchPhotoLightbox`、`MasonryGrid`（含测试）与 `PhotoDetailModal`；灯箱/瀑布流路径不再存在。
 
+### 迭代二：设置页拆分收尾 + Design System 基础组件（2026-12-11）
+
+- ST-03 完成：`SettingsPage.tsx` 从 1616 行降到约 200 行，仅保留路由、布局与 section 渲染；General（路径助手、运行概览、图片库管理）、Users（用户与项目成员）、Monitoring（系统健康、项目就绪）全部迁入 `features/settings/`，`SettingsPage` 通过 re-export 保持既有测试导入。
+- Design System 基础件落地 `src/design-system/components/`（含 `index.ts` barrel）：Button、IconButton、SegmentedControl、StatusBadge、EmptyState、Skeleton、StatStrip、PageHeader、Drawer，共 14 个组件单测；PeopleGallery 已切换到共享 StatusBadge / EmptyState，其余页面按触点渐进替换。
+- 验证：typecheck / 297 个测试 / build 全部通过。
+
 ## 3. 未完成 / 待批准
 
 1. Playwright / axe（QA-04、QA-03 工具）：按 D-09 需要你批准 devDependency 后新增。
 2. API Gap（G-01 标签分页、G-02 审核候选摘要与质量筛选、G-03 人物关联照片端点等）：需后端最小改动，全部走降级展示，未擅自改后端。
-3. 设置页 Library / Users 卡拆分与 ST-02 表单原语：迁移模式已验证（Debug/监控卡），剩余按同一模式推进。
-4. Design System 基础组件库（DS-03/05/06）：本轮以现有组合满足界面，未单独抽 Button/DataTable 等通用件。
-5. 真实库性能基准（QA-01）与三主题截图（QA-02）：需要运行中的服务与浏览器环境，本轮只完成静态验证。
-6. D-01 字体：PRD 要求系统字体，本轮保留了你未提交的本地 IBM Plex 方案；如需切回系统字体栈请告知。
+3. ST-02 表单原语（SaveBar/FormField/ConnectionTest）与 DataTable/Dialog 组件：下一迭代按同一模式抽取。
+4. 真实库性能基准（QA-01）与三主题截图（QA-02）：需要运行中的服务与浏览器环境，本轮只完成静态验证。
+5. D-01 字体：PRD 要求系统字体，本轮保留了你未提交的本地 IBM Plex 方案；如需切回系统字体栈请告知。
 
 ## 4. 变更范围
 
