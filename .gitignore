@@ -90,6 +90,10 @@ htmlcov/
 .env.bak*
 ignored.db
 
+# playwright 产物
+apps/web/test-results/
+apps/web/playwright-report/
+
 # local scratch / large media / agent memory — never commit
 assets/
 memory/
