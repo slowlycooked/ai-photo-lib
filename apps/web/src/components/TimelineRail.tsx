@@ -46,7 +46,7 @@ export function TimelineRail({
 
   return (
     <nav
-      className="sticky top-0 hidden max-h-[calc(100vh-11rem)] min-w-[132px] shrink-0 self-start flex-col overflow-y-auto pb-4 pr-0.5 2xl:flex"
+      className="sticky top-0 hidden h-full max-h-none w-[112px] shrink-0 flex-col overflow-y-auto pb-4 pr-0.5 2xl:flex"
       aria-label="时间线"
     >
       {years.map((year) => {
@@ -68,7 +68,7 @@ export function TimelineRail({
                   key={item.key}
                   onClick={() => onSelect(item.key, dateFrom, dateTo)}
                   className={[
-                    "w-full grid grid-cols-[64px_1fr] items-center gap-1.5 h-[26px] px-1 rounded-sm",
+                    "w-full grid grid-cols-[44px_1fr] items-center gap-1.5 h-[26px] px-1 rounded-sm",
                     "text-caption-md transition-colors text-left",
                     isActive
                       ? "bg-secondary-bg text-ink font-medium"
