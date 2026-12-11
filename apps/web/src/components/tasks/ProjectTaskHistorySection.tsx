@@ -39,10 +39,11 @@ export function ProjectTaskHistorySection({ projectId }: { projectId: number | n
   const canLoad = projectId != null;
   const [expandedTaskId, setExpandedTaskId] = useState<number | null>(null);
   const [filter, setFilter] = useState<TaskFilter>("all");
+  const [visibleLimit, setVisibleLimit] = useState(8);
   const queryClient = useQueryClient();
   const { data, isLoading, error } = useQuery({
-    queryKey: queryKeys.projectTasks(projectId, 8),
-    queryFn: ({ signal }) => api.projectTasks.list(projectId!, { limit: 8 }, signal),
+    queryKey: queryKeys.projectTasks(projectId, visibleLimit),
+    queryFn: ({ signal }) => api.projectTasks.list(projectId!, { limit: visibleLimit }, signal),
     staleTime: 3_000,
     enabled: canLoad,
     refetchInterval: (query) => {
@@ -56,21 +57,21 @@ export function ProjectTaskHistorySection({ projectId }: { projectId: number | n
   const pauseTaskMutation = useMutation({
     mutationFn: (taskId: number) => api.projectTasks.pause(projectId!, taskId),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.projectTasks(projectId, 8) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.projectTasks(projectId, visibleLimit) });
     },
   });
 
   const cancelTaskMutation = useMutation({
     mutationFn: (taskId: number) => api.projectTasks.cancel(projectId!, taskId),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.projectTasks(projectId, 8) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.projectTasks(projectId, visibleLimit) });
     },
   });
 
   const resumeTaskMutation = useMutation({
     mutationFn: (taskId: number) => api.projectTasks.resume(projectId!, taskId),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.projectTasks(projectId, 8) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.projectTasks(projectId, visibleLimit) });
     },
   });
 
@@ -368,6 +369,21 @@ export function ProjectTaskHistorySection({ projectId }: { projectId: number | n
               )}
             </div>
           </div>
+
+          {data != null && items.length < data.total && visibleLimit < 200 && (
+            <div className="flex items-center justify-between gap-3 rounded-md border border-hairline bg-canvas px-4 py-3">
+              <span className="text-caption-sm text-mute">
+                已显示 {items.length} / {data.total} 条历史
+              </span>
+              <button
+                type="button"
+                onClick={() => setVisibleLimit((limit) => Math.min(limit + 32, 200))}
+                className="rounded-md border border-hairline px-3 py-1.5 text-caption-sm text-ink hover:bg-secondary-bg"
+              >
+                加载更多历史
+              </button>
+            </div>
+          )}
         </>
       )}
     </section>
