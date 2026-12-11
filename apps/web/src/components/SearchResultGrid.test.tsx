@@ -8,44 +8,45 @@ import { SearchCard } from "./search/SearchCard";
 import type { SearchResultItem } from "@/api/types";
 
 const useSearchMock = vi.fn();
-const masonryMock = vi.fn();
+const inspectorMock = vi.fn();
 
 vi.mock("@/hooks/useSearch", () => ({
   useSearch: (...args: unknown[]) => useSearchMock(...args),
-}));
-
-vi.mock("@/components/search/SearchResultMasonry", () => ({
-  SearchResultMasonry: (props: {
-    items: SearchResultItem[];
-    onPreview: (item: SearchResultItem) => void;
-  }) => {
-    masonryMock(props.items.map((item) => item.photo_id));
-    return (
-      <div data-testid="search-masonry">
-        {props.items.map((item) => (
-          <button key={item.photo_id} onClick={() => props.onPreview(item)}>
-            photo-{item.photo_id}
-          </button>
-        ))}
-      </div>
-    );
-  },
 }));
 
 vi.mock("@/components/search/SearchDebugPanel", () => ({
   SearchDebugPanel: () => <div data-testid="debug-panel" />,
 }));
 
-vi.mock("@/components/search/SearchPhotoLightbox", () => ({
-  SearchPhotoLightbox: ({ onDeleted }: { onDeleted?: () => void }) => (
-    <button data-testid="lightbox" onClick={onDeleted}>delete-photo</button>
-  ),
+vi.mock("@/features/search/SearchResultInspector", () => ({
+  SearchResultInspector: (props: { item: { photo_id: number }; onDeleted?: () => void }) => {
+    inspectorMock(props.item.photo_id);
+    return (
+      <button data-testid="result-inspector" onClick={() => props.onDeleted?.()}>
+        delete-in-inspector
+      </button>
+    );
+  },
 }));
+
+function stubClientWidth(width: number) {
+  Object.defineProperty(HTMLElement.prototype, "clientWidth", {
+    configurable: true,
+    get: () => width,
+  });
+}
+
+function tileIdsInGrid(): number[] {
+  return Array.from(
+    document.querySelectorAll('[data-testid="search-results-grid"] [data-photo-id]'),
+  ).map((element) => Number(element.getAttribute("data-photo-id")));
+}
 
 describe("SearchResultGrid", () => {
   beforeEach(() => {
     useSearchMock.mockReset();
-    masonryMock.mockReset();
+    inspectorMock.mockReset();
+    stubClientWidth(1200);
     stubIntersectionObserver();
   });
 
@@ -71,8 +72,7 @@ describe("SearchResultGrid", () => {
 
     render(<SearchResultGrid query="海边" projectId={1} />);
 
-    expect(screen.getByTestId("search-masonry")).toBeInTheDocument();
-    expect(masonryMock).toHaveBeenCalledWith([1, 2, 3]);
+    expect(tileIdsInGrid()).toEqual([1, 2, 3]);
   });
 
   it("removes a deleted photo from the current search results", () => {
@@ -90,11 +90,10 @@ describe("SearchResultGrid", () => {
 
     render(<SearchResultGrid query="海边" projectId={1} />);
 
-    fireEvent.click(screen.getByText("photo-1"));
-    fireEvent.click(screen.getByTestId("lightbox"));
+    fireEvent.click(document.querySelector('[data-photo-id="1"]') as HTMLElement);
+    fireEvent.click(screen.getByTestId("result-inspector"));
 
-    expect(screen.queryByText("photo-1")).not.toBeInTheDocument();
-    expect(screen.getByText("photo-2")).toBeInTheDocument();
+    expect(tileIdsInGrid()).toEqual([2]);
     expect(screen.getByText(/共找到/)).toHaveTextContent("1 张照片");
   });
 
@@ -144,7 +143,7 @@ describe("SearchResultGrid", () => {
 
     expect(screen.getByTestId("v3-group-matched")).toHaveTextContent("完整匹配");
     expect(screen.getByTestId("v3-group-partial")).toHaveTextContent("可能相关");
-    expect(masonryMock.mock.calls.map((call) => call[0])).toEqual([[7], [8, 9]]);
+    expect(tileIdsInGrid()).toEqual([7, 8, 9]);
     expect(screen.getByText("完整匹配 1 张，可能相关 2 张")).toBeInTheDocument();
     expect(screen.queryByText(/共找到/)).not.toBeInTheDocument();
 

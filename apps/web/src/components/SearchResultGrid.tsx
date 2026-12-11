@@ -1,8 +1,7 @@
-import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { AlertTriangle, Download, Loader2, PencilLine, RefreshCw, SearchX } from "lucide-react";
 import { useSearch } from "@/hooks/useSearch";
 import { useInfiniteScrollSentinel } from "@/hooks/useInfiniteScrollSentinel";
-import { MasonryGrid } from "@/components/MasonryGrid";
 import type {
   FolderScope,
   SearchDebugPayload,
@@ -15,9 +14,15 @@ import {
   ConditionExplanationToggle,
 } from "@/components/search/SearchConditionExplanation";
 import { SearchDebugPanel } from "@/components/search/SearchDebugPanel";
-import { SearchPhotoLightbox } from "@/components/search/SearchPhotoLightbox";
-import { SearchResultMasonry } from "@/components/search/SearchResultMasonry";
 import type { ResultGroup, ResultGroupKey } from "@/lib/searchViewModel";
+import {
+  PHOTO_GRID_GAP,
+  usePhotoGridEntries,
+  type PhotoGridGroup,
+} from "@/features/photos/photoGridLayout";
+import { computeOffsets, useVirtualWindow } from "@/features/photos/useVirtualRows";
+import { PhotoGrid } from "@/features/photos/PhotoGrid";
+import { SearchResultInspector } from "@/features/search/SearchResultInspector";
 import {
   buildResultGroups,
   buildSearchExplanation,
@@ -46,6 +51,8 @@ interface SearchResultGridProps {
   faceCountMax?: number | null;
   hasReviewPending?: boolean | null;
   hasUnnamedPeople?: boolean | null;
+  /** 页面滚动容器：提供后结果区按视口虚拟化 */
+  scrollRef?: RefObject<HTMLDivElement | null>;
 }
 
 const MODE_OPTIONS: Array<{ value: SearchMode; label: string }> = [
@@ -57,6 +64,18 @@ const MODE_OPTIONS: Array<{ value: SearchMode; label: string }> = [
 
 const QUIET_BUTTON =
   "inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-sm border border-hairline px-2.5 text-caption-md font-medium text-ink transition-colors hover:bg-secondary-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-outer disabled:cursor-not-allowed disabled:opacity-50";
+
+const EMPTY_SELECTED_IDS = new Set<number>();
+
+type SearchGridItem = SearchResultItem & { id: number; thumbnailUrl: string };
+
+function toGridItems(items: SearchResultItem[]): SearchGridItem[] {
+  return items.map((item) => ({
+    ...item,
+    id: item.photo_id,
+    thumbnailUrl: item.thumbnail_url,
+  }));
+}
 
 const SKELETON_ASPECTS = [0.75, 1.33, 1, 0.8, 0.75, 1.33, 1, 0.8, 0.75, 1.33, 1, 0.8];
 
@@ -151,40 +170,6 @@ function groupCountText(group: ResultGroup): string {
     : `共 ${formatCount(group.count)} 张`;
 }
 
-function ResultGroupSection({
-  group,
-  headingId,
-  debug,
-  onPreview,
-}: {
-  group: ResultGroup;
-  headingId: string;
-  debug: boolean;
-  onPreview: (item: SearchResultItem) => void;
-}) {
-  return (
-    <section
-      aria-labelledby={headingId}
-      className="space-y-2"
-      data-testid={GROUP_TEST_ID[group.key]}
-    >
-      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <h2 id={headingId} className="text-body-md font-semibold text-ink">
-          {group.title}
-        </h2>
-        <span className="text-caption-md text-mute">{groupCountText(group)}</span>
-      </div>
-      {group.hint ? <p className="text-caption-md text-mute">{group.hint}</p> : null}
-      <SearchResultMasonry
-        items={group.items}
-        debug={debug}
-        onPreview={onPreview}
-        showMatchState={group.key === "candidates"}
-      />
-    </section>
-  );
-}
-
 /**
  * Results of one search: status and count precision, the condition
  * explanation, the result groups the server assigned, and the lightbox.
@@ -211,6 +196,7 @@ export function SearchResultGrid({
   faceCountMax,
   hasReviewPending,
   hasUnnamedPeople,
+  scrollRef,
 }: SearchResultGridProps) {
   const {
     data,
@@ -241,10 +227,9 @@ export function SearchResultGrid({
   const [explanationOpen, setExplanationOpen] = useState(false);
   const [cancelled, setCancelled] = useState(false);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const gridWrapRef = useRef<HTMLDivElement | null>(null);
+  const [containerWidth, setContainerWidth] = useState(0);
   const explanationPanelId = `${useId()}-explanation`;
-  const matchedHeadingId = `${useId()}-matched`;
-  const partialHeadingId = `${useId()}-partial`;
-  const candidateHeadingId = `${useId()}-candidates`;
   const sentinelRef = useInfiniteScrollSentinel<HTMLDivElement>({
     hasNextPage,
     isFetchingNextPage,
@@ -311,11 +296,67 @@ export function SearchResultGrid({
   }, [firstPage, removedCount]);
   const debugPayload = firstPage?.debug;
   const groups = useMemo(() => buildResultGroups(reported, allItems), [reported, allItems]);
+  const gridGroups = useMemo<PhotoGridGroup[]>(() => {
+    if (groups.length === 0) {
+      return [{ key: "all", label: undefined, items: toGridItems(allItems) }];
+    }
+    return groups.map((group) => ({
+      key: group.key,
+      label: group.title,
+      items: toGridItems(group.items),
+      testId: GROUP_TEST_ID[group.key],
+      headerId: `${group.key}-heading`,
+      headerNote: groupCountText(group),
+      headerHint: group.hint ?? undefined,
+    }));
+  }, [groups, allItems]);
+  const orderedItems = useMemo<SearchGridItem[]>(
+    // gridGroups 的顺序即视觉顺序；items 实际是 SearchGridItem
+    () => gridGroups.flatMap((group) => group.items as SearchGridItem[]),
+    [gridGroups],
+  );
+  const { entries, heights } = usePhotoGridEntries({
+    groups: gridGroups,
+    mode: "large",
+    containerWidth,
+    rowHeight: 240,
+  });
+  const virtual = useVirtualWindow({
+    scrollRef: scrollRef ?? { current: null },
+    heights,
+    gap: PHOTO_GRID_GAP,
+    overscan: 8,
+    enabled: scrollRef != null && containerWidth > 0,
+  });
+  const fallbackRange = useMemo(() => {
+    const { totalHeight } = computeOffsets(heights, PHOTO_GRID_GAP);
+    return {
+      start: 0,
+      end: entries.length,
+      offsetY: 0,
+      totalHeight: totalHeight + PHOTO_GRID_GAP,
+    };
+  }, [heights, entries.length]);
+  const range = scrollRef != null ? virtual : fallbackRange;
+
+  useLayoutEffect(() => {
+    const element = gridWrapRef.current;
+    if (!element) return;
+    const update = () => setContainerWidth(element.clientWidth);
+    update();
+    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(update) : null;
+    observer?.observe(element);
+    return () => observer?.disconnect();
+  }, [scrollRef]);
   const status = describeSearchStatus(reported, allItems.length);
   const explanation = useMemo(
     () => buildSearchExplanation(firstPage?.interpretation),
     [firstPage?.interpretation],
   );
+
+  const previewIndex = previewItem
+    ? orderedItems.findIndex((item) => item.photo_id === previewItem.photo_id)
+    : -1;
   const warnings = firstPage?.warnings ?? [];
 
   function handleDeleted(photoId: number) {
@@ -381,17 +422,15 @@ export function SearchResultGrid({
             {elapsedSeconds >= 3 ? "，可以取消后重试" : ""}
           </p>
         </div>
-        <MasonryGrid
-          items={SKELETON_ASPECTS.map((_, index) => index)}
-          getKey={(index) => index}
-          getItemHeight={(index) => SKELETON_ASPECTS[index]}
-          renderItem={(index) => (
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(160px,1fr))] gap-2">
+          {SKELETON_ASPECTS.map((aspect, index) => (
             <div
-              className="animate-pulse rounded-md bg-secondary-bg"
-              style={{ aspectRatio: String(1 / SKELETON_ASPECTS[index]) }}
+              key={index}
+              className="animate-pulse rounded-md bg-secondary-bg motion-reduce:animate-none"
+              style={{ aspectRatio: String(1 / aspect) }}
             />
-          )}
-        />
+          ))}
+        </div>
         {elapsedSeconds >= 3 ? (
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -544,35 +583,39 @@ export function SearchResultGrid({
             修改查询
           </button>
         </div>
-      ) : groups.length === 0 ? (
-        <SearchResultMasonry items={allItems} debug={debug} onPreview={setPreviewItem} />
       ) : (
-        groups.map((group) => (
-          <ResultGroupSection
-            key={group.key}
-            group={group}
-            headingId={
-              group.key === "matched"
-                ? matchedHeadingId
-                : group.key === "partial_match"
-                  ? partialHeadingId
-                  : candidateHeadingId
-            }
-            debug={debug}
-            onPreview={setPreviewItem}
-          />
-        ))
-      )}
+        <div className="flex min-w-0 items-start">
+          <div ref={gridWrapRef} data-testid="search-results-grid" className="min-w-0 flex-1">
+            <PhotoGrid
+              entries={entries}
+              start={range.start}
+              end={range.end}
+              offsetY={range.offsetY}
+              totalHeight={range.totalHeight}
+              selectMode={false}
+              selectedIds={EMPTY_SELECTED_IDS}
+              activePhotoId={previewItem?.photo_id ?? null}
+              onOpenPhoto={(_photo, index) => setPreviewItem(orderedItems[index] ?? null)}
+              onPreviewPhoto={(_photo, index) => setPreviewItem(orderedItems[index] ?? null)}
+              onToggleSelect={() => {}}
+            />
+          </div>
 
-      {previewItem ? (
-        <SearchPhotoLightbox
-          item={previewItem}
-          projectId={projectId}
-          explanation={explanation}
-          onDeleted={() => handleDeleted(previewItem.photo_id)}
-          onClose={() => setPreviewItem(null)}
-        />
-      ) : null}
+          {previewItem && previewIndex >= 0 ? (
+            <SearchResultInspector
+              item={previewItem}
+              projectId={projectId}
+              explanation={explanation}
+              onDeleted={() => handleDeleted(previewItem.photo_id)}
+              onClose={() => setPreviewItem(null)}
+              onPrev={previewIndex > 0 ? () => setPreviewItem(orderedItems[previewIndex - 1]) : undefined}
+              onNext={previewIndex < orderedItems.length - 1 ? () => setPreviewItem(orderedItems[previewIndex + 1]) : undefined}
+              hasPrev={previewIndex > 0}
+              hasNext={previewIndex < orderedItems.length - 1}
+            />
+          ) : null}
+        </div>
+      )}
 
       <div ref={sentinelRef} className="h-4" />
 

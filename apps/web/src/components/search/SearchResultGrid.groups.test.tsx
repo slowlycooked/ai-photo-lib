@@ -10,38 +10,40 @@ import { SearchCard } from "./SearchCard";
 import type { SearchDebugPayload, SearchResponse, SearchResultItem, SearchV3Interpretation } from "@/api/types";
 
 const useSearchMock = vi.fn();
-const masonryMock = vi.fn();
+const inspectorMock = vi.fn();
 
 vi.mock("@/hooks/useSearch", () => ({
   useSearch: (...args: unknown[]) => useSearchMock(...args),
-}));
-
-vi.mock("@/components/search/SearchResultMasonry", () => ({
-  SearchResultMasonry: (props: {
-    items: SearchResultItem[];
-    onPreview: (item: SearchResultItem) => void;
-    showMatchState?: boolean;
-  }) => {
-    masonryMock(props.items.map((item) => item.photo_id), props.showMatchState === true);
-    return (
-      <div data-testid="search-masonry">
-        {props.items.map((item) => (
-          <button key={item.photo_id} onClick={() => props.onPreview(item)}>
-            photo-{item.photo_id}
-          </button>
-        ))}
-      </div>
-    );
-  },
 }));
 
 vi.mock("@/components/search/SearchDebugPanel", () => ({
   SearchDebugPanel: () => <div data-testid="debug-panel" />,
 }));
 
-vi.mock("@/components/search/SearchPhotoLightbox", () => ({
-  SearchPhotoLightbox: () => <div data-testid="lightbox" />,
+vi.mock("@/features/search/SearchResultInspector", () => ({
+  SearchResultInspector: (props: { item: { photo_id: number }; onDeleted?: () => void }) => {
+    inspectorMock(props.item.photo_id);
+    return (
+      <button data-testid="result-inspector" onClick={() => props.onDeleted?.()}>
+        delete-in-inspector
+      </button>
+    );
+  },
 }));
+
+// 等高行布局需要容器宽度；jsdom 没有布局引擎
+function stubClientWidth(width: number) {
+  Object.defineProperty(HTMLElement.prototype, "clientWidth", {
+    configurable: true,
+    get: () => width,
+  });
+}
+
+function tileIdsInGrid(): number[] {
+  return Array.from(
+    document.querySelectorAll('[data-testid="search-results-grid"] [data-photo-id]'),
+  ).map((element) => Number(element.getAttribute("data-photo-id")));
+}
 
 // The explanation links to the People page; a plain anchor keeps the grid
 // testable without a router while preserving the href.
@@ -118,7 +120,8 @@ function statusText() {
 describe("SearchResultGrid · 分组与状态", () => {
   beforeEach(() => {
     useSearchMock.mockReset();
-    masonryMock.mockReset();
+    inspectorMock.mockReset();
+    stubClientWidth(1200);
     stubIntersectionObserver();
   });
 
@@ -156,12 +159,9 @@ describe("SearchResultGrid · 分组与状态", () => {
     const matched = screen.getByRole("heading", { name: "完整匹配", level: 2 });
     const partial = screen.getByRole("heading", { name: "可能相关", level: 2 });
     expect(matched.compareDocumentPosition(partial) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(within(matched.closest("section") as HTMLElement).getByText("共 2 张")).toBeInTheDocument();
-    expect(within(partial.closest("section") as HTMLElement).getByText("部分条件无法确认")).toBeInTheDocument();
-    expect(masonryMock.mock.calls).toEqual([
-      [[1, 2], false],
-      [[3], false],
-    ]);
+    expect(within(screen.getByTestId("v3-group-matched")).getByText("共 2 张")).toBeInTheDocument();
+    expect(within(screen.getByTestId("v3-group-partial")).getByText("部分条件无法确认")).toBeInTheDocument();
+    expect(tileIdsInGrid()).toEqual([1, 2, 3]);
     expect(statusText()).toContain("完整匹配 2 张，可能相关 1 张");
   });
 
@@ -182,7 +182,7 @@ describe("SearchResultGrid · 分组与状态", () => {
     expect(screen.queryByRole("heading", { name: "完整匹配" })).not.toBeInTheDocument();
     const partial = screen.getByRole("heading", { name: "可能相关", level: 2 });
     // The count of possible matches is never presented as precise.
-    expect(within(partial.closest("section") as HTMLElement).getByText("已加载 1 张，数量不是精确计数")).toBeInTheDocument();
+    expect(within(screen.getByTestId("v3-group-partial")).getByText("已加载 1 张，数量不是精确计数")).toBeInTheDocument();
   });
 
   it("tells a limited range apart from a real zero and offers to change the query", async () => {
@@ -213,7 +213,7 @@ describe("SearchResultGrid · 分组与状态", () => {
     expect(statusText()).toContain("当前为简化搜索，部分条件无法验证");
     expect(screen.queryByRole("heading", { name: "完整匹配" })).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "候选照片", level: 2 })).toBeInTheDocument();
-    expect(masonryMock.mock.calls).toEqual([[[1, 2, 3], true]]);
+    expect(tileIdsInGrid()).toEqual([1, 2, 3]);
   });
 
   it("a V2 response stays one plain list", () => {
@@ -236,7 +236,7 @@ describe("SearchResultGrid · 分组与状态", () => {
     render(<SearchResultGrid query="海边" projectId={4} />);
 
     expect(screen.queryByRole("heading", { level: 2 })).not.toBeInTheDocument();
-    expect(masonryMock.mock.calls).toEqual([[[1, 2], false]]);
+    expect(tileIdsInGrid()).toEqual([1, 2]);
     expect(statusText()).toContain("共找到 2 张照片");
     expect(screen.queryByRole("button", { name: /条件解释/ })).not.toBeInTheDocument();
   });
@@ -245,7 +245,8 @@ describe("SearchResultGrid · 分组与状态", () => {
 describe("SearchResultGrid · 条件解释与调试", () => {
   beforeEach(() => {
     useSearchMock.mockReset();
-    masonryMock.mockReset();
+    inspectorMock.mockReset();
+    stubClientWidth(1200);
     stubIntersectionObserver();
   });
 
@@ -361,7 +362,8 @@ describe("SearchResultGrid · 条件解释与调试", () => {
 describe("SearchResultGrid · 失败处理", () => {
   beforeEach(() => {
     useSearchMock.mockReset();
-    masonryMock.mockReset();
+    inspectorMock.mockReset();
+    stubClientWidth(1200);
     stubIntersectionObserver();
   });
 
@@ -401,12 +403,12 @@ describe("SearchResultGrid · 失败处理", () => {
 
     render(<SearchResultGrid query="2019 年" projectId={4} />);
 
-    expect(screen.getByRole("button", { name: "photo-1" })).toBeInTheDocument();
+    expect(tileIdsInGrid()).toEqual([1, 2, 3]);
     expect(screen.getByRole("alert")).toHaveTextContent("加载更多失败，已加载的照片仍在。");
 
     await user.click(screen.getByRole("button", { name: "重试" }));
     expect(fetchNextPage).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole("button", { name: "photo-2" })).toBeInTheDocument();
+    expect(tileIdsInGrid()).toEqual([1, 2, 3]);
   });
 });
 

@@ -82,6 +82,7 @@ export function SearchPage() {
   const [input, setInput] = useState(query);
   const [debug, setDebug] = useState(false);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const resultsScrollRef = useRef<HTMLDivElement | null>(null);
   const hasResults = query.length > 0 || isTagFilter;
   const [savedTick, setSavedTick] = useState(0);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
@@ -244,7 +245,7 @@ export function SearchPage() {
   }
 
   return (
-    <PageShell className="mx-auto max-w-[1440px] space-y-5 px-4 py-5 sm:px-6">
+    <PageShell scrollRef={resultsScrollRef} className="mx-auto max-w-[1440px] space-y-5 px-4 py-5 sm:px-6">
       <div className={hasResults ? "" : "mx-auto max-w-3xl pt-[10vh] space-y-4"}>
         <SearchInput
           value={input}
@@ -303,6 +304,7 @@ export function SearchPage() {
             faceCountMax={faceCountMax}
             hasReviewPending={hasReviewPending}
             hasUnnamedPeople={hasUnnamedPeople}
+            scrollRef={resultsScrollRef}
           />
         </>
       ) : null}
