@@ -79,6 +79,12 @@ export function PeopleReviewPage() {
     maxPage,
     moveTargets,
     setMoveTargets,
+    minQuality,
+    setMinQuality,
+    maxQuality,
+    setMaxQuality,
+    minSimilarity,
+    setMinSimilarity,
     actionBusy,
     archivePerson,
     deletePerson,
@@ -332,6 +338,55 @@ export function PeopleReviewPage() {
         >
           {showOriginal ? "显示裁剪图" : "显示原图"}
         </button>
+        <div className="flex flex-wrap items-center gap-3">
+          <label className="flex items-center gap-1.5 text-caption-sm text-mute">
+            质量 ≥
+            <input
+              type="number"
+              min={0}
+              max={1}
+              step={0.05}
+              value={minQuality}
+              onChange={(event) =>
+                setMinQuality(Math.min(1, Math.max(0, Number(event.target.value) || 0)))
+              }
+              aria-label="最低人脸质量"
+              className="h-7 w-16 rounded-sm border border-hairline bg-canvas px-1.5 text-caption-sm text-ink"
+            />
+          </label>
+          <label className="flex items-center gap-1.5 text-caption-sm text-mute">
+            质量 ≤
+            <input
+              type="number"
+              min={0}
+              max={1}
+              step={0.05}
+              value={maxQuality ?? ""}
+              placeholder="不限"
+              onChange={(event) => {
+                const raw = event.target.value;
+                setMaxQuality(raw === "" ? null : Math.min(1, Math.max(0, Number(raw) || 0)));
+              }}
+              aria-label="最高人脸质量"
+              className="h-7 w-16 rounded-sm border border-hairline bg-canvas px-1.5 text-caption-sm text-ink"
+            />
+          </label>
+          <label className="flex items-center gap-1.5 text-caption-sm text-mute">
+            相似度 ≥
+            <input
+              type="number"
+              min={0}
+              max={1}
+              step={0.05}
+              value={minSimilarity}
+              onChange={(event) =>
+                setMinSimilarity(Math.min(1, Math.max(0, Number(event.target.value) || 0)))
+              }
+              aria-label="最低相似度"
+              className="h-7 w-16 rounded-sm border border-hairline bg-canvas px-1.5 text-caption-sm text-ink"
+            />
+          </label>
+        </div>
       </div>
 
       {isLoading ? (

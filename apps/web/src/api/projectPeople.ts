@@ -26,6 +26,12 @@ export interface ProjectPeopleFilters {
   q?: string;
 }
 
+export interface PersonReviewFilters {
+  min_quality?: number;
+  max_quality?: number;
+  min_similarity?: number;
+}
+
 export const projectPeopleApi = {
   personPhotos: (
     projectId: number,
@@ -33,6 +39,7 @@ export const projectPeopleApi = {
     limit = 200,
     offset = 0,
     signal?: AbortSignal,
+    filters?: PersonReviewFilters,
   ) =>
     request<PersonPhotosResponse>(
       `/projects/${projectId}/people/${personId}/photos${qs({ limit, offset })}`,
@@ -145,12 +152,16 @@ export const projectPeopleApi = {
     limit = 200,
     offset = 0,
     signal?: AbortSignal,
+    filters?: PersonReviewFilters,
   ) =>
     request<PersonReviewListResponse>(
       `/projects/${projectId}/people/review${qs({
         person_id: personId ?? undefined,
         limit,
         offset,
+        min_quality: filters?.min_quality,
+        max_quality: filters?.max_quality,
+        min_similarity: filters?.min_similarity,
       })}`,
       { signal },
     ),

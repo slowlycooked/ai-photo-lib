@@ -327,7 +327,11 @@ describe("PeopleReviewPage", () => {
       "href",
       "/projects/1/people/review",
     );
-    expect(reviewPendingMock).toHaveBeenCalledWith(1, 101, 500, 0, expect.any(AbortSignal));
+    expect(reviewPendingMock).toHaveBeenCalledWith(1, 101, 500, 0, expect.any(AbortSignal), {
+      min_quality: undefined,
+      max_quality: undefined,
+      min_similarity: undefined,
+    });
   });
 
   it("does not display review-pending faces for archived people", async () => {
@@ -353,7 +357,11 @@ describe("PeopleReviewPage", () => {
     });
     expect((await screen.findAllByTitle("人物 #103")).length).toBeGreaterThan(0);
     expect(screen.getByRole("button", { name: "批量确认" })).toBeInTheDocument();
-    expect(reviewPendingMock).toHaveBeenLastCalledWith(1, null, 40, 40, expect.any(AbortSignal));
+    expect(reviewPendingMock).toHaveBeenLastCalledWith(1, null, 40, 40, expect.any(AbortSignal), {
+      min_quality: undefined,
+      max_quality: undefined,
+      min_similarity: undefined,
+    });
   });
 
   it("triggers batch confirm for the grouped faces", async () => {

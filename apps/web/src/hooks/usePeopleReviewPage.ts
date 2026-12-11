@@ -42,16 +42,24 @@ export function usePeopleReviewPage() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [moveTargets, setMoveTargets] = useState<Record<number, number>>({});
   const [manualArchivedPersonIds, setManualArchivedPersonIds] = useState<Set<number>>(new Set());
+  const [minQuality, setMinQuality] = useState(0);
+  const [maxQuality, setMaxQuality] = useState<number | null>(null);
+  const [minSimilarity, setMinSimilarity] = useState(0);
 
   const selectedProjectId = Number.isFinite(routeProjectId)
     ? routeProjectId
     : (currentProject?.id ?? 0);
   const selectedReviewPersonId = parsePositiveIntParam(searchParams.get("person_id"));
   const pageSize = selectedReviewPersonId == null ? PAGE_SIZE : PERSON_REVIEW_PAGE_SIZE;
+  const reviewFilters = {
+    min_quality: minQuality > 0 ? minQuality : undefined,
+    max_quality: maxQuality == null ? undefined : maxQuality,
+    min_similarity: minSimilarity > 0 ? minSimilarity : undefined,
+  };
 
   useEffect(() => {
     setPage(1);
-  }, [selectedReviewPersonId]);
+  }, [selectedReviewPersonId, minQuality, maxQuality, minSimilarity]);
 
   useEffect(() => {
     if (selectedProjectId <= 0) {
@@ -69,7 +77,14 @@ export function usePeopleReviewPage() {
   });
 
   const { data: reviewData, isLoading, isFetching, error } = useQuery({
-    queryKey: ["project-review-page", selectedProjectId, selectedReviewPersonId, page, pageSize],
+    queryKey: [
+      "project-review-page",
+      selectedProjectId,
+      selectedReviewPersonId,
+      page,
+      pageSize,
+      reviewFilters,
+    ],
     queryFn: ({ signal }) =>
       api.projectPeople.reviewPending(
         selectedProjectId,
@@ -77,6 +92,7 @@ export function usePeopleReviewPage() {
         pageSize,
         (page - 1) * pageSize,
         signal,
+        reviewFilters,
       ),
     enabled: selectedProjectId > 0,
     staleTime: 15_000,
@@ -248,6 +264,12 @@ export function usePeopleReviewPage() {
     maxPage,
     moveTargets,
     setMoveTargets,
+    minQuality,
+    setMinQuality,
+    maxQuality,
+    setMaxQuality,
+    minSimilarity,
+    setMinSimilarity,
     actionBusy,
     archivePerson,
     deletePerson: (personId: number) => deletePersonMutation.mutate(personId),
