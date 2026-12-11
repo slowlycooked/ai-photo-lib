@@ -42,6 +42,7 @@ const PhotoQuarantinePage = lazy(() =>
     default: module.PhotoQuarantinePage,
   })),
 );
+const PipelineMonitorPage = lazy(() => import("@/pages/PipelineMonitorPage"));
 
 function RouteLoading() {
   return (
@@ -148,6 +149,16 @@ function AppRoutes() {
             <Route path="/projects/:projectId/people" element={<PeoplePage />} />
             <Route path="/projects/:projectId/people/review" element={<PeopleReviewPage />} />
             <Route path="/projects/:projectId/photo-quarantine" element={<PhotoQuarantinePage />} />
+            <Route
+              path="/projects/:projectId/pipeline"
+              element={
+                auth.session?.role === "admin" || auth.session?.role === "project_manager" ? (
+                  <PipelineMonitorPage />
+                ) : (
+                  <Navigate to="/photos" replace />
+                )
+              }
+            />
           </Routes>
         </Suspense>
       </AppShell>

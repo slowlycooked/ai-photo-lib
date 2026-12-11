@@ -5,6 +5,7 @@ import {
   Images,
   Tag,
   ListTodo,
+  Gauge,
   Settings,
   Users,
   LogOut,
@@ -129,6 +130,13 @@ export function AppShell({ children }: { children: ReactNode }) {
       }
       if (auth.session?.role === "admin") {
         management.push({ to: "/settings", label: "设置", icon: Settings });
+        if (currentProjectId != null) {
+          management.push({
+            to: `/projects/${currentProjectId}/pipeline`,
+            label: "Pipeline",
+            icon: Gauge,
+          });
+        }
       } else if (auth.session?.role === "project_manager" && currentProjectId != null) {
         management.push({
           to: `/projects/${currentProjectId}/settings/${AI_MODELS_SECTION}`,
