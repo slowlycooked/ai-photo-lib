@@ -1331,8 +1331,8 @@ E2E 在 QA-04 新增 `npm run test:e2e` 后可用。任何命令失败都不得�
 | ST-04 | 完成 | AI 模型页维持只读（D-03 默认结论） |
 | QA-01 | 部分 | typecheck/test/build 全绿；真实库性能基准未测 |
 | QA-02 | 部分 | 断点类按 PRD 调整；三主题截图未采集 |
-| QA-03 | 部分 | 焦点/aria 保留并新增；axe 扫描待批准依赖 |
-| QA-04 | 未开始 | Playwright 需 D-09 批准后新增 |
+| QA-03 | 完成 | axe 扫描照片/人物画廊/标签三页（serious/critical 清零；颜色对比度规则单独跟进） |
+| QA-04 | 完成 | Playwright + @axe-core/playwright（系统 Chrome、API 全 mock）9 个用例全绿；npm run test:e2e |
 | QA-05 | 完成 | 删除 PhotoBrowseLayout/旧 PhotoGrid/PhotoCard 共 6 个文件；MasonryGrid/PhotoDetailModal 因搜索未收敛保留 |
 | QA-06 | 完成 | 交付总结见 ui-v2-implementation-summary.md |
 

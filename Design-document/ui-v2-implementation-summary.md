@@ -10,6 +10,8 @@
 | `npm run typecheck` | 通过 |
 | `npm test` | 46 个文件 / 297 个用例全部通过 |
 | `npm run build` | 通过（vite 构建成功，无警告阻塞） |
+| `npm run test:e2e` | 9 个 Playwright 用例全部通过（系统 Chrome + API 全 mock + axe 扫描） |
+| 后端 people 端点回归 | `tests/test_project_people_endpoints.py` 24 passed（含新增 G-02/G-03 用例） |
 
 改版前基线为 41 个文件 / 263 个用例（2026-12-10 记录于计划 2.1）。
 
@@ -69,11 +71,24 @@
 
 ## 3. 未完成 / 待批准
 
-1. Playwright / axe（QA-04、QA-03 工具）：按 D-09 需要你批准 devDependency 后新增。
-2. API Gap（G-01 标签分页、G-02 审核候选摘要与质量筛选、G-03 人物关联照片端点等）：需后端最小改动，全部走降级展示，未擅自改后端。
-3. ST-02 表单原语（SaveBar/FormField/ConnectionTest）与 DataTable/Dialog 组件：下一迭代按同一模式抽取。
-4. 真实库性能基准（QA-01）与三主题截图（QA-02）：需要运行中的服务与浏览器环境，本轮只完成静态验证。
+1. ST-02 表单原语（SaveBar/FormField/ConnectionTest）与 DataTable/Dialog 组件：按已验证的抽取模式推进。
+2. 真实库性能基准（QA-01）与三主题截图（QA-02）：需要运行中的服务与浏览器环境。
+3. axe 的 color-contrast 规则与三主题下的对比度复核（本轮已禁用该规则跑通 serious/critical 扫描）。
+4. G-01 标签分页、G-02 的质量/相似度筛选、G-06 缩略图尺寸档位：需后端进一步改动，暂维持前端标注/降级。
 5. D-01 字体：PRD 要求系统字体，本轮保留了你未提交的本地 IBM Plex 方案；如需切回系统字体栈请告知。
+
+## 迭代三：API Gap 最小补齐 + E2E/可访问性（2026-12-11）
+
+- 后端（无迁移、只读新增）：
+  - G-03：新增 `GET /projects/{id}/people/{person_id}/photos`（按 photo_id 去重、updated_at 倒序、limit/offset），人物照片不再受“已加载样本”分页限制。
+  - G-02：`PersonFaceAssignmentResponse` 内嵌 `person` 候选人物摘要，审核列表无需前端二次查询。
+  - 测试：`tests/test_project_people_endpoints.py` 新增去重/分页/项目隔离与内嵌摘要断言（24 passed）。
+- 前端：
+  - 人物详情“照片”标签改走新端点，计数口径变为“共 N 张照片（服务端去重）”，超出部分标注“已加载”。
+  - 类型与 API client 增加 `person` 内嵌与 `PersonPhotosResponse`。
+- E2E / 可访问性：
+  - 新增 Playwright（系统 Chrome、API 全 mock、不下载浏览器）+ `@axe-core/playwright`；`npm run test:e2e` 共 9 个用例：照片浏览/Inspector、搜索分组+Query Plan+共享详情、人物画廊→工作台→照片标签、审核键盘（←/→/Enter）、清理三工作区与安全文案、三页 axe 扫描。
+  - 依扫描结果修复真实问题：瓦片嵌套交互、网格 role=list 的 aria-required-children、Inspector Esc 关闭、画廊工作台 view/person_id 参数互踩。
 
 ## 4. 变更范围
 
