@@ -17,8 +17,10 @@ from ..schemas.face import (
     FaceDetectionResponse,
     PersonDetailResponse,
     PersonFaceAssignmentResponse,
+    PersonPhotoItem,
     PersonListResponse,
     PersonMatchExplanationResponse,
+    PersonPhotosResponse,
     PersonReviewListResponse,
     PersonSummaryResponse,
 )
@@ -75,6 +77,9 @@ class PeopleQueryService:
             face_ids=[face_detection.id for _, face_detection in rows],
         )
 
+        person_ids = {assignment.person_id for assignment, _ in rows}
+        persons_by_id = self._load_persons_by_ids(project_id=project_id, person_ids=person_ids)
+
         return PersonReviewListResponse(
             total=total,
             items=[
@@ -82,10 +87,70 @@ class PeopleQueryService:
                     assignment,
                     face_detection,
                     constraints_by_face=constraints_by_face,
+                    person=persons_by_id.get(assignment.person_id),
                 )
                 for assignment, face_detection in rows
             ],
         )
+
+    def list_person_photos(
+        self,
+        *,
+        project_id: int,
+        person_id: int,
+        limit: int,
+        offset: int,
+    ) -> PersonPhotosResponse:
+        self._get_person_or_404(project_id, person_id)
+        base_query = (
+            self._db.query(PersonFaceAssignment)
+            .join(
+                FaceDetection,
+                FaceDetection.id == PersonFaceAssignment.face_detection_id,
+            )
+            .filter(
+                PersonFaceAssignment.project_id == project_id,
+                PersonFaceAssignment.person_id == person_id,
+                FaceDetection.project_id == project_id,
+            )
+        )
+
+        total = (
+            base_query.with_entities(sa.func.count(sa.func.distinct(FaceDetection.photo_id))).scalar()
+            or 0
+        )
+        rows = (
+            base_query.with_entities(
+                FaceDetection.photo_id,
+                sa.func.max(FaceDetection.updated_at).label("updated_at"),
+            )
+            .group_by(FaceDetection.photo_id)
+            .order_by(sa.func.max(FaceDetection.updated_at).desc())
+            .offset(offset)
+            .limit(limit)
+            .all()
+        )
+        return PersonPhotosResponse(
+            total=total,
+            items=[
+                PersonPhotoItem(photo_id=photo_id, updated_at=updated_at)
+                for photo_id, updated_at in rows
+            ],
+        )
+
+    def _load_persons_by_ids(
+        self,
+        *,
+        project_id: int,
+        person_ids: set[int],
+    ) -> dict[int, Person]:
+        if not person_ids:
+            return {}
+        people = self._db.query(Person).filter(
+            Person.project_id == project_id,
+            Person.id.in_(person_ids),
+        )
+        return {person.id: person for person in people}
 
     def list_people(
         self,
@@ -196,6 +261,7 @@ class PeopleQueryService:
                 assignment,
                 face_detection,
                 constraints_by_face=constraints_by_face,
+                person=person,
             )
             for assignment, face_detection in rows
         ]
@@ -260,6 +326,7 @@ class PeopleQueryService:
         face_detection: FaceDetection,
         *,
         constraints_by_face: Optional[dict[int, set[int]]] = None,
+        person: Optional[Person] = None,
     ) -> PersonFaceAssignmentResponse:
         negatives = (constraints_by_face or {}).get(face_detection.id, set())
         negative_count = len(negatives)
@@ -275,7 +342,7 @@ class PeopleQueryService:
             negative_constraint_affected=negative_count > 0,
             negative_constraint_count=negative_count,
         )
-        return PersonFaceAssignmentResponse(
+        payload = PersonFaceAssignmentResponse(
             id=assignment.id,
             project_id=assignment.project_id,
             person_id=assignment.person_id,
@@ -291,3 +358,7 @@ class PeopleQueryService:
             explanation=explanation,
             face_detection=FaceDetectionResponse.model_validate(face_detection),
         )
+        payload.person = (
+            PersonSummaryResponse.model_validate(person) if person is not None else None
+        )
+        return payload

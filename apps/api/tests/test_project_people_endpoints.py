@@ -169,11 +169,11 @@ INSERT INTO persons (
   (201, 2, 'Project B Person', 'project b person', 1, 401, 1, 1, 0, 0, 'system');
 
 INSERT INTO face_detections (
-  id, project_id, photo_id, bbox_x, bbox_y, bbox_w, bbox_h, status
+  id, project_id, photo_id, bbox_x, bbox_y, bbox_w, bbox_h, status, updated_at
 ) VALUES
-  (301, 1, 11, 10, 10, 20, 20, 'embedded'),
-  (302, 1, 12, 15, 15, 18, 18, 'embedded'),
-  (401, 2, 21, 12, 12, 16, 16, 'embedded');
+  (301, 1, 11, 10, 10, 20, 20, 'embedded', '2026-01-02T10:00:00'),
+  (302, 1, 12, 15, 15, 18, 18, 'embedded', '2026-01-03T10:00:00'),
+  (401, 2, 21, 12, 12, 16, 16, 'embedded', '2026-01-01T10:00:00');
 
 INSERT INTO person_face_assignments (
   id, project_id, person_id, face_detection_id, assignment_status,
@@ -447,6 +447,34 @@ class ProjectPeopleEndpointsTest(unittest.TestCase):
       self.assertEqual(body["total"], 1)
       self.assertEqual(body["items"][0]["person_id"], 101)
       self.assertEqual(body["items"][0]["face_detection_id"], 302)
+      # G-02：审核项内嵌候选人物摘要，前端无需再按 person_id 批量查询
+      self.assertEqual(body["items"][0]["person"]["id"], 101)
+      self.assertEqual(body["items"][0]["person"]["display_name"], "爸爸")
+
+    def test_person_photos_dedupe_paginate_and_scope(self) -> None:
+      res = self.client.get("/projects/1/people/101/photos")
+      self.assertEqual(res.status_code, 200)
+      body = res.json()
+      self.assertEqual(body["total"], 2)
+      self.assertEqual({item["photo_id"] for item in body["items"]}, {11, 12})
+
+      paged_first = self.client.get("/projects/1/people/101/photos?limit=1&offset=0")
+      paged_second = self.client.get("/projects/1/people/101/photos?limit=1&offset=1")
+      self.assertEqual(paged_first.status_code, 200)
+      self.assertEqual(paged_second.status_code, 200)
+      first_ids = {item["photo_id"] for item in paged_first.json()["items"]}
+      second_ids = {item["photo_id"] for item in paged_second.json()["items"]}
+      self.assertEqual(len(first_ids), 1)
+      self.assertEqual(first_ids | second_ids, {11, 12})
+      self.assertEqual(first_ids & second_ids, set())
+
+      missing = self.client.get("/projects/1/people/999/photos")
+      self.assertEqual(missing.status_code, 404)
+
+      other = self.client.get("/projects/2/people/201/photos")
+      self.assertEqual(other.status_code, 200)
+      self.assertEqual(other.json()["total"], 1)
+      self.assertEqual(other.json()["items"][0]["photo_id"], 21)
 
     def test_batch_confirm_review_pending(self) -> None:
       with self._engine.begin() as conn:

@@ -267,6 +267,8 @@ class PersonFaceAssignmentResponse(BaseModel):
     updated_at: datetime
     explanation: Optional["PersonMatchExplanationResponse"] = None
     face_detection: FaceDetectionResponse
+    # 审核场景内嵌候选人物摘要，避免前端再按 person_id 批量查询
+    person: Optional[PersonSummaryResponse] = None
 
 
 class PersonMatchExplanationResponse(BaseModel):
@@ -341,6 +343,16 @@ class PersonSplitResponse(BaseModel):
 class PersonReviewListResponse(BaseModel):
     total: int
     items: list[PersonFaceAssignmentResponse]
+
+
+class PersonPhotoItem(BaseModel):
+    photo_id: int
+    updated_at: Optional[datetime] = None
+
+
+class PersonPhotosResponse(BaseModel):
+    total: int
+    items: list[PersonPhotoItem]
 
 
 class PersonBatchReviewRequest(BaseModel):

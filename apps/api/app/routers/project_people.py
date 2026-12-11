@@ -25,6 +25,7 @@ from ..schemas.face import (
     PersonMergeRequest,
     PersonMergeResponse,
     PersonMoveFaceResponse,
+    PersonPhotosResponse,
     PersonRenameRequest,
     PersonReviewListResponse,
     PersonRepresentativeFaceRequest,
@@ -164,6 +165,27 @@ def get_project_person(
         project_id=project_id,
         person_id=person_id,
         assignment_limit=assignment_limit,
+    )
+
+
+@router.get(
+    "/{project_id}/people/{person_id}/photos",
+    response_model=PersonPhotosResponse,
+)
+def list_project_person_photos(
+    project_id: int,
+    person_id: int,
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    project: Project = Depends(require_project),
+    db: Session = Depends(get_db),
+) -> PersonPhotosResponse:
+    """Person's associated photos (deduplicated by photo_id, newest first)."""
+    return PeopleQueryService(db).list_person_photos(
+        project_id=project.id,
+        person_id=person_id,
+        limit=limit,
+        offset=offset,
     )
 
 
