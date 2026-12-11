@@ -56,45 +56,45 @@ export function PeopleGallery({ projectId, faceCropEnabled, people, loading, err
               )
             : null;
         return (
-          <button
-            key={person.id}
-            type="button"
-            role="listitem"
-            onClick={() => onSelect(person.id)}
-            className="group overflow-hidden rounded-md border border-hairline bg-canvas text-left transition-colors hover:bg-surface-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-outer"
-          >
-            <div className="aspect-square w-full overflow-hidden bg-secondary-bg">
-              {coverUrl ? (
-                <img
-                  src={coverUrl}
-                  alt={`${person.display_name || "未命名人物"} 的代表头像`}
-                  loading="lazy"
-                  decoding="async"
-                  className="h-full w-full object-cover"
-                />
-              ) : (
-                <div className="flex h-full w-full items-center justify-center text-stone">
-                  <Users className="h-8 w-8" aria-hidden="true" />
-                </div>
-              )}
-            </div>
-            <div className="space-y-1 p-3">
-              <div className="flex items-center justify-between gap-2">
-                <span className="min-w-0 truncate text-body-sm font-semibold text-ink">
-                  {person.display_name || "未命名人物"}
-                </span>
-                <StatusBadge tone={person.is_named ? "success" : "neutral"} label={person.is_named ? "已命名" : "未命名"} />
-              </div>
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-caption-sm text-mute">
-                <span>样本 <strong className="tabular-nums text-ink">{person.sample_count.toLocaleString()}</strong></span>
-                <span>已确认 <strong className="tabular-nums text-ink">{person.confirmed_sample_count.toLocaleString()}</strong></span>
-                {person.review_pending_count > 0 && (
-                  <span className="text-warning">待确认 <strong className="tabular-nums">{person.review_pending_count.toLocaleString()}</strong></span>
+          <div key={person.id} role="listitem">
+            <button
+              type="button"
+              onClick={() => onSelect(person.id)}
+              className="group w-full overflow-hidden rounded-md border border-hairline bg-canvas text-left transition-colors hover:bg-surface-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-outer"
+            >
+              <div className="aspect-square w-full overflow-hidden bg-secondary-bg">
+                {coverUrl ? (
+                  <img
+                    src={coverUrl}
+                    alt={`${person.display_name || "未命名人物"} 的代表头像`}
+                    loading="lazy"
+                    decoding="async"
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  <div className="flex h-full w-full items-center justify-center text-stone">
+                    <Users className="h-8 w-8" aria-hidden="true" />
+                  </div>
                 )}
               </div>
-              <p className="text-caption-sm text-ash">更新于 {formatDateTime(person.updated_at)}</p>
-            </div>
-          </button>
+              <div className="space-y-1 p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="min-w-0 truncate text-body-sm font-semibold text-ink">
+                    {person.display_name || "未命名人物"}
+                  </span>
+                  <StatusBadge tone={person.is_named ? "success" : "neutral"} label={person.is_named ? "已命名" : "未命名"} />
+                </div>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-caption-sm text-mute">
+                  <span>样本 <strong className="tabular-nums text-ink">{person.sample_count.toLocaleString()}</strong></span>
+                  <span>已确认 <strong className="tabular-nums text-ink">{person.confirmed_sample_count.toLocaleString()}</strong></span>
+                  {person.review_pending_count > 0 && (
+                    <span className="text-warning">待确认 <strong className="tabular-nums">{person.review_pending_count.toLocaleString()}</strong></span>
+                  )}
+                </div>
+                <p className="text-caption-sm text-ash">更新于 {formatDateTime(person.updated_at)}</p>
+              </div>
+            </button>
+          </div>
         );
       })}
     </div>

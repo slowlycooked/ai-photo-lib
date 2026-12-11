@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Navigate } from "react-router-dom";
 import { useSearchParams } from "react-router-dom";
@@ -22,6 +22,17 @@ export function PeoplePage() {
     else next.delete("view");
     setSearchParams(next, { replace: true });
   };
+
+  // 从工作台进入画廊后，人物选择写回的 person_id/merge_target_id 与 view 冲突时，保证工作台态不带 view
+  useEffect(() => {
+    // 人物选择写回 person_id/merge_target_id 时可能带回 view=gallery；
+    // 只要同时存在 person_id，就说明用户已从画廊进入工作台，移除 view。
+    if (searchParams.get("view") === "gallery" && searchParams.get("person_id")) {
+      const next = new URLSearchParams(searchParams);
+      next.delete("view");
+      setSearchParams(next, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
 
   const {
     currentProject,
